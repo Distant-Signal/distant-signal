@@ -13,6 +13,10 @@ export const REAL_LINE_ID = process.env.E2E_REAL_LINE_ID ?? 'gwr-main-line';
 export const REAL_INCIDENT_ID = process.env.E2E_REAL_INCIDENT_ID ?? 'E879EB6C791C470AB6C2A7458AE68C3B';
 export const REAL_STATION_CRS = process.env.E2E_REAL_STATION_CRS ?? 'PAD';
 export const STATION_LETTER = REAL_STATION_CRS.slice(0, 1).toLowerCase();
+/** The seed's Boardfield (seed.sql, "The station board"): a station with a
+ * departures and an arrivals board in every state. Needs the api's
+ * STATION_BOARD_ENABLED, as CI's e2e job sets it. */
+export const BOARD_STATION_CRS = process.env.E2E_BOARD_STATION_CRS ?? 'ZBD';
 
 /** Every route that renders the same thing to an anonymous visitor on any
  * deployment with data in it. Kept as data rather than 20 hand-written
@@ -27,6 +31,10 @@ export const PUBLIC_ROUTES: [name: string, path: string][] = [
   ['/lines/new', '/lines/new'],
   ['/stations', '/stations'],
   [`/stations/${REAL_STATION_CRS}`, `/stations/${REAL_STATION_CRS}`],
+  // The station board: departures, arrivals and one operator's.
+  [`/stations/${BOARD_STATION_CRS} (the board)`, `/stations/${BOARD_STATION_CRS}`],
+  [`/stations/${BOARD_STATION_CRS} (arrivals)`, `/stations/${BOARD_STATION_CRS}?board=arrivals`],
+  [`/stations/${BOARD_STATION_CRS} (one operator)`, `/stations/${BOARD_STATION_CRS}?operator=SN`],
   // The station A to Z: the plain-link route to every station page.
   ['/stations/a-z', '/stations/a-z'],
   [`/stations/${STATION_LETTER}`, `/stations/${STATION_LETTER}`],

@@ -1686,3 +1686,182 @@ UPDATE push_subscriptions SET public_id = 'd_' || lpad(to_hex(id), 32, '0');
 -- testTemplateId (test/apiDefaults.ts: 'r_' and the numeric id as 32
 -- hex characters).
 UPDATE journey_templates SET public_id = 'r_' || lpad(to_hex(id), 32, '0');
+
+-- ---------------------------------------------------------------------
+-- The station board (e2e/station-board.spec.ts, the `station-board` visual
+-- baselines, the board routes in a11yRoutes.ts). The api's board
+-- (STATION_BOARD_ENABLED=true in the e2e job) reads today's timetable, the
+-- Darwin calls laid over it and the inbound workings, from 15 minutes back.
+-- So the rows are relative to the seeding clock (pg_temp.e2e_now(), above),
+-- starting an hour on and a few minutes apart: still ahead when a suite
+-- finishes 40 minutes later, whatever the hour. Each runs on London's date of
+-- the seeding, with a day offset once it passes that date's midnight, which
+-- the board reads for today.
+--
+-- Boardfield (ZBD, TIPLOC E2EBRDA) is a made-up station with a `stations`
+-- row for its name; its destinations and origins (ZBE, ZBF, ZBG) are made up
+-- too, named in `stations` only. The operators are SW and SN, which other
+-- fixtures already use: no `tocs` row, so the board names them by code.
+--
+-- Departures, in time order:
+--   E2EBD01  confirmed platform 4, on time
+--   E2EBD02  expected platform 5, 4 late
+--   E2EBD03  likely platform 7 (the inbound working's), 12 late
+--   E2EBD04  booked platform 2, 35 late
+--   E2EBD05  cancelled with a reason
+--   E2EBD06  Darwin hides its platform: likely 3B (the booked one), on time
+--   E2EBD07  Darwin hides its platform, none booked: to be announced, booked
+--   E2EBD08  no Darwin, no booked platform: no platform, booked
+--   E2EBD09  expected platform 8, delayed by an unknown time
+-- Arrivals, each a train that ends here (so none is also a departure):
+--   E2EBA01 confirmed 3 and on time; E2EBA02 expected 2 and 6 late;
+--   E2EBA03 cancelled; E2EBA04 booked 5 and 20 late; E2EBA05 no platform;
+--   E2EBA06 likely 1 (booked); E2EBA07 to be announced and 31 late.
+-- The hidden platform strings (9Z, 9Y) must never reach a page.
+-- ---------------------------------------------------------------------
+INSERT INTO stations (crs, name, latitude, longitude, station_operator, accessibility, fetched_at)
+VALUES
+  ('ZBD', 'Boardfield', NULL, NULL, NULL, '{"platformFacilities":{"numberOfPlatforms":4}}'::jsonb, NOW()),
+  ('ZBE', 'Boardwick', NULL, NULL, NULL, '{}'::jsonb, NOW()),
+  ('ZBF', 'Chart Harbour', NULL, NULL, NULL, '{}'::jsonb, NOW()),
+  ('ZBG', 'Dunmere', NULL, NULL, NULL, '{}'::jsonb, NOW())
+ON CONFLICT (crs) DO NOTHING;
+
+INSERT INTO tiploc_crs (tiploc, crs, station_name, stanox, source_sequence)
+VALUES ('E2EBRDA', 'ZBD', 'Boardfield', 'E2EBD-ZBD', 1)
+ON CONFLICT (tiploc) DO NOTHING;
+
+-- A local London time `mins` minutes after the board's first row (an hour
+-- after the seeding), to the minute.
+CREATE FUNCTION pg_temp.board_local(mins integer) RETURNS timestamp LANGUAGE sql STABLE AS $$
+  SELECT date_trunc('minute', (pg_temp.e2e_now() + INTERVAL '60 minutes' + mins * INTERVAL '1 minute') AT TIME ZONE 'Europe/London')
+$$;
+
+CREATE FUNCTION pg_temp.board_sdate() RETURNS date LANGUAGE sql STABLE AS $$
+  SELECT (pg_temp.e2e_now() AT TIME ZONE 'Europe/London')::date
+$$;
+
+-- One row per departure. `delay` is the minutes after the booked time of
+-- Darwin's forecast (NULL: none); `hidden` flags the Darwin platform as
+-- suppressed for the public; `inbound` is the platform the inbound working
+-- arrived at.
+CREATE TEMP TABLE e2e_board_dep AS
+SELECT v.*, pg_temp.board_local(v.mins) AS local_ts,
+       pg_temp.board_local(v.mins)::time(0) AS booked,
+       pg_temp.board_local(v.mins)::date - pg_temp.board_sdate() AS day_offset
+FROM (VALUES
+  ('E2EBD01', 0,  'ZBE', 'SW', '1B01', '4',  TRUE,  '4',  TRUE,  FALSE, 0,    FALSE, FALSE, NULL, NULL),
+  ('E2EBD02', 3,  'ZBF', 'SN', '1B02', '9',  TRUE,  '5',  FALSE, FALSE, 4,    FALSE, FALSE, NULL, NULL),
+  ('E2EBD03', 6,  'ZBG', 'SW', '1B03', '9',  TRUE,  NULL, FALSE, FALSE, 12,   FALSE, FALSE, NULL, '7'),
+  ('E2EBD04', 9,  'ZBE', 'SN', '1B04', '2',  TRUE,  NULL, FALSE, FALSE, 35,   FALSE, FALSE, NULL, NULL),
+  ('E2EBD05', 12, 'ZBF', 'SW', '1B05', '9',  TRUE,  '6',  FALSE, FALSE, NULL, FALSE, TRUE,  'IB', NULL),
+  ('E2EBD06', 15, 'ZBG', 'SN', '1B06', '3B', TRUE,  '9Z', FALSE, TRUE,  0,    FALSE, FALSE, NULL, NULL),
+  ('E2EBD07', 18, 'ZBE', 'SW', '1B07', NULL, TRUE,  '9Y', FALSE, TRUE,  NULL, FALSE, FALSE, NULL, NULL),
+  ('E2EBD08', 21, 'ZBF', 'SN', '1B08', NULL, FALSE, NULL, FALSE, FALSE, NULL, FALSE, FALSE, NULL, NULL),
+  ('E2EBD09', 24, 'ZBG', 'SW', '1B09', '9',  TRUE,  '8',  FALSE, FALSE, NULL, TRUE,  FALSE, NULL, NULL)
+) AS v (uid, mins, dest, op, hc, booked_platform, has_darwin, dar_platform, dar_conf, hidden, delay,
+        dar_delayed, cancelled, reason, inbound);
+
+INSERT INTO schedule_destination_departures
+  (service_date, destination_crs, scheduled, train_uid, origin_crs, true_origin_crs,
+   day_offset, public_departure, operator_atoc, headcode)
+SELECT pg_temp.board_sdate(), dest, booked, uid, 'ZBD', 'ZBD', day_offset, booked, op, hc
+FROM e2e_board_dep
+ON CONFLICT DO NOTHING;
+
+INSERT INTO schedule_calling_points_full
+  (service_date, uid, seq, tiploc, kind, booked_departure, public_departure, day_offset, can_board, can_alight, platform)
+SELECT pg_temp.board_sdate(), uid, 1, 'E2EBRDA', 'origin', booked, booked, day_offset, TRUE, FALSE, booked_platform
+FROM e2e_board_dep
+ON CONFLICT DO NOTHING;
+
+INSERT INTO schedule_services (service_date, uid, mode, operator_atoc, stp)
+SELECT pg_temp.board_sdate(), uid, 'train', op, 'P' FROM e2e_board_dep
+ON CONFLICT DO NOTHING;
+
+INSERT INTO darwin_services (rid, uid, ssd, cancel_reason, message_ts)
+SELECT pg_temp.board_sdate()::text || '-' || uid, uid, pg_temp.board_sdate(), reason, NOW()
+FROM e2e_board_dep WHERE has_darwin
+ON CONFLICT DO NOTHING;
+
+INSERT INTO darwin_calls
+  (rid, tiploc, wtd, ssd, is_cancelled, platform, platform_confirmed, platform_suppressed,
+   departure_et, departure_delayed)
+SELECT pg_temp.board_sdate()::text || '-' || uid, 'E2EBRDA', to_char(local_ts, 'HH24:MI'), pg_temp.board_sdate(),
+       cancelled, dar_platform, dar_conf, hidden,
+       CASE WHEN delay IS NULL THEN NULL ELSE to_char(local_ts + delay * INTERVAL '1 minute', 'HH24:MI') END,
+       dar_delayed
+FROM e2e_board_dep WHERE has_darwin
+ON CONFLICT DO NOTHING;
+
+-- The inbound working of E2EBD03 and the platform it arrived at (the likely one).
+INSERT INTO schedule_turnarounds
+  (service_date, uid, prev_service_date, prev_uid, booked_turnaround_minutes, link, origin_tiploc, platform, departs_at)
+SELECT pg_temp.board_sdate(), uid, pg_temp.board_sdate(), 'E2EBI' || right(uid, 2), 30, 'association', 'E2EBRDA', NULL,
+       pg_temp.e2e_now() + INTERVAL '60 minutes' + mins * INTERVAL '1 minute'
+FROM e2e_board_dep WHERE inbound IS NOT NULL
+ON CONFLICT DO NOTHING;
+
+INSERT INTO darwin_services (rid, uid, ssd, message_ts)
+SELECT pg_temp.board_sdate()::text || '-E2EBI' || right(uid, 2), 'E2EBI' || right(uid, 2), pg_temp.board_sdate(), NOW()
+FROM e2e_board_dep WHERE inbound IS NOT NULL
+ON CONFLICT DO NOTHING;
+
+INSERT INTO darwin_calls (rid, tiploc, wta, wtd, ssd, platform, platform_confirmed)
+SELECT pg_temp.board_sdate()::text || '-E2EBI' || right(uid, 2), 'E2EBRDA', to_char(local_ts - INTERVAL '30 minutes', 'HH24:MI'), '',
+       pg_temp.board_sdate(), inbound, TRUE
+FROM e2e_board_dep WHERE inbound IS NOT NULL
+ON CONFLICT DO NOTHING;
+
+-- Arrivals: each ends at ZBD, and has a row at its own origin for the
+-- timetable's terminus read.
+CREATE TEMP TABLE e2e_board_arr AS
+SELECT v.*, pg_temp.board_local(v.mins) AS local_ts,
+       pg_temp.board_local(v.mins)::time(0) AS booked,
+       pg_temp.board_local(v.mins)::date - pg_temp.board_sdate() AS day_offset,
+       pg_temp.board_local(v.mins - 30)::time(0) AS left_at,
+       pg_temp.board_local(v.mins - 30)::date - pg_temp.board_sdate() AS left_offset
+FROM (VALUES
+  ('E2EBA01', 2,  'ZBE', 'SW', '2B01', '9',  TRUE,  '3',  TRUE,  FALSE, 0,    FALSE, NULL),
+  ('E2EBA02', 5,  'ZBF', 'SN', '2B02', '9',  TRUE,  '2',  FALSE, FALSE, 6,    FALSE, NULL),
+  ('E2EBA03', 8,  'ZBE', 'SN', '2B03', '9',  TRUE,  NULL, FALSE, FALSE, NULL, FALSE, 'IB'),
+  ('E2EBA04', 11, 'ZBG', 'SW', '2B04', '5',  TRUE,  NULL, FALSE, FALSE, 20,   FALSE, NULL),
+  ('E2EBA05', 14, 'ZBF', 'SN', '2B05', NULL, FALSE, NULL, FALSE, FALSE, NULL, FALSE, NULL),
+  ('E2EBA06', 17, 'ZBE', 'SW', '2B06', '1',  TRUE,  '9Z', FALSE, TRUE,  0,    FALSE, NULL),
+  ('E2EBA07', 20, 'ZBG', 'SN', '2B07', NULL, TRUE,  '9Y', FALSE, TRUE,  31,   FALSE, NULL)
+) AS v (uid, mins, origin, op, hc, booked_platform, has_darwin, dar_platform, dar_conf, hidden, delay,
+        dar_delayed, reason);
+
+INSERT INTO schedule_destination_departures
+  (service_date, destination_crs, scheduled, train_uid, origin_crs, true_origin_crs, day_offset,
+   public_departure, operator_atoc, headcode, destination_arrival, public_destination_arrival,
+   destination_arrival_day_offset, can_alight)
+SELECT pg_temp.board_sdate(), 'ZBD', left_at, uid, origin, origin, left_offset, left_at, op, hc,
+       booked, booked, day_offset, TRUE
+FROM e2e_board_arr
+ON CONFLICT DO NOTHING;
+
+INSERT INTO schedule_calling_points_full
+  (service_date, uid, seq, tiploc, kind, booked_arrival, public_arrival, day_offset, can_board, can_alight, platform)
+SELECT pg_temp.board_sdate(), uid, 1, 'E2EBRDA', 'terminate', booked, booked, day_offset, FALSE, TRUE, booked_platform
+FROM e2e_board_arr
+ON CONFLICT DO NOTHING;
+
+INSERT INTO schedule_services (service_date, uid, mode, operator_atoc, stp)
+SELECT pg_temp.board_sdate(), uid, 'train', op, 'P' FROM e2e_board_arr
+ON CONFLICT DO NOTHING;
+
+INSERT INTO darwin_services (rid, uid, ssd, cancel_reason, message_ts)
+SELECT pg_temp.board_sdate()::text || '-' || uid, uid, pg_temp.board_sdate(), reason, NOW()
+FROM e2e_board_arr WHERE has_darwin
+ON CONFLICT DO NOTHING;
+
+INSERT INTO darwin_calls
+  (rid, tiploc, wta, ssd, is_cancelled, platform, platform_confirmed, platform_suppressed,
+   arrival_et, arrival_delayed)
+SELECT pg_temp.board_sdate()::text || '-' || uid, 'E2EBRDA', to_char(local_ts, 'HH24:MI'), pg_temp.board_sdate(),
+       reason IS NOT NULL, dar_platform, dar_conf, hidden,
+       CASE WHEN delay IS NULL THEN NULL ELSE to_char(local_ts + delay * INTERVAL '1 minute', 'HH24:MI') END,
+       dar_delayed
+FROM e2e_board_arr WHERE has_darwin
+ON CONFLICT DO NOTHING;

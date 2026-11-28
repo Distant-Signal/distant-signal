@@ -151,6 +151,12 @@ jobs:
       # list and recently-deleted.spec.ts runs against the api (it skips
       # against an api without the feature).
       RECENTLY_DELETED_ENABLED: "true"
+      # The station board (ds-api's docs/station-board.md), off by default in
+      # the chart: on here so station pages show it and
+      # station-board.spec.ts, the axe sweeps and the board's visual
+      # baselines run against the api, on the seed's Boardfield (ZBD).
+      STATION_BOARD_ENABLED: "true"
+      E2E_BOARD_STATION_CRS: ZBD
       # frontend/e2e/fixtures/seed.sql's own fixture ids -- see that file's
       # header comment for what each backs and why the dates are fixed.
       E2E_REAL_LINE_ID: lner-ecml
@@ -230,7 +236,7 @@ jobs:
             SSO_REDIRECT_URL SSO_POST_LOGIN_REDIRECT_URL VAPID_PUBLIC_KEY
             API_TRANSIT_NETWORKS API_TRIP_PLAN_TRANSIT_NETWORKS TFL_BASE_URL
             REGULAR_JOURNEY_RECURRENCE_ENABLED REGULAR_JOURNEY_DAY_OVERRIDES_ENABLED
-            CALENDAR_FEED_ENABLED RECENTLY_DELETED_ENABLED)
+            CALENDAR_FEED_ENABLED RECENTLY_DELETED_ENABLED STATION_BOARD_ENABLED)
           # Passed only when the matrix sets it: an empty value is not "unset".
           if [[ -n "${API_SERVE_NUMERIC_IDS}" ]]; then names+=(API_SERVE_NUMERIC_IDS); fi
           args=()
