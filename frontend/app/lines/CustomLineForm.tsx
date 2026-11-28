@@ -51,7 +51,6 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
   const [stationInput, setStationInput] = useState('');
   const [stations, setStations] = useState<string[]>(existingLine?.stations ?? []);
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [headcodePrefixes, setHeadcodePrefixes] = useState<string[]>(existingLine?.headcodePrefixes ?? []);
   const [destinationCrsFilter, setDestinationCrsFilter] = useState<string[]>(existingLine?.destinationCrsFilter ?? []);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -123,7 +122,10 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
       const response = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, operators, stations, headcodePrefixes, destinationCrsFilter }),
+        // No `headcodePrefixes`: the sampled departure boards carry no
+        // headcode, so the filter could never match and the api now
+        // rejects a non-empty list (DS-804). Leaving it out saves `[]`.
+        body: JSON.stringify({ name, operators, stations, destinationCrsFilter }),
       });
       if (!response.ok) {
         // A 401's body is the backend's plain-text rejection ("no
@@ -280,12 +282,6 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
       </Button>
       <Collapse expanded={advancedOpen}>
         <Stack gap="sm">
-          <TagsInput
-            label="Headcode prefixes"
-            placeholder="e.g. 1P"
-            value={headcodePrefixes}
-            onChange={setHeadcodePrefixes}
-          />
           <TagsInput
             label="Only trains to these stations"
             placeholder="e.g. AON"
