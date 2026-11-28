@@ -51,6 +51,7 @@ import {
   type TimetableSummary,
 } from '@/lib/stationSummary';
 import { StationBoard } from '@/components/StationBoard';
+import { StationAffectedNotice } from '@/components/StationAffectedNotice';
 import {
   STATION_BOARD_LIMIT,
   boardRowsOf,
@@ -469,6 +470,9 @@ export default async function StationDisruptionPage({
           </Fragment>
         ))}
       </Group>
+
+      {/* Only when a current disruption names this station by code. */}
+      <StationAffectedNotice reports={reports} crs={crs} stationName={stationName ?? crs} />
 
       {/* Departures first: what most visitors came for. Only when the api
           answered with a board. */}
