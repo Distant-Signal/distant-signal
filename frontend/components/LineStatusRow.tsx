@@ -7,7 +7,7 @@ import classes from './LineStatusRow.module.css';
 
 /** The compact line-status row (docs/style-guide.md, "Line status rows"):
  * one card per line, its colour (when it has one), its name (the card's
- * link, stretched over it, clamped to a line) and its status badge on one
+ * link, stretched over it, clamped to two lines) and its status badge on one
  * row, then at most a line or two of detail. For a list of lines to scan:
  * a transit network's lines, a station's lines. `LineStatusCard` is the
  * fuller card for a status dashboard (its reason, sample summary, upcoming
@@ -35,7 +35,7 @@ export function LineStatusRow({
           title={
             <Box className={classes.name}>
               {colour && <TransitLineSwatch line={colour} />}
-              <Text fw={600} lineClamp={1} miw={0}>
+              <Text fw={600} lineClamp={2} miw={0}>
                 <CardTitleLink href={href}>{name}</CardTitleLink>
               </Text>
             </Box>

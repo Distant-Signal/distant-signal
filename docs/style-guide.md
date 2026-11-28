@@ -716,7 +716,7 @@ used, rather than as a literal in a component.
   line-status card for a list of lines to scan: a transit network's lines
   (`TransitLineList`, the page's main element) and a station's lines. One
   card per line: the colour swatch (when the line has one), the name (the
-  card's link, clamped to a line) and the status badge on one row, then a
+  card's link, clamped to two lines) and the status badge on one row, then a
   line or two of dimmed detail (why it isn't running well, the slot the
   per-line disruption summary fills; a station's sample summary). A 1/2/3
   column grid (phone, `sm`, `lg`; `columns={2}` stops at two). A status

@@ -47,7 +47,7 @@ export type BoardStatusKind = 'onTime' | 'delayed' | 'cancelled' | 'booked';
 export type BoardStatusTone = 'good' | 'neutral' | 'mild' | 'late' | 'severe';
 
 /** From this many minutes late a delayed row also says so in words under
- * the expected time. */
+ * the status. */
 export const VERY_LATE_MINUTES = 15;
 
 /** The status in words. `text` is what the eye reads ("On time", "Exp 10:09",
