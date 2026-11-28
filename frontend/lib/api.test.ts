@@ -1825,6 +1825,20 @@ describe('api client X-Real-IP forwarding', () => {
     }
     expect(fetch).toHaveBeenCalledTimes(2);
   });
+
+  // A `revalidate` read answers the first request after expiry with the old
+  // entry, however old: a quiet station showed an hours-old board.
+  it('reads the station board uncached, never from Next data cache, with the visitor IP', async () => {
+    incomingRequest.headers = { 'cf-connecting-ip': '203.0.113.5' };
+    await getStationBoard('EUS', 10);
+    await getStationBoard('EUS', 10, 'VT', 'arrivals');
+    expect(fetch).toHaveBeenCalledTimes(2);
+    for (const [, init] of vi.mocked(fetch).mock.calls) {
+      expect((init as RequestInit).cache).toBe('no-store');
+      expect((init as RequestInit).next).toBeUndefined();
+      expect((init as RequestInit).headers).toEqual({ 'X-Real-IP': '203.0.113.5' });
+    }
+  });
 });
 
 // Reads for link-preview images: shared by every requester, so no cookie and

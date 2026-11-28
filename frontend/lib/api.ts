@@ -871,10 +871,6 @@ export async function getStationDayTimetable(crs: string, date: string, limit: n
   });
 }
 
-/** How long the station page's board is cached: the api answers with
- * `s-maxage=20`, so this is the same twenty seconds. */
-export const STATION_BOARD_REVALIDATE_SECONDS = 20;
-
 /** The station board's own, short deadline: the board is an extra on the
  * station page, so a slow answer must never hold the page back. */
 const STATION_BOARD_TIMEOUT_MS = 3_000;
@@ -884,7 +880,15 @@ const STATION_BOARD_TIMEOUT_MS = 3_000;
  * live times and platforms laid over the timetable. Throws
  * `ApiNotFoundError` while the api's switch is off and when the station has
  * no timetable for the day; the station page treats every failure the same
- * way and simply leaves the board out. */
+ * way and simply leaves the board out.
+ *
+ * Never kept in Next's data cache (`cache: 'no-store'`). A `revalidate`
+ * read is stale-while-revalidate with no upper bound on the staleness: the
+ * first request after the entry expires is answered with the old entry,
+ * however old, and only refreshes it in the background. A station nobody
+ * had opened for two hours showed a two-hour-old board to its next visitor.
+ * One api call per page view instead; uncached, it carries the visitor's
+ * X-Real-IP like any other per-request read. */
 export async function getStationBoard(
   crs: string,
   limit: number,
@@ -896,7 +900,7 @@ export async function getStationBoard(
   if (board !== undefined) params.set('board', board);
   return fetchJson<StationBoard>(
     `${baseUrl()}/public/stations/${encodeURIComponent(crs)}/board?${params.toString()}`,
-    { next: { revalidate: STATION_BOARD_REVALIDATE_SECONDS } },
+    { cache: 'no-store' },
     STATION_BOARD_TIMEOUT_MS,
   );
 }

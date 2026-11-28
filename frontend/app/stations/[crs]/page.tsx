@@ -196,7 +196,8 @@ const fetchStationTimetable = cache(async (crs: string): Promise<TimetableSummar
  * missing: the api's switch is off (404), the station has no timetable for
  * the day (404), the api is slow or down. The board is an extra, so the page
  * then renders exactly as it did without it, with no empty section and no
- * error text. Not stale-served: an old board would be a wrong one. */
+ * error text. Not stale-served: an old board would be a wrong one, so the
+ * read is uncached (`getStationBoard`). */
 async function fetchStationBoard(
   crs: string,
   operator?: string,
@@ -376,8 +377,8 @@ export default async function StationDisruptionPage({
   ]);
   const { board, operator } = boardResult;
   // A filtered board only lists its own operator, so the picker's choices
-  // come from the unfiltered one (the same cached read the board makes
-  // without a filter).
+  // come from the unfiltered one: a second, uncached board request, made
+  // only when a filter is on.
   const boardOperators: OperatorOption[] =
     board === null
       ? []
