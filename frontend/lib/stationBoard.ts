@@ -254,9 +254,14 @@ export function operatorOptions(rows: readonly BoardRowSource[]): OperatorOption
 }
 
 /** The picker is for a board with a choice to make; a filtered board keeps
- * it so the visitor can get back to all operators. */
-export function showOperatorFilter(options: readonly OperatorOption[], operator: string | null): boolean {
-  return options.length >= 2 || operator !== null;
+ * it so the visitor can get back to all operators, and so does a board whose
+ * requested operator was rejected, so the visitor sees why it is unfiltered. */
+export function showOperatorFilter(
+  options: readonly OperatorOption[],
+  operator: string | null,
+  rejected = false,
+): boolean {
+  return options.length >= 2 || operator !== null || rejected;
 }
 
 export interface BoardView {

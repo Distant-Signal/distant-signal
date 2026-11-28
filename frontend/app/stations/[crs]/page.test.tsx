@@ -314,6 +314,23 @@ describe('StationDisruptionPage -- outage behaviour', () => {
       expect(screen.getByRole('combobox', { name: 'Operator' })).toHaveValue('');
     });
 
+    it('keeps the picker and a note when a rejected operator leaves a single-operator board', async () => {
+      vi.mocked(api.getStationBoard).mockImplementation(async (_crs, _limit, operator) => {
+        if (operator !== undefined) throw new api.ApiBadRequestError('unknown operator');
+        return board;
+      });
+      await renderPage('KGX', 'ZZ');
+      expect(screen.getByRole('combobox', { name: 'Operator' })).toHaveValue('');
+      expect(screen.getByText("We don't have trains for that operator here.")).toBeInTheDocument();
+    });
+
+    it('hides the picker for a single-operator board when no operator was requested', async () => {
+      vi.mocked(api.getStationBoard).mockResolvedValue(board);
+      await renderPage('KGX');
+      expect(screen.queryByRole('combobox', { name: 'Operator' })).toBeNull();
+      expect(screen.queryByText("We don't have trains for that operator here.")).toBeNull();
+    });
+
     it('still leaves the board out when a filtered request fails for any other reason', async () => {
       vi.mocked(api.getStationBoard).mockRejectedValue(new Error('boom'));
       vi.mocked(api.getStationBoard).mockClear();

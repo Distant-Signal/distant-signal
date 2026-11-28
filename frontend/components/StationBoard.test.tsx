@@ -44,7 +44,11 @@ function board(departures: StationBoardDeparture[], extra: Partial<Board> = {}):
 
 function renderBoard(
   data: Board,
-  extra: { operator?: string | null; operators?: { value: string; label: string }[] } = {},
+  extra: {
+    operator?: string | null;
+    operators?: { value: string; label: string }[];
+    operatorRejected?: boolean;
+  } = {},
 ) {
   return renderWithMantine(<StationBoard board={data} crs="PAD" fallbackName="London Paddington" {...extra} />);
 }
@@ -325,6 +329,17 @@ describe('StationBoard', () => {
       renderBoard(board(rows), { operators: [TWO_OPERATORS[0]!] });
       expect(screen.queryByRole('combobox', { name: 'Operator' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Show' })).toBeNull();
+    });
+
+    it('stays with a note when a requested operator was rejected, even for one operator', () => {
+      renderBoard(board(rows), { operators: [TWO_OPERATORS[0]!], operatorRejected: true });
+      expect(screen.getByRole('combobox', { name: 'Operator' })).toHaveValue('');
+      expect(screen.getByText("We don't have trains for that operator here.")).toBeInTheDocument();
+    });
+
+    it('has no note when the picker is simply shown', () => {
+      renderBoard(board(rows), { operators: TWO_OPERATORS });
+      expect(screen.queryByText("We don't have trains for that operator here.")).toBeNull();
     });
 
     it('names the chosen operator in the heading, selects it, and says so when it has no rows', () => {

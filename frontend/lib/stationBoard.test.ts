@@ -274,6 +274,7 @@ describe('operator filter', () => {
     expect(showOperatorFilter([], null)).toBe(false);
     expect(showOperatorFilter([...one, { value: 'SW', label: 'South Western Railway' }], null)).toBe(true);
     expect(showOperatorFilter(one, 'GW')).toBe(true);
+    expect(showOperatorFilter(one, null, true)).toBe(true);
   });
 
   it('puts the operator in the heading', () => {
