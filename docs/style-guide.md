@@ -353,6 +353,9 @@ used, rather than as a literal in a component.
   destructive `Menu.Item` takes `color="var(--ds-menu-danger-text)"`,
   never `color="red"`. Icon buttons are
   `ActionIcon` subtle or outline with 16px SVGs.
+  A page's one anonymous action, `LoginControl`'s button variant, is 44px
+  (`tokens.button.touch`), the same touch target as the page-action icon
+  buttons.
 - **StatusBadge**: filled, sentence case ("Part suspended"), 12px/700, in its
   severity group's hue. Fill and label come from `--ds-status-badge-<group>-*`
   (`statusBadgeColors`), not `autoContrast`: black text on a red, blue, gray
