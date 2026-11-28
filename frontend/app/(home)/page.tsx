@@ -27,7 +27,7 @@ import { TextLink } from '@/components/TextLink';
 import { StateBadge } from '@/components/StateBadge';
 import { StatusBadge } from '@/components/StatusBadge';
 import { severityRank, worstStatus } from '@/lib/severity';
-import { formatSampleSummary, representativeStatus } from '@/lib/sampleStats';
+import { formatSampleSummary, measuredFullCoverageStats, representativeStatus } from '@/lib/sampleStats';
 import { loadPinnedTramLines } from '@/lib/transit';
 import { mergeSharedCustomLines, type MergedSharedCustomLine } from '@/lib/sharedCustomLines';
 import {
@@ -143,7 +143,7 @@ function worstSeverityAcrossReports(reports: LineStatusReport[]): number {
  * the row spans. */
 function representativeStatusAcrossReports(reports: LineStatusReport[]): LineStatus | undefined {
   const perReportRepresentatives = reports.map((r) => representativeStatus(r.lineStatuses));
-  const withFullCoverage = perReportRepresentatives.find((s) => s?.fullCoverageStats);
+  const withFullCoverage = perReportRepresentatives.find((s) => measuredFullCoverageStats(s));
   const withStats = withFullCoverage ?? perReportRepresentatives.find((s) => s?.sampleStats);
   return withStats ?? reports[0]?.lineStatuses[0];
 }

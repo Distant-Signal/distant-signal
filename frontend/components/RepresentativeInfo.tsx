@@ -1,5 +1,5 @@
 import { Card, Stack, Text } from '@mantine/core';
-import { coverageProvenanceNote } from '@/lib/sampleStats';
+import { coverageProvenanceNote, displayedStats, measuredFullCoverageStats } from '@/lib/sampleStats';
 import type { LineStatus } from '@/lib/types';
 
 /** Shown only when at least one status carries `sampleStats` or
@@ -17,8 +17,8 @@ import type { LineStatus } from '@/lib/types';
  * behavior change. */
 export function RepresentativeInfo({ statuses }: { statuses: LineStatus[] }) {
   const withStats =
-    statuses.find((status) => status.fullCoverageStats) ?? statuses.find((status) => status.sampleStats);
-  const stats = withStats?.fullCoverageStats ?? withStats?.sampleStats;
+    statuses.find((status) => measuredFullCoverageStats(status)) ?? statuses.find((status) => status.sampleStats);
+  const stats = displayedStats(withStats);
   if (!stats) return null;
 
   const { total, delayed, cancelled, skipped, avgDelayMinutes } = stats;

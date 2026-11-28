@@ -7,6 +7,7 @@ import {
   type StatusPreviewCard,
 } from './livePreview';
 import type { PreviewImage } from './pageMetadata';
+import { displayedStats, representativeStatus } from './sampleStats';
 import { severityBadgeLabel, severityGroup, severityRank, worstStatus } from './severity';
 import type { LineStatus, LineStatusReport } from './types';
 
@@ -35,8 +36,7 @@ function disruptions(report: LineStatusReport): LineStatus[] {
 /** "5 of 42 sampled trains delayed, avg 3.2 min late", the page's own
  * figures (`RepresentativeInfo`), or null with nothing sampled. */
 export function sampleRow(statuses: readonly LineStatus[]): string | null {
-  const carrier = statuses.find((status) => status.fullCoverageStats) ?? statuses.find((status) => status.sampleStats);
-  const stats = carrier?.fullCoverageStats ?? carrier?.sampleStats;
+  const stats = displayedStats(representativeStatus(statuses));
   if (!stats || stats.total <= 0) return null;
   return `${stats.delayed} of ${stats.total} sampled trains delayed, avg ${stats.avgDelayMinutes.toFixed(1)} min late`;
 }
