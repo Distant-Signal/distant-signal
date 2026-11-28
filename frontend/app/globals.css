@@ -2335,6 +2335,16 @@ a[data-text-link-tone='inherit'] {
   align-self: flex-start;
 }
 
+/* A live region that is always in the DOM so its text is announced when it
+   appears. While empty it leaves the layout (an absolutely positioned item
+   takes no flex gap) but stays in the accessibility tree. */
+.ds-live-region:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
 /* A label laid over a drop zone, so the click lands on the zone. */
 .ds-pass-through {
   pointer-events: none;

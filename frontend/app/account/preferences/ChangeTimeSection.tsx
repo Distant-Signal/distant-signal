@@ -60,8 +60,9 @@ export function ChangeTimeSection({ initial }: { initial: number }) {
         disabled={saving}
         maw={320}
       />
-      {/* Always rendered so assistive tech announces the text when it appears. */}
-      <Text size="sm" c="dimmed" role="status" aria-live="polite">
+      {/* Always rendered so assistive tech announces the text when it appears;
+          the class takes it out of the layout while it is empty. */}
+      <Text size="sm" c="dimmed" role="status" aria-live="polite" className="ds-live-region">
         {saved ? 'Saved.' : ''}
       </Text>
       {error && <Alert color="red">{error}</Alert>}
