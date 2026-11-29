@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { getSessionOrLoggedOut } from '@/lib/api';
 import { LoginControl } from '@/components/LoginControl';
 import { DeleteAccountButton } from '@/components/DeleteAccountButton';
+import { SessionControls } from '@/components/SessionControls';
 import { ButtonLink } from '@/components/ButtonLink';
 import { pageMetadata } from '@/lib/pageMetadata';
 
@@ -63,6 +64,11 @@ export default async function AccountPage() {
           </ButtonLink>
         </Stack>
       </Card>
+
+      <SessionControls
+        canRevokeTokens={session.personalTokensEnabled}
+        canLogOutEverywhere={session.logoutEverywhereEnabled}
+      />
 
       <Card withBorder component="section" aria-labelledby="login-methods-heading">
         <Stack gap="xs">
