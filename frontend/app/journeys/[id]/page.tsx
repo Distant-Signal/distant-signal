@@ -50,8 +50,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 /** `/journeys/[id]` -- one card per leg. No editable
  * header, no skip badge, no platform column. A
- * share-to-group button DOES exist, and so does an unlisted
- * share-LINK button (`ShareJourneyLinkButton`) -- but both only for the
+ * share icon (`ShareJourneyControl`: an unlisted link and sharing
+ * into a group) DOES exist -- but only for the
  * journey's owner (`journey.isOwner`) -- a non-owning group member
  * reaches this page via `journey_readable_by`'s group-shared read path
  * and gets neither button nor the leg-level owner-only controls
@@ -116,7 +116,7 @@ export default async function JourneyDetailPage({
   // when "22m late" was measured, and a journey page is MORE time-critical than a single train page --
   // a stale leg-1 ETA silently invalidates a leg-2 pick.
   const fetchedAt = new Date().toISOString();
-  // Only actually used by `ShareJourneyLinkButton` (owner-only, rendered
+  // Only actually used by `ShareJourneyControl` (owner-only, rendered
   // inside `JourneyDetailView` below), but resolved unconditionally rather
   // than behind an `if (journey.isOwner)` -- same reasoning
   // `app/groups/[id]/page.tsx` gives for its own identical unconditional

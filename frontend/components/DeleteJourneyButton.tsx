@@ -29,7 +29,7 @@ import { ConfirmActionButton } from './ConfirmActionButton';
  * identically (never `403`), so offering this to a non-owning
  * shared-group viewer would only ever produce a dead end, same reasoning
  * as every other owner-only control on that page (`AddJourneyLegButton`,
- * `ShareJourneyButton`, `SaveAsTemplateButton`).
+ * `ShareJourneyControl`, `SaveAsTemplateButton`).
  *
  * Confirm-modal shape (`Modal` + `useDisclosure` + `useNeedsLogin`,
  * `aria-label="Confirm delete journey"` on the modal's own action button

@@ -59,7 +59,7 @@ const log = createLogger('app/journeys/shared/[token]');
  * `journey.isOwner` on the object `getJourneyByShareToken` returns is always
  * `false` server-side -- `JourneyDetailView`
  * already hides every owner-only affordance
- * (`AddJourneyLegButton`/`ShareJourneyButton`/`ShareJourneyLinkButton`/
+ * (`AddJourneyLegButton`/`ShareJourneyControl`/
  * `SaveAsTemplateButton`, `JourneyLegCard`'s "Change train"/candidate
  * picker) on that flag alone, so this page adds no second, hand-written
  * gate on top of it -- its only job is resolving the token, deciding
@@ -303,8 +303,8 @@ export default async function SharedJourneyPage({
   if (readable) redirect(`/journeys/${journey.publicId}`);
 
   const fetchedAt = new Date().toISOString();
-  // `JourneyDetailView` requires `origin` to build `ShareJourneyLinkButton`'s
-  // link -- but that button only ever renders when `journey.isOwner` is
+  // `JourneyDetailView` requires `origin` to build `ShareJourneyControl`'s
+  // link -- but that control only ever renders when `journey.isOwner` is
   // true, which `getJourneyByShareToken` never returns (see the doc
   // comment above), so this value is never actually
   // read on this page. Resolved anyway, same unconditional pattern

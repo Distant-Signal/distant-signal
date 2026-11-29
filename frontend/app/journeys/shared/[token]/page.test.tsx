@@ -251,8 +251,7 @@ describe('SharedJourneyPage', () => {
     await renderPage();
 
     expect(screen.queryByRole('button', { name: 'Share with a group' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Get shareable link' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Manage shared link' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Share this journey' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add a leg' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save as template' })).not.toBeInTheDocument();
   });
