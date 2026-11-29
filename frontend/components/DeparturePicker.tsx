@@ -18,6 +18,7 @@ import {
   matchesDestination,
   matchesOperator,
   matchesScheduledDeparture,
+  type CifFallbackReason,
   type CifPickerRow,
   type DepartureRow,
   type Picker,
@@ -41,7 +42,9 @@ export function useDeparturePicker(
   // Fetch the live departures picker whenever the origin resolves to a
   // syntactically valid CRS, through the same-origin `/api/*` proxy that
   // `searchStations`/`searchTocs` use (client-safe, no `baseUrl()` import).
-  // Falls back to the CIF-derived schedule-departures picker on a 404.
+  // Falls back to the CIF-derived schedule-departures picker on a 404, and
+  // also when the live board is empty or could not be loaded, so scheduled
+  // departures are never hidden behind it; the picker labels them as such.
   useEffect(() => {
     if (!originValid) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the picker when its input stops being valid, before any fetch
@@ -53,25 +56,30 @@ export function useDeparturePicker(
     const crs = originCrs.trim().toUpperCase();
     setPickerLoading(true);
 
-    fetch(`/api/stations/${crs}/departures`, { signal: controller.signal })
-      .then((res) => {
-        if (res.status === 404) {
-          // Fallback ONLY on 404 -- an LDBWS network blip or 500 must NOT
-          // silently swap in the CIF picker; `!res.ok` still maps to `null`,
-          // leaving the picker absent rather than switching sources on an error.
-          return fetchCifPickerRows(crs, controller.signal).then((rows) => {
-            setPickerLoading(false);
-            setPicker(rows === 'unavailable' || rows === null ? rows : { source: 'cif', rows });
-          });
-        }
-        if (!res.ok) {
-          setPickerLoading(false);
-          setPicker(null);
+    // The timetabled rows for a live board that is missing (`undefined`),
+    // empty or failed. For an empty or failed board with no timetable
+    // either, `otherwise` is what the picker shows instead.
+    const fallBack = (live: CifFallbackReason | undefined, otherwise: Picker) =>
+      fetchCifPickerRows(crs, controller.signal).then((rows) => {
+        setPickerLoading(false);
+        if (live === undefined) {
+          setPicker(rows === 'unavailable' || rows === null ? rows : { source: 'cif', rows });
           return;
         }
+        setPicker(
+          rows === 'unavailable' || rows === null || rows.length === 0 ? otherwise : { source: 'cif', rows, live },
+        );
+      });
+
+    fetch(`/api/stations/${crs}/departures`, { signal: controller.signal })
+      .then((res) => {
+        if (res.status === 404) return fallBack(undefined, null);
+        if (!res.ok) return fallBack('failed', null);
         return res.json().then((rows: DepartureRow[]) => {
+          if (rows.length === 0) return fallBack('empty', { source: 'ldbws', rows });
           setPickerLoading(false);
           setPicker({ source: 'ldbws', rows });
+          return undefined;
         });
       })
       .catch(() => {
@@ -88,6 +96,13 @@ export function useDeparturePicker(
 
   return { picker, loading: pickerLoading };
 }
+
+/** Why the scheduled timetable is shown in place of the live board. */
+const CIF_LEAD = {
+  none: "Live departure boards aren't available for this station.",
+  empty: 'No live departures are on the board right now.',
+  failed: "Couldn't load live departures.",
+} as const;
 
 /** The picker container's content: exactly one of six mutually-exclusive
  * states, checked top to bottom. Rows are filtered by `matchesDestination`/
@@ -264,8 +279,8 @@ export function DeparturePicker({
   return (
     <>
       <Text size="sm" c="dimmed">
-        Live departure boards aren&apos;t available for this station. Showing the scheduled timetable instead. This is
-        not live running information and may be up to 30 minutes out of date.
+        {CIF_LEAD[picker.live ?? 'none']} Showing the scheduled timetable instead. This is not live running information
+        and may be up to 30 minutes out of date.
       </Text>
       {filtered.length === 0 ? (
         <Text size="sm" c="dimmed">

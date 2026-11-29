@@ -1,11 +1,14 @@
-import { List, ListItem, Stack, Text } from '@mantine/core';
+import { Group, List, ListItem, Stack, Text } from '@mantine/core';
 import { LinkSentence, type SentenceLink } from '@/components/LinkSentence';
 import { SectionTitle } from '@/components/SectionTitle';
+import { ServiceModeBadge } from '@/components/ServiceModeBadge';
 import { TextLink } from '@/components/TextLink';
+import { describeFailure } from '@/lib/failure';
 import { stationDeparturesHref } from '@/lib/stationDepartures';
 import {
   factSentences,
   timetableSentences,
+  timetableTitle,
   type PlaceCount,
   type StationFacts,
   type TimetableSummary,
@@ -36,8 +39,10 @@ export function StationAbout({ name, facts }: { name: string; facts: StationFact
 
 /** "Trains from X today": today's timetable (not live running) as prose,
  * the train companies, where trains go and where they start, with links to
- * those stations; a station with only a few trains lists them all. Nothing
- * without a timetable. */
+ * those stations; a station with only a few trains lists them all. Buses
+ * and ferries are counted under their own labels, so a station only they
+ * serve still has the section ("Other services from X today"). `'failed'`
+ * says the timetable could not be loaded; nothing for no timetable. */
 export function StationTimetableSection({
   crs,
   name,
@@ -46,17 +51,25 @@ export function StationTimetableSection({
 }: {
   crs: string;
   name: string;
-  timetable: TimetableSummary | null;
+  timetable: TimetableSummary | null | 'failed';
   nameOf: (code: string) => string | undefined;
 }) {
   if (timetable === null) return null;
+  if (timetable === 'failed') {
+    return (
+      <Stack gap="xs" id="timetable">
+        <SectionTitle>Trains from {name} today</SectionTitle>
+        <Text c="dimmed">{describeFailure('load', 'the timetable')}</Text>
+      </Stack>
+    );
+  }
   const sentences = timetableSentences(name, timetable, nameOf);
   // A read that stopped short, or a list cut to the busiest places, is only
   // some of them: said as "include", not as the whole.
   const some = (places: PlaceCount[]) => timetable.truncated || places.length > PLACE_LIMIT;
   return (
     <Stack gap="xs" id="timetable">
-      <SectionTitle>Trains from {name} today</SectionTitle>
+      <SectionTitle>{timetableTitle(name, timetable)}</SectionTitle>
       {sentences.length > 0 && <Text>{sentences.join(' ')}</Text>}
       {timetable.departures !== null && (
         <List spacing={4} aria-label={`Departures from ${name} today`}>
@@ -82,7 +95,23 @@ export function StationTimetableSection({
           })}
         </List>
       )}
-      {timetable.departures === null && (
+      {timetable.otherServices.length > 0 && (
+        <Group gap="xs" aria-label={`Other services from ${name} today`} role="group">
+          <Text size="sm">
+            {timetable.trainCount === 0 ? 'Timetabled today, not tracked live:' : 'Also timetabled, not tracked live:'}
+          </Text>
+          {timetable.otherServices.map(({ mode, count }) => (
+            <Group key={mode} gap={6} wrap="nowrap">
+              <ServiceModeBadge mode={mode} />
+              <Text size="sm">
+                {timetable.truncated ? 'at least ' : ''}
+                {count} {count === 1 ? 'departure' : 'departures'}
+              </Text>
+            </Group>
+          ))}
+        </Group>
+      )}
+      {timetable.departures === null && timetable.trainCount > 0 && (
         <>
           <LinkSentence
             lead={some(timetable.destinations) ? 'Destinations include ' : 'Trains go to '}

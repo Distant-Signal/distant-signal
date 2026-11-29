@@ -1,4 +1,4 @@
-import type { StationAccessibilityData, TrainSearchPage } from './types';
+import type { ServiceMode, StationAccessibilityData, TrainSearchPage } from './types';
 import type { JsonValue } from './api-types';
 import { joinNames } from './plannerOperators';
 
@@ -32,15 +32,27 @@ export interface PlaceCount {
   count: number;
 }
 
+/** Buses and ferries timetabled from the station, by kind. They are not
+ * trains and are never tracked live, but they are services a visitor can
+ * take, so they are counted and labelled rather than left out. */
+export interface OtherServiceCount {
+  mode: Exclude<ServiceMode, 'train'>;
+  count: number;
+}
+
 export interface TimetableSummary {
   /** The service date the timetable is for, `YYYY-MM-DD`. */
   date: string;
-  /** Passenger train departures read (at most `STATION_TIMETABLE_LIMIT`). */
+  /** Passenger train departures read (at most `STATION_TIMETABLE_LIMIT`).
+   * `0` for a station served only by buses and ferries. */
   trainCount: number;
+  /** Rail replacement buses, bus services and ferries read, by kind. */
+  otherServices: OtherServiceCount[];
   /** More departures exist than were read, so counts are lower bounds and
    * there is no known last train. */
   truncated: boolean;
-  first: TimetableDeparture;
+  /** `null` when no train is timetabled. */
+  first: TimetableDeparture | null;
   /** `null` when the read stopped short of the day's end. */
   last: TimetableDeparture | null;
   operators: { code: string; count: number }[];
@@ -52,15 +64,17 @@ export interface TimetableSummary {
   departures: TimetableDeparture[] | null;
 }
 
+const OTHER_MODE_ORDER: Exclude<ServiceMode, 'train'>[] = ['replacementBus', 'bus', 'ferry'];
+
 function tally(counts: Map<string, number>): [string, number][] {
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
 /** Reduces one day's search page for `crs` (`GET /public/trains/search`
  * with just `station`, from midnight) to what the page says. Only passenger
- * train departures count: a row with no public departure time is a working
- * stop, and rail replacement buses and ferries are not trains. `null` when
- * nothing is left. */
+ * departures count: a row with no public departure time is a working stop.
+ * Rail replacement buses, bus services and ferries are counted apart from
+ * the trains (`otherServices`). `null` when nothing is left. */
 export function summariseTimetable(page: TrainSearchPage, crs: string): TimetableSummary | null {
   const here = crs.toUpperCase();
   const departures: TimetableDeparture[] = [];
@@ -68,8 +82,14 @@ export function summariseTimetable(page: TrainSearchPage, crs: string): Timetabl
   const destinations = new Map<string, { name: string; count: number }>();
   const origins = new Map<string, { name: string; count: number }>();
 
+  const others = new Map<Exclude<ServiceMode, 'train'>, number>();
+
   for (const row of page.results) {
-    if (row.serviceMode !== 'train' || row.publicDeparture === null || row.scheduled === null) continue;
+    if (row.publicDeparture === null || row.scheduled === null) continue;
+    if (row.serviceMode !== 'train') {
+      others.set(row.serviceMode, (others.get(row.serviceMode) ?? 0) + 1);
+      continue;
+    }
     departures.push({
       time: row.scheduled,
       dayOffset: row.dayOffset ?? 0,
@@ -89,8 +109,12 @@ export function summariseTimetable(page: TrainSearchPage, crs: string): Timetabl
     }
   }
 
-  const first = departures[0];
-  if (first === undefined) return null;
+  const first = departures[0] ?? null;
+  const otherServices = OTHER_MODE_ORDER.flatMap((mode) => {
+    const count = others.get(mode);
+    return count === undefined ? [] : [{ mode, count }];
+  });
+  if (first === null && otherServices.length === 0) return null;
   const truncated = page.nextCursor !== null;
   const ranked = (map: Map<string, { name: string; count: number }>): PlaceCount[] =>
     [...map.entries()]
@@ -100,13 +124,15 @@ export function summariseTimetable(page: TrainSearchPage, crs: string): Timetabl
   return {
     date: page.serviceDate,
     trainCount: departures.length,
+    otherServices,
     truncated,
     first,
     last: truncated ? null : (departures[departures.length - 1] ?? null),
     operators: tally(operators).map(([code, count]) => ({ code, count })),
     destinations: ranked(destinations),
     origins: ranked(origins),
-    departures: !truncated && departures.length <= SMALL_STATION_DEPARTURES ? departures : null,
+    departures:
+      !truncated && departures.length > 0 && departures.length <= SMALL_STATION_DEPARTURES ? departures : null,
   };
 }
 
@@ -227,6 +253,10 @@ export function timetableSentences(
 ): string[] {
   const { first, last, trainCount, truncated } = summary;
   const sentences: string[] = [];
+  if (first === null) {
+    sentences.push(`No trains are timetabled to leave ${stationName} today.`);
+    return sentences;
+  }
   if (truncated) {
     sentences.push(
       `Today's timetable lists more than ${trainCount} departures from ${stationName}, the first at ${clock(first)}.`,
@@ -245,6 +275,16 @@ export function timetableSentences(
   const operators = operatorSentence(summary, nameOf);
   if (operators !== null) sentences.push(operators);
   return sentences;
+}
+
+/** The section's heading: about trains, unless the station has none today. */
+export function timetableTitle(stationName: string, summary: TimetableSummary): string {
+  return summary.trainCount === 0 ? `Other services from ${stationName} today` : `Trains from ${stationName} today`;
+}
+
+/** The "On this page" link for the section. */
+export function timetableLinkLabel(summary: TimetableSummary): string {
+  return summary.trainCount === 0 ? 'Other services today' : 'Trains today';
 }
 
 /** The "About" paragraph's sentences from the reference data. The lines
