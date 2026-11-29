@@ -250,6 +250,7 @@ export function StationBoard({
   operator = null,
   operators = [],
   operatorRejected = false,
+  now,
 }: {
   board: StationBoardData;
   crs: string;
@@ -261,9 +262,12 @@ export function StationBoard({
   /** An operator was asked for but the api did not know it, so the board is
    * unfiltered. The picker stays, with a note, even for a single operator. */
   operatorRejected?: boolean;
+  /** The request's time in ms: a booked row whose time has passed says it
+   * has no live information. Without it no row does. */
+  now?: number;
 }) {
   const operatorLabel = operator === null ? null : (operators.find((o) => o.value === operator)?.label ?? operator);
-  const view = boardView(board, fallbackName, operatorLabel);
+  const view = boardView(board, fallbackName, operatorLabel, now ?? null);
   const headingId = 'station-board-heading';
   const credits = view.attribution.filter((text) => !text.includes('NationalRail'));
   return (
@@ -320,12 +324,10 @@ export function StationBoard({
                 </TableTd>
                 <TableTd className={classes.destination}>
                   {row.destination}
-                  {row.operator !== null && (
-                    <span className={`${classes.operator} ${classes.operatorInline}`}>{row.operator}</span>
-                  )}
+                  <span className={`${classes.operator} ${classes.operatorInline}`}>{row.operator}</span>
                 </TableTd>
                 <TableTd className={classes.operatorColumn}>
-                  {row.operator !== null && <span className={classes.operator}>{row.operator}</span>}
+                  <span className={classes.operator}>{row.operator}</span>
                 </TableTd>
                 <TableTd>
                   <PlatformCell platform={row.platform} />
@@ -337,6 +339,11 @@ export function StationBoard({
             ))}
           </TableTbody>
         </Table>
+      )}
+      {view.moreNote !== null && (
+        <Text size="sm" c="dimmed">
+          {view.moreNote}
+        </Text>
       )}
       <TextLink href={view.kind === 'arrivals' ? stationArrivalsHref(crs) : stationDeparturesHref(crs)}>
         Later trains

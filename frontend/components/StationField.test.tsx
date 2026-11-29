@@ -73,6 +73,21 @@ describe('StationField', () => {
     expect(search).toHaveBeenCalledWith('eust', expect.anything());
   });
 
+  it('badges a suggestion with a mode and leaves National Rail ones bare', async () => {
+    const search = vi.fn(async () => [
+      EUSTON,
+      { code: 'tiploc:MNCP', name: 'Monument', mode: 'metro' as const },
+      { code: 'tiploc:XYZ', name: 'Replacement bus', mode: 'bus' as const },
+    ]);
+    renderWithMantine(<Harness search={search} />);
+    fireEvent.change(field(), { target: { value: 'mon' } });
+    const options = await screen.findAllByRole('option');
+    expect(options).toHaveLength(3);
+    expect(options[0]).not.toHaveTextContent(/Metro|Underground|Bus/);
+    expect(options[1]).toHaveTextContent('Metro');
+    expect(options[2]).toHaveTextContent('Bus');
+  });
+
   it('announces the pick politely', async () => {
     renderWithMantine(<Harness search={async () => [EUSTON]} />);
     const status = screen.getByRole('status');
