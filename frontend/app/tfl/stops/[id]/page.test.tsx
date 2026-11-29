@@ -63,6 +63,12 @@ describe('/tfl/stops/[id]', () => {
     expect(api.getTflStopArrivals).not.toHaveBeenCalled();
   });
 
+  it('has the page share icon beside the title', async () => {
+    await render();
+    const share = screen.getByRole('button', { name: 'Share this page' });
+    expect(screen.getByRole('heading', { level: 1 }).parentElement).toContainElement(share);
+  });
+
   it('has no timetable while the TfL network is not served', async () => {
     await render();
     expect(screen.queryByRole('heading', { name: 'Timetable' })).not.toBeInTheDocument();

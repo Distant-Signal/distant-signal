@@ -301,6 +301,10 @@ used, rather than as a literal in a component.
   `share`, which tries the Web Share API first), and a polite live region
   reading "Copied." or "Couldn't copy. Select the text and copy it
   yourself." `ShareButton` uses the same hook at the 44px page-action size.
+  Every public canonical page (station, line, stop, incident, train) has one
+  in its header, right of the title and after the pin where there is one. A
+  page whose URL can carry view state (`?date=`, `?cursor=`) passes `path`, its
+  clean path, so the shared link has none of it.
 - **ShareJourneyControl** (`components/ShareJourneyControl.tsx`): the
   journey page's owner-only share control, in the same pattern, placed in the
   page header, right of the title (a page-level control like `ShareButton`

@@ -140,6 +140,16 @@ describe('/transit/[network]/lines/[line]', () => {
     expect(screen.queryByRole('heading', { name: 'Disruptions' })).toBeNull();
   });
 
+  it('puts the page share icon after the follow star in the title row', async () => {
+    renderWithMantine(await TransitLinePage(params('blue')));
+    const star = screen.getByRole('button', { name: 'Pin Blue Line, currently not pinned' });
+    const share = screen.getByRole('button', { name: 'Share this page' });
+    const row = screen.getByRole('heading', { level: 1 }).parentElement;
+    expect(row).toContainElement(star);
+    expect(row).toContainElement(share);
+    expect(star.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('offers the follow star, pinned when the public line id is pinned', async () => {
     renderWithMantine(await TransitLinePage(params('blue')));
     expect(screen.getByRole('button', { name: 'Pin Blue Line, currently not pinned' })).toBeTruthy();
