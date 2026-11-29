@@ -246,6 +246,7 @@ export function StationBoard({
   fallbackName,
   operator = null,
   operators = [],
+  operatorRejected = false,
 }: {
   board: StationBoardData;
   crs: string;
@@ -254,6 +255,9 @@ export function StationBoard({
   operator?: string | null;
   /** The operators the visitor can pick from (see `operatorOptions`). */
   operators?: OperatorOption[];
+  /** An operator was asked for but the api did not know it, so the board is
+   * unfiltered. The picker stays, with a note, even for a single operator. */
+  operatorRejected?: boolean;
 }) {
   const operatorLabel = operator === null ? null : (operators.find((o) => o.value === operator)?.label ?? operator);
   const view = boardView(board, fallbackName, operatorLabel);
@@ -263,23 +267,30 @@ export function StationBoard({
     <Stack gap="xs" id="board" component="section" aria-labelledby={headingId}>
       <SectionTitle id={headingId}>{view.heading}</SectionTitle>
       <BoardSwitch crs={crs} kind={view.kind} operator={operator} />
-      {showOperatorFilter(operators, operator) && (
+      {showOperatorFilter(operators, operator, operatorRejected) && (
         // A plain GET form, so it works without JavaScript.
-        <form method="get" action={`/stations/${crs}#board`}>
-          {view.kind === 'arrivals' && <input type="hidden" name="board" value="arrivals" />}
-          <Group align="flex-end" gap="xs" wrap="nowrap">
-            <NativeSelect
-              name="operator"
-              label="Operator"
-              data={[{ value: '', label: 'All operators' }, ...operators]}
-              defaultValue={operator ?? ''}
-              classNames={{ root: classes.filterField, input: classes.filterControl }}
-            />
-            <Button type="submit" variant="default" className={classes.filterControl}>
-              Show
-            </Button>
-          </Group>
-        </form>
+        <>
+          {operatorRejected && (
+            <Text size="sm" c="dimmed">
+              We don&apos;t have trains for that operator here.
+            </Text>
+          )}
+          <form method="get" action={`/stations/${crs}#board`}>
+            {view.kind === 'arrivals' && <input type="hidden" name="board" value="arrivals" />}
+            <Group align="flex-end" gap="xs" wrap="nowrap">
+              <NativeSelect
+                name="operator"
+                label="Operator"
+                data={[{ value: '', label: 'All operators' }, ...operators]}
+                defaultValue={operator ?? ''}
+                classNames={{ root: classes.filterField, input: classes.filterControl }}
+              />
+              <Button type="submit" variant="default" className={classes.filterControl}>
+                Show
+              </Button>
+            </Group>
+          </form>
+        </>
       )}
       {view.rows.length === 0 ? (
         <Text c="dimmed">{view.empty}</Text>

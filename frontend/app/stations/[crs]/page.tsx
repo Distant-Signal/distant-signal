@@ -485,6 +485,7 @@ export default async function StationDisruptionPage({
             fallbackName={stationName ?? crs}
             operator={operator}
             operators={boardOperators}
+            operatorRejected={requestedOperator !== null && operator === null}
           />
           <Divider />
         </>
