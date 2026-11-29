@@ -21,6 +21,8 @@ function departure(overrides: Partial<StationBoardDeparture>): StationBoardDepar
     platform: null,
     platformStatus: 'none',
     platformBasis: null,
+    platformConfidence: null,
+    via: null,
     status: 'booked',
     delayMinutes: null,
     isCancelled: false,
@@ -58,7 +60,7 @@ const TWO_OPERATORS = [
   { value: 'XC', label: 'CrossCountry' },
 ];
 
-const LIKELY_NOTE = 'A platform marked likely is our best guess and can change shortly before departure.';
+const LIKELY_NOTE = 'A platform marked likely or possible is our best guess and can change shortly before departure.';
 
 describe('StationBoard', () => {
   it('says once that a likely platform is a guess when departures have likely rows', () => {
@@ -69,6 +71,50 @@ describe('StationBoard', () => {
       ]),
     );
     expect(screen.getAllByText(LIKELY_NOTE)).toHaveLength(1);
+  });
+
+  it('says the note for possible rows alone', () => {
+    renderBoard(board([departure({ uid: 'W1', platform: '6', platformStatus: 'likely', platformConfidence: 'weak' })]));
+    expect(screen.getAllByText(LIKELY_NOTE)).toHaveLength(1);
+  });
+
+  it('shows each confidence tier with its word, outline class and spoken text', () => {
+    renderBoard(
+      board([
+        departure({ uid: 'T1', platform: '1', platformStatus: 'likely', platformConfidence: 'strong' }),
+        departure({ uid: 'T2', platform: '2', platformStatus: 'likely', platformConfidence: 'standard' }),
+        departure({ uid: 'T3', platform: '3', platformStatus: 'likely', platformConfidence: 'weak' }),
+        departure({ uid: 'T4', platform: '4', platformStatus: 'likely', platformConfidence: null }),
+        departure({ uid: 'T5', platform: '5', platformStatus: 'confirmed' }),
+      ]),
+    );
+    const [, strong, standard, weak, unknown, confirmed] = screen.getAllByRole('row');
+    const box = (row: HTMLElement) => row.querySelector('[class*="platformBox"]')!;
+
+    expect(strong!).toHaveTextContent('Platform 1, likely');
+    expect(box(strong!).className).toMatch(/likely/);
+    expect(box(strong!).className).toMatch(/strong/);
+    expect(visibleText(strong!)).toContain('likely');
+
+    expect(standard!).toHaveTextContent('Platform 2, likely');
+    expect(box(standard!).className).toMatch(/likely/);
+    expect(box(standard!).className).not.toMatch(/strong|possible/);
+
+    expect(weak!).toHaveTextContent('Platform 3, possible');
+    expect(box(weak!).className).toMatch(/possible/);
+    expect(box(weak!).className).not.toMatch(/likely|strong/);
+    expect(visibleText(weak!)).toContain('possible');
+    expect(visibleText(weak!)).not.toContain('likely');
+
+    expect(unknown!).toHaveTextContent('Platform 4, likely');
+    expect(box(unknown!).className).toBe(box(standard!).className);
+
+    expect(box(confirmed!).className).not.toMatch(/strong|likely|possible/);
+  });
+
+  it('shows a loop departure with its via', () => {
+    renderBoard(board([departure({ destinationName: 'London Waterloo', via: 'Hounslow' })]));
+    expect(screen.getByText('London Waterloo via Hounslow')).toBeInTheDocument();
   });
 
   it('leaves the likely note out without likely rows', () => {
@@ -372,6 +418,8 @@ describe('StationBoard arrivals and the board switch', () => {
     platform: '3',
     platformStatus: 'likely',
     platformBasis: 'inbound',
+    platformConfidence: null,
+    via: null,
     status: 'booked',
     delayMinutes: null,
     isCancelled: false,
@@ -432,6 +480,15 @@ describe('StationBoard arrivals and the board switch', () => {
   it('leaves the likely note out of an arrivals board without likely rows', () => {
     renderBoard(arrivalsBoard([{ ...arrival, platformStatus: 'confirmed' }]));
     expect(screen.queryByText(LIKELY_NOTE)).not.toBeInTheDocument();
+  });
+
+  it('shows a loop arrival as origin via apex', () => {
+    renderBoard(
+      arrivalsBoard([
+        { ...arrival, originName: 'London Waterloo', destinationName: 'London Waterloo', via: 'Hounslow' },
+      ]),
+    );
+    expect(screen.getByText('London Waterloo via Hounslow')).toBeInTheDocument();
   });
 
   it('keeps the arrivals board when the operator picker is submitted', () => {

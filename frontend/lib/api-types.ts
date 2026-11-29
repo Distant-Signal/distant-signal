@@ -4771,6 +4771,11 @@ originCrs: string | null, originName: string | null,
  */
 destinationCrs: string | null, destinationName: string | null, 
 /**
+ * For a loop (circular) working, whose origin is also its destination,
+ * the apex of the loop (see the departures row's `via`); else `null`.
+ */
+via: string | null, 
+/**
  * The train ends its journey at this station.
  */
 terminates: boolean, 
@@ -4786,7 +4791,12 @@ platform: string | null, platformStatus: StationBoardPlatformStatus,
 /**
  * What a `likely` platform rests on; `null` for every other status.
  */
-platformBasis: StationBoardPlatformBasis | null, status: StationBoardStatus, delayMinutes: number | null, isCancelled: boolean, cancelReason: string | null, };
+platformBasis: StationBoardPlatformBasis | null, 
+/**
+ * How far to trust a `likely` platform, as on a departure; `null` for
+ * every other status.
+ */
+platformConfidence: StationBoardPlatformConfidence | null, status: StationBoardStatus, delayMinutes: number | null, isCancelled: boolean, cancelReason: string | null, };
 
 /**
  * One row of the board.
@@ -4806,6 +4816,13 @@ scheduled: string, dayOffset: number,
  */
 expected: string | null, expectedDayOffset: number | null, destinationCrs: string | null, destinationName: string | null, 
 /**
+ * For a loop (circular) working, the apex of the loop, e.g. "Hounslow"
+ * for a "London Waterloo" departure from London Waterloo: render
+ * "London Waterloo via Hounslow". Derived from the timetable's calling
+ * pattern; `null` for every other service (and when none can be found).
+ */
+via: string | null, 
+/**
  * ATOC code.
  */
 operator: string | null, operatorName: string | null, headcode: string | null, 
@@ -4820,7 +4837,14 @@ platform: string | null, platformStatus: StationBoardPlatformStatus,
  * this service arrives there; `booked`: the timetable's plan); `null`
  * for every other status.
  */
-platformBasis: StationBoardPlatformBasis | null, status: StationBoardStatus, delayMinutes: number | null, isCancelled: boolean, cancelReason: string | null, };
+platformBasis: StationBoardPlatformBasis | null, 
+/**
+ * How far to trust a `likely` platform (`strong`: the inbound working's
+ * platform and the timetable's agree; `weak`: the timetable's alone,
+ * where it is often wrong; `standard`: any other prediction); `null`
+ * for every other status.
+ */
+platformConfidence: StationBoardPlatformConfidence | null, status: StationBoardStatus, delayMinutes: number | null, isCancelled: boolean, cancelReason: string | null, };
 
 /**
  * Which board: the services leaving the station or the ones arriving.
@@ -4831,6 +4855,11 @@ export type StationBoardKind = "departures" | "arrivals";
  * What a `likely` platform rests on.
  */
 export type StationBoardPlatformBasis = "inbound" | "booked";
+
+/**
+ * How far to trust a `likely` platform.
+ */
+export type StationBoardPlatformConfidence = "strong" | "standard" | "weak";
 
 /**
  * What a row's `platform` rests on.

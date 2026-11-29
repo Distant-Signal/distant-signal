@@ -146,7 +146,10 @@ function PlatformCell({ platform }: { platform: BoardPlatform }) {
   if (platform.kind === 'platform') {
     return (
       <>
-        <span className={`${classes.platformBox} ${classes[platform.status]}`} aria-hidden="true">
+        <span
+          className={`${classes.platformBox} ${classes[platform.status]}${platform.strong ? ` ${classes.strong}` : ''}`}
+          aria-hidden="true"
+        >
           {platform.label}
         </span>
         <VisuallyHidden>{platform.spoken}</VisuallyHidden>

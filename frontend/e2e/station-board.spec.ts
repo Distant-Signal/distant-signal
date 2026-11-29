@@ -89,7 +89,7 @@ interface Want {
   place: string;
   operator: 'SW' | 'SN';
   platform: string;
-  note: 'expected' | 'likely' | 'booked' | null;
+  note: 'expected' | 'likely' | 'possible' | 'booked' | null;
   status: RegExp;
   tone: 'good' | 'neutral' | 'mild' | 'late' | 'severe';
   api: { platformStatus: string; platformBasis: string | null; status: string };
@@ -243,8 +243,8 @@ const ARRIVALS: Want[] = [
     uid: 'E2EBA06',
     place: 'Boardwick',
     operator: 'SW',
-    platform: 'Platform 1, likely',
-    note: 'likely',
+    platform: 'Platform 1, possible',
+    note: 'possible',
     status: /On time/,
     tone: 'good',
     api: { platformStatus: 'likely', platformBasis: 'booked', status: 'onTime' },
@@ -329,7 +329,7 @@ test.describe('the departures board', () => {
     await expect(
       page
         .locator('#board')
-        .getByText('A platform marked likely is our best guess and can change shortly before departure.'),
+        .getByText('A platform marked likely or possible is our best guess and can change shortly before departure.'),
     ).toHaveCount(1);
   });
 

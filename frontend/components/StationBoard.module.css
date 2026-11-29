@@ -88,9 +88,24 @@
 }
 
 .expected,
-.likely {
+.likely,
+.possible {
   border-style: dashed;
   border-color: var(--mantine-color-dimmed);
+}
+
+/* Confidence in a predicted platform, by weight of the dashed outline (the
+ * word stays "likely"): strong is a heavier dash, weak a thinner, lighter one
+ * under the word "possible". Both stay dashed, so neither reads as confirmed.
+ * Outline contrast against the page: strong 8.18:1 light and 7+:1 dark, weak
+ * 3.32:1 light and 4.04:1 dark (3:1 needed for a UI outline). */
+.strong {
+  border-width: 3px;
+}
+
+.possible {
+  border-width: 1px;
+  border-color: light-dark(var(--mantine-color-gray-6), var(--mantine-color-dark-2));
 }
 
 .booked {

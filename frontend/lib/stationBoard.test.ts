@@ -30,6 +30,8 @@ function departure(overrides: Partial<StationBoardDeparture> = {}): StationBoard
     platform: null,
     platformStatus: 'none',
     platformBasis: null,
+    platformConfidence: null,
+    via: null,
     status: 'booked',
     delayMinutes: null,
     isCancelled: false,
@@ -50,8 +52,25 @@ describe('boardPlatform', () => {
       label: '4',
       spoken,
       status: platformStatus,
+      strong: false,
       note,
     });
+  });
+
+  it.each([
+    ['strong', 'Platform 4, likely', 'likely', true],
+    ['standard', 'Platform 4, likely', 'likely', false],
+    ['weak', 'Platform 4, possible', 'possible', false],
+    [null, 'Platform 4, likely', 'likely', false],
+    ['someFutureTier', 'Platform 4, likely', 'likely', false],
+  ] as const)('words a likely platform of %s confidence', (confidence, spoken, status, strong) => {
+    const row = departure({ platform: '4', platformStatus: 'likely', platformConfidence: confidence as never });
+    expect(boardPlatform(row)).toEqual({ kind: 'platform', label: '4', spoken, status, strong, note: status });
+  });
+
+  it('ignores a confidence on a platform that is not likely', () => {
+    const row = departure({ platform: '4', platformStatus: 'expected', platformConfidence: 'weak' });
+    expect(boardPlatform(row)).toMatchObject({ status: 'expected', strong: false });
   });
 
   it('never reads an unknown platform status as confirmed', () => {
@@ -312,6 +331,8 @@ function arrival(overrides: Partial<StationBoardArrival> = {}): StationBoardArri
     platform: null,
     platformStatus: 'none',
     platformBasis: null,
+    platformConfidence: null,
+    via: null,
     status: 'booked',
     delayMinutes: null,
     isCancelled: false,
@@ -419,5 +440,29 @@ describe('statusIcon', () => {
     expect(icon({ status: 'delayed', delayMinutes: 30 })).toBe('severe');
     expect(icon({ status: 'delayed', delayMinutes: 90 })).toBe('severe');
     expect(icon({ status: 'cancelled', isCancelled: true })).toBe('cross');
+  });
+});
+
+describe('via on a loop service', () => {
+  it('puts the apex after a departure destination', () => {
+    const row = boardRow(departure({ destinationName: 'London Waterloo', via: 'Hounslow' }), 0);
+    expect(row.destination).toBe('London Waterloo via Hounslow');
+  });
+
+  it('leaves a departure without a via as it was', () => {
+    expect(boardRow(departure({ via: null }), 0).destination).toBe('Bristol Temple Meads');
+  });
+
+  it('puts the apex after the origin of a loop arrival', () => {
+    const row = arrivalRow(
+      arrival({ originName: 'London Waterloo', destinationName: 'London Waterloo', via: 'Hounslow' }),
+      0,
+    );
+    expect(row.destination).toBe('London Waterloo via Hounslow');
+  });
+
+  it('leaves an arrival without a via, or not a loop, as it was', () => {
+    expect(arrivalRow(arrival({ via: null }), 0).destination).toBe('Bristol Temple Meads');
+    expect(arrivalRow(arrival({ via: 'Hounslow' }), 0).destination).toBe('Bristol Temple Meads');
   });
 });
