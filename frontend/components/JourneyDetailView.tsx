@@ -259,7 +259,17 @@ export function JourneyDetailView({
   return (
     <MissedOfferProvider legs={journey.legs} initialNow={fetchedAt}>
       <Group justify="space-between" align="baseline">
-        <Title order={1}>{journeyDisplayName(name)}</Title>
+        {/* The owner's share icon is a page-level control: it sits right of
+            the title (owner-only: the popup creates links), not among the
+            action buttons. A long title wraps; the icon keeps its 44px. */}
+        <Group gap="sm" wrap="nowrap" align="flex-start" miw={0}>
+          <Title order={1} miw={0}>
+            {journeyDisplayName(name)}
+          </Title>
+          {journey.isOwner && (
+            <ShareJourneyControl journeyId={journey.publicId} shareLink={journey.shareLink} origin={origin} />
+          )}
+        </Group>
         <Group gap="xs">
           {/* Phase 2's status badge is a pure read -- shown to every viewer,
               owner or shared-group member alike. */}
@@ -315,12 +325,6 @@ export function JourneyDetailView({
               Placed last so the owner-only controls
               above stay visually adjacent to each other. */}
           <TrackJourneyAgainButton journey={journey} viaShareLink={viaShareLink} />
-          {/* The page-level share icon, last in the header's right-hand
-              group exactly where `ShareButton` sits on stations, lines and
-              incidents (owner-only: the popup creates links). */}
-          {journey.isOwner && (
-            <ShareJourneyControl journeyId={journey.publicId} shareLink={journey.shareLink} origin={origin} />
-          )}
         </Group>
       </Group>
       {/* Made from a regular journey: a link to it, and "Skip" while

@@ -303,8 +303,8 @@ used, rather than as a literal in a component.
   yourself." `ShareButton` uses the same hook at the 44px page-action size.
 - **ShareJourneyControl** (`components/ShareJourneyControl.tsx`): the
   journey page's owner-only share control, in the same pattern, placed in the
-  page header, last in the right-hand group (where `ShareButton` sits on
-  other pages), not mid-row among the action buttons: one 44px
+  page header, right of the title (a page-level control like `ShareButton`
+  on other pages), not among the action buttons: one 44px
   outline gray share icon ("Share this journey") that opens a popup of the
   same title. The popup holds the link section (`JourneyLinkSection`: "Anyone
   with the link can view this journey." and "Create link", or the
