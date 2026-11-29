@@ -20,14 +20,27 @@ export const STATION_SEARCH_LIMIT = 20;
  * station board or the planner, which a Tube-only stop has none of. A
  * failed TfL or transit lookup is no extra rows, never a failed search. */
 export async function searchStationsAndStops(q: string, signal?: AbortSignal): Promise<Suggestion[]> {
-  if (!q.trim()) return [];
+  return (await searchStationsAndStopsPage(q, signal)).results;
+}
+
+/** The search's rows (at most `STATION_SEARCH_LIMIT`) and whether more
+ * matched than were kept, so the form can say the list is cut. */
+export interface StationSearchPage {
+  results: Suggestion[];
+  capped: boolean;
+}
+
+/** `searchStationsAndStops`, with whether the cap cut any matches. */
+export async function searchStationsAndStopsPage(q: string, signal?: AbortSignal): Promise<StationSearchPage> {
+  if (!q.trim()) return { results: [], capped: false };
   const [rail, tfl, transit, ireland] = await Promise.all([
     searchStations(q, signal),
     searchTflStopPlaces(q, signal).catch(rethrowAbort),
     searchTransitStopPlaces(q, signal).catch(rethrowAbort),
     searchIrelandStationPlaces(q, signal).catch(rethrowAbort),
   ]);
-  return rankStationResults(q, [...rail, ...tfl, ...transit, ...ireland]).slice(0, STATION_SEARCH_LIMIT);
+  const ranked = rankStationResults(q, [...rail, ...tfl, ...transit, ...ireland]);
+  return { results: ranked.slice(0, STATION_SEARCH_LIMIT), capped: ranked.length > STATION_SEARCH_LIMIT };
 }
 
 function rethrowAbort(err: unknown): Suggestion[] {
@@ -182,11 +195,28 @@ function matchTier(suggestion: Suggestion, needle: string): number {
   return 3;
 }
 
-/** Stable: within a tier, the order given (National Rail first). */
+/** Where a row comes from: National Rail has no `place`, the rest each
+ * have a kind (`tfl`, `transit`, `ireland`). */
+function sourceOf(suggestion: Suggestion): string {
+  return suggestion.place?.kind ?? 'rail';
+}
+
+/** Best tier first. Within a tier the sources take turns (National Rail
+ * first, as given), so no one source, Irish stations included, is the one
+ * the search's cap always cuts; each source keeps its own order. An exact
+ * code or name is tier 0 and a name prefix tier 1, so those rank ahead of
+ * every looser match whatever their source and survive the cap before it. */
 export function rankStationResults(q: string, results: Suggestion[]): Suggestion[] {
   const needle = searchKey(q);
+  const seen = new Map<string, number>();
   return results
     .map((suggestion, index) => ({ suggestion, index, tier: matchTier(suggestion, needle) }))
-    .sort((a, b) => a.tier - b.tier || a.index - b.index)
+    .map((entry) => {
+      const key = `${entry.tier}|${sourceOf(entry.suggestion)}`;
+      const turn = seen.get(key) ?? 0;
+      seen.set(key, turn + 1);
+      return { ...entry, turn };
+    })
+    .sort((a, b) => a.tier - b.tier || a.turn - b.turn || a.index - b.index)
     .map(({ suggestion }) => suggestion);
 }

@@ -194,6 +194,19 @@ describe('/tfl/stops/[id]', () => {
     expect(screen.getByRole('link', { name: 'Northern' })).toHaveAttribute('href', '/lines/tfl-northern');
   });
 
+  it('names every National Rail station at the stop, however many there are', async () => {
+    const extra = ['AAA', 'BBB', 'CCC'].map((crs) => ({ crs, name: `Station ${crs}` }));
+    vi.mocked(api.getTflStop).mockResolvedValue({
+      ...KINGS_CROSS,
+      railStations: [...KINGS_CROSS.railStations, ...extra],
+    });
+    await render('940GZZLUKSX');
+    for (const { crs } of extra) {
+      expect(screen.getByRole('link', { name: `Station ${crs} (${crs})` })).toHaveAttribute('href', `/stations/${crs}`);
+    }
+    expect(screen.getByRole('link', { name: 'London St Pancras International (STP)' })).toBeInTheDocument();
+  });
+
   it('links the National Rail station at the stop, and offers to start a journey leg from it', async () => {
     vi.mocked(api.getTflStop).mockResolvedValue(KINGS_CROSS);
     await render('940GZZLUKSX');
