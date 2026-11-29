@@ -43,6 +43,12 @@
   overflow-wrap: anywhere;
 }
 
+.stationNote {
+  display: block;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+}
+
 .operator {
   display: block;
   font-size: var(--mantine-font-size-xs);

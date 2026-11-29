@@ -177,6 +177,8 @@ describe('StationDisruptionPage -- outage behaviour', () => {
       departures: [
         {
           uid: 'G12345',
+          stationCrs: 'KGX',
+          stationLabel: null,
           serviceDate: '2026-11-28',
           scheduled: '10:06',
           dayOffset: 0,
@@ -375,6 +377,8 @@ describe('StationDisruptionPage -- outage behaviour', () => {
         arrivals: [
           {
             uid: 'A1',
+            stationCrs: 'KGX',
+            stationLabel: null,
             serviceDate: '2026-11-28',
             scheduled: '10:20',
             dayOffset: 0,

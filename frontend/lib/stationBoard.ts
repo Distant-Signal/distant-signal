@@ -96,7 +96,14 @@ export interface BoardRowView {
   operator: string;
   platform: BoardPlatform;
   status: BoardStatus;
+  /** Set on a row at another station of the board's group (a group board
+   * merges its members' calls): the member's label, else a neutral
+   * fallback. `null` for a row at the board's own station. */
+  stationNote: string | null;
 }
+
+/** What a group board's member row says when the api has no label for it. */
+export const OTHER_PLATFORMS = 'Other platforms';
 
 /** What a row with no operator (the feed sends an empty one) says. */
 export const UNKNOWN_OPERATOR = 'Unknown operator';
@@ -271,7 +278,19 @@ function withVia(place: string, via: string | null | undefined): string {
   return apex === '' ? place : `${place} via ${apex}`;
 }
 
-function commonRow(row: BoardRowSource, index: number, place: string, nowMs: number | null): BoardRowView {
+function stationNote(row: BoardRowSource, boardCrs: string | null): string | null {
+  if (boardCrs === null || row.stationCrs === boardCrs) return null;
+  const label = row.stationLabel?.trim() ?? '';
+  return label === '' ? OTHER_PLATFORMS : label;
+}
+
+function commonRow(
+  row: BoardRowSource,
+  index: number,
+  place: string,
+  nowMs: number | null,
+  boardCrs: string | null,
+): BoardRowView {
   const status = boardStatus(row, nowMs);
   return {
     key: `${row.serviceDate}-${row.uid}-${row.scheduled}-${index}`,
@@ -281,22 +300,34 @@ function commonRow(row: BoardRowSource, index: number, place: string, nowMs: num
     operator: operatorText(row),
     platform: boardPlatform(row),
     status,
+    stationNote: stationNote(row, boardCrs),
   };
 }
 
-export function boardRow(row: StationBoardDeparture, index: number, nowMs: number | null = null): BoardRowView {
+export function boardRow(
+  row: StationBoardDeparture,
+  index: number,
+  nowMs: number | null = null,
+  boardCrs: string | null = null,
+): BoardRowView {
   return commonRow(
     row,
     index,
     withVia(row.destinationName ?? row.destinationCrs ?? 'Unknown destination', row.via),
     nowMs,
+    boardCrs,
   );
 }
 
-export function arrivalRow(row: StationBoardArrival, index: number, nowMs: number | null = null): BoardRowView {
+export function arrivalRow(
+  row: StationBoardArrival,
+  index: number,
+  nowMs: number | null = null,
+  boardCrs: string | null = null,
+): BoardRowView {
   const origin = row.originName ?? row.originCrs ?? 'Unknown origin';
   const loop = row.originName !== null && row.originName === row.destinationName;
-  return commonRow(row, index, loop ? withVia(origin, row.via) : origin, nowMs);
+  return commonRow(row, index, loop ? withVia(origin, row.via) : origin, nowMs, boardCrs);
 }
 
 /** `?operator=`: one ATOC code, two upper-case letters. Anything else (junk,
@@ -368,8 +399,8 @@ export function boardView(
   const arrivals = board.board === 'arrivals';
   const noun = arrivals ? 'arrivals' : 'departures';
   const rows = arrivals
-    ? (board.arrivals ?? []).map((row, i) => arrivalRow(row, i, nowMs))
-    : board.departures.map((row, i) => boardRow(row, i, nowMs));
+    ? (board.arrivals ?? []).map((row, i) => arrivalRow(row, i, nowMs, board.crs))
+    : board.departures.map((row, i) => boardRow(row, i, nowMs, board.crs));
   const base = arrivals ? `Arrivals at ${name}` : `Departures from ${name}`;
   return {
     kind: arrivals ? 'arrivals' : 'departures',
