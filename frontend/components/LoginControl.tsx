@@ -3,6 +3,7 @@
 import { Suspense, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Button, Stack } from '@mantine/core';
+import { tokens } from '@/lib/theme';
 import { useLoginHref } from './useLoginHref';
 import { TextLink } from './TextLink';
 import { LoginConsentNote } from './LoginConsentNote';
@@ -64,7 +65,7 @@ export function LoginControl({
   const button = (
     <Suspense
       fallback={
-        <Button disabled title={title}>
+        <Button disabled title={title} h={tokens.button.touch}>
           {children}
         </Button>
       }
@@ -102,7 +103,7 @@ function LoginTextLink({
 function LoginButtonLink({ children, title }: { children: ReactNode; title: string | undefined }) {
   const href = useLoginHref();
   return (
-    <Button component={Link} href={href} prefetch={false} title={title}>
+    <Button component={Link} href={href} prefetch={false} title={title} h={tokens.button.touch}>
       {children}
     </Button>
   );

@@ -103,6 +103,13 @@ describe('LoginControl (button)', () => {
     expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('data-prefetch', 'false');
   });
 
+  it('is a 44px touch target', () => {
+    mockUsePathname.mockReturnValue('/groups');
+    mockUseSearchParams.mockReturnValue(new URLSearchParams(''));
+    renderWithMantine(<LoginControl variant="button">Log in</LoginControl>);
+    expect(screen.getByRole('link', { name: 'Log in' }).style.height).toContain('2.75rem');
+  });
+
   it('carries an optional title hint, and none when not given', () => {
     mockUsePathname.mockReturnValue('/groups');
     mockUseSearchParams.mockReturnValue(new URLSearchParams(''));
