@@ -263,8 +263,10 @@ export default async function TflStopPage({ params, searchParams }: Params & Sea
   return (
     <Stack p="lg" gap="lg">
       <Stack gap="xs">
-        <Group justify="space-between">
-          <Title order={1}>{stop.name}</Title>
+        <Group gap="sm" wrap="nowrap" align="flex-start" miw={0}>
+          <Title order={1} miw={0}>
+            {stop.name}
+          </Title>
           <ShareButton path={`/tfl/stops/${encodeURIComponent(stop.id)}`} />
         </Group>
         <Group gap="xs">
