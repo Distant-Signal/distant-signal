@@ -84,6 +84,18 @@ describe('ShareJourneyControl: link section', () => {
     expect(await screen.findByDisplayValue(`${ORIGIN}/journeys/shared/new`)).toBeInTheDocument();
   });
 
+  it('returns focus to the share icon when the popup closes', async () => {
+    renderWithMantine(<ShareJourneyControl journeyId="167" shareLink={null} origin={ORIGIN} />);
+    const icon = screen.getByRole('button', { name: 'Share this journey' });
+    icon.focus();
+    fireEvent.click(icon);
+    await screen.findByRole('button', { name: 'Create link' });
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(icon).toHaveFocus());
+  });
+
   it('a viewer with no groups sees only the link section', async () => {
     renderWithMantine(<ShareJourneyControl journeyId="167" shareLink={null} origin={ORIGIN} />);
     fireEvent.click(screen.getByRole('button', { name: 'Share this journey' }));
