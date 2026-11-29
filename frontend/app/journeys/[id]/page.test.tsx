@@ -575,6 +575,19 @@ describe('JourneyDetailPage share icon', () => {
     await renderPage();
     expect(screen.queryByRole('button', { name: 'Share this journey' })).not.toBeInTheDocument();
   });
+
+  it('is the last control of the header row, after the action buttons', async () => {
+    vi.mocked(api.getJourney).mockResolvedValue(baseJourney({ isOwner: true }));
+    await renderPage();
+    const share = screen.getByRole('button', { name: 'Share this journey' });
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(heading.parentElement).toContainElement(share);
+    const controls = share.parentElement;
+    expect(Array.from(controls?.querySelectorAll(':scope > button') ?? []).at(-1)).toBe(share);
+    const deleteButton = screen.getByRole('button', { name: 'Delete journey' });
+    expect(controls).toContainElement(deleteButton);
+    expect(deleteButton.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });
 
 describe('JourneyDetailPage "Download calendar file" button', () => {

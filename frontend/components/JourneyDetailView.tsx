@@ -290,9 +290,6 @@ export function JourneyDetailView({
               label="Add a leg at the start"
             />
           )}
-          {journey.isOwner && (
-            <ShareJourneyControl journeyId={journey.publicId} shareLink={journey.shareLink} origin={origin} />
-          )}
           {journey.isOwner && calendarDownload && <DownloadCalendarButton journeyId={journey.publicId} />}
           {journey.isOwner && <SaveAsTemplateButton journeyId={journey.publicId} />}
           {/* Feature request: "journeys should be mutable ... you should
@@ -318,6 +315,12 @@ export function JourneyDetailView({
               Placed last so the owner-only controls
               above stay visually adjacent to each other. */}
           <TrackJourneyAgainButton journey={journey} viaShareLink={viaShareLink} />
+          {/* The page-level share icon, last in the header's right-hand
+              group exactly where `ShareButton` sits on stations, lines and
+              incidents (owner-only: the popup creates links). */}
+          {journey.isOwner && (
+            <ShareJourneyControl journeyId={journey.publicId} shareLink={journey.shareLink} origin={origin} />
+          )}
         </Group>
       </Group>
       {/* Made from a regular journey: a link to it, and "Skip" while
