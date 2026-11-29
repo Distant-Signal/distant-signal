@@ -35,10 +35,22 @@ export interface BoardTime {
  * no live word, `expected` one that is not yet confirmed (or may still
  * change) and `likely` a predicted one: each carries its word, for the eye and a screen reader, so
  * neither is read as a confirmed platform. */
-export type BoardPlatformStatus = 'confirmed' | 'expected' | 'likely' | 'booked';
+export type BoardPlatformStatus = 'confirmed' | 'expected' | 'likely' | 'possible' | 'booked';
+
+/** How far a predicted platform is trusted: `strong` keeps the word
+ * "likely" with a heavier outline, `weak` is worded "possible". Anything
+ * else, including a tier this build does not know, is `standard`. */
+export type BoardPlatformConfidence = 'strong' | 'standard' | 'weak';
 
 export type BoardPlatform =
-  | { kind: 'platform'; label: string; spoken: string; status: BoardPlatformStatus; note: string | null }
+  | {
+      kind: 'platform';
+      label: string;
+      spoken: string;
+      status: BoardPlatformStatus;
+      strong: boolean;
+      note: string | null;
+    }
   | { kind: 'toBeAnnounced'; text: string }
   | { kind: 'none'; spoken: string };
 
@@ -100,14 +112,17 @@ export function boardPlatform(row: BoardRowSource): BoardPlatform {
     default: {
       if (platform === '') return { kind: 'none', spoken: 'No platform information' };
       if (status === 'confirmed') {
-        return { kind: 'platform', label: platform, spoken: `Platform ${platform}`, status, note: null };
+        return { kind: 'platform', label: platform, spoken: `Platform ${platform}`, status, strong: false, note: null };
       }
-      const shown: BoardPlatformStatus = status === 'expected' || status === 'booked' ? status : 'likely';
+      const predicted = status !== 'expected' && status !== 'booked';
+      const confidence: string | null = row.platformConfidence ?? null;
+      const shown: BoardPlatformStatus = predicted ? (confidence === 'weak' ? 'possible' : 'likely') : status;
       return {
         kind: 'platform',
         label: platform,
         spoken: `Platform ${platform}, ${shown}`,
         status: shown,
+        strong: predicted && confidence === 'strong',
         note: shown,
       };
     }
@@ -207,6 +222,12 @@ export function boardStatus(row: BoardRowSource): BoardStatus {
   return { ...words, tone: tone(row, words.kind) };
 }
 
+/** The place with its loop apex: "London Waterloo via Hounslow". */
+function withVia(place: string, via: string | null | undefined): string {
+  const apex = via?.trim() ?? '';
+  return apex === '' ? place : `${place} via ${apex}`;
+}
+
 function commonRow(row: BoardRowSource, index: number, place: string): BoardRowView {
   const status = boardStatus(row);
   return {
@@ -221,11 +242,13 @@ function commonRow(row: BoardRowSource, index: number, place: string): BoardRowV
 }
 
 export function boardRow(row: StationBoardDeparture, index: number): BoardRowView {
-  return commonRow(row, index, row.destinationName ?? row.destinationCrs ?? 'Unknown destination');
+  return commonRow(row, index, withVia(row.destinationName ?? row.destinationCrs ?? 'Unknown destination', row.via));
 }
 
 export function arrivalRow(row: StationBoardArrival, index: number): BoardRowView {
-  return commonRow(row, index, row.originName ?? row.originCrs ?? 'Unknown origin');
+  const origin = row.originName ?? row.originCrs ?? 'Unknown origin';
+  const loop = row.originName !== null && row.originName === row.destinationName;
+  return commonRow(row, index, loop ? withVia(origin, row.via) : origin);
 }
 
 /** `?operator=`: one ATOC code, two upper-case letters. Anything else (junk,
@@ -272,14 +295,14 @@ export interface BoardView {
   rows: BoardRowView[];
   /** "Updated 10:00", in UK time. */
   updated: string;
-  /** Said once under the board when a row shows a likely platform, else null. */
+  /** Said once under the board when a row shows a likely or possible platform, else null. */
   likelyNote: string | null;
   /** Credits the api asks to be republished with the data. */
   attribution: string[];
 }
 
 export const LIKELY_PLATFORM_NOTE =
-  'A platform marked likely is our best guess and can change shortly before departure.';
+  'A platform marked likely or possible is our best guess and can change shortly before departure.';
 
 /** The board as the page shows it. `fallbackName` is the station's own name
  * for a board that carries none. */
@@ -300,7 +323,10 @@ export function boardView(board: StationBoard, fallbackName: string, operatorLab
         : `No more ${noun} listed for ${operatorLabel} today.`,
     rows,
     updated: `Updated ${formatTime(board.generatedAt)}`,
-    likelyNote: rows.some((row) => row.platform.kind === 'platform' && row.platform.status === 'likely')
+    likelyNote: rows.some(
+      (row) =>
+        row.platform.kind === 'platform' && (row.platform.status === 'likely' || row.platform.status === 'possible'),
+    )
       ? LIKELY_PLATFORM_NOTE
       : null,
     attribution: board.attribution.map((entry) => entry.text),
