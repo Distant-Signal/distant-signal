@@ -15,6 +15,8 @@ export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa',
 export const REAL_LINE_ID = process.env.E2E_REAL_LINE_ID ?? 'gwr-main-line';
 export const REAL_STATION_CRS = process.env.E2E_REAL_STATION_CRS ?? 'PAD';
 export const REAL_INCIDENT_ID = process.env.E2E_REAL_INCIDENT_ID ?? 'E879EB6C791C470AB6C2A7458AE68C3B';
+/** The seed's station with a board (see a11yRoutes.ts). */
+export const BOARD_STATION_CRS = process.env.E2E_BOARD_STATION_CRS ?? 'ZBD';
 export const SESSION_COOKIE = process.env.E2E_SESSION_COOKIE;
 
 /** Core anonymous routes: the main pages and their common variants. */
@@ -26,6 +28,8 @@ export const CORE_ROUTES: [name: string, path: string][] = [
   ['a line timetable', `/lines/${REAL_LINE_ID}/timetable`],
   ['/stations', '/stations'],
   ['a station', `/stations/${REAL_STATION_CRS}`],
+  ['a station board', `/stations/${BOARD_STATION_CRS}`],
+  ['a station arrivals board', `/stations/${BOARD_STATION_CRS}?board=arrivals`],
   ['an incident', `/incidents/${REAL_INCIDENT_ID}`],
   ['/incidents', '/incidents'],
   ['/trains', '/trains'],

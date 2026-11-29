@@ -13,6 +13,16 @@
   vertical-align: baseline;
 }
 
+/* Tighter cells on a phone: at 320px (400% zoom) the five columns with the
+   default 10px of padding either side are wider than the page, which then
+   scrolls sideways. */
+@media (max-width: 47.99em) {
+  .table th,
+  .table td {
+    padding-inline: 6px;
+  }
+}
+
 .time {
   white-space: nowrap;
 }

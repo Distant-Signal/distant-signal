@@ -29,6 +29,9 @@ import type * as Api from '../lib/api-types';
 
 const REAL_LINE_ID = process.env.E2E_REAL_LINE_ID ?? 'lner-ecml';
 const REAL_STATION_CRS = process.env.E2E_REAL_STATION_CRS ?? 'KGX';
+// The seed's Boardfield, a station with a board in every state (seed.sql,
+// "The station board"; the api's STATION_BOARD_ENABLED).
+const BOARD_STATION_CRS = process.env.E2E_BOARD_STATION_CRS ?? 'ZBD';
 const TRAIN_UID = process.env.E2E_TRAIN_UID ?? 'W12345';
 const TRAIN_DATE = process.env.E2E_TRAIN_DATE ?? '2026-09-17';
 const SESSION_COOKIE = process.env.E2E_SESSION_COOKIE;
@@ -73,6 +76,11 @@ const PAGES: [name: string, path: string][] = [
   ['line', `/lines/${REAL_LINE_ID}`],
   ['stations', '/stations'],
   ['station', `/stations/${REAL_STATION_CRS}`],
+  // The station board, departures and arrivals: the seed's rows are an hour
+  // on from the seeding, so the times are masked (volatile) and the rest, the
+  // places, platforms, operators, status words and icons, is fixed.
+  ['station-board', `/stations/${BOARD_STATION_CRS}`],
+  ['station-board-arrivals', `/stations/${BOARD_STATION_CRS}?board=arrivals`],
   ['trains', '/trains'],
   // After a search: the compact bar, with Station in its search slot.
   ['trains-searched', `/trains?station=${REAL_STATION_CRS}`],
@@ -204,7 +212,10 @@ const SCHEMES = ['light', 'dark'] as const;
  *    them out from the server's today;
  *  - a leave-by's countdown ("in 12 min"): the time to it, whose first
  *    render is the server's and then the browser's. "Leave by 06:20"
- *    stays visible. */
+ *    stays visible;
+ *  - the station board's times: its rows are timed from the seeding (the
+ *    time column, and a delayed train's "Exp 10:09"). Its places, platforms,
+ *    operators, status words and "35 min late" stay visible. */
 function volatile(page: Page) {
   return [
     page.getByText(/\b(updated|last updated|fetched)\b.*\d/i),
@@ -223,6 +234,9 @@ function volatile(page: Page) {
     // A TfL arrival's expected time and where the train is: the stub sets
     // them from the server's clock.
     page.locator('[data-arrival-details]'),
+    // The station board's booked times and a delayed train's expected one.
+    page.locator('#board tbody td:first-child'),
+    page.getByText(/^Exp \d{2}:\d{2}/),
   ];
 }
 
