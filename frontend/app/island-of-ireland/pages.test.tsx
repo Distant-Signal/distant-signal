@@ -116,7 +116,7 @@ describe('/island-of-ireland/[network]', () => {
 });
 
 describe('/island-of-ireland/[network]/lines/[line]', () => {
-  it('draws the stations in order, says there is no line status and offers no pin', async () => {
+  it('draws the stations in order, says there is no line status and offers a share button and no pin', async () => {
     renderWithMantine(await IrelandLinePage(line('iarnrod-eireann', 'DUB-BFT')));
     expect(screen.getByRole('heading', { level: 1, name: 'Dublin - Belfast' })).toBeTruthy();
     expect(screen.getByText("We don't have line status for this line.")).toBeTruthy();
@@ -132,7 +132,8 @@ describe('/island-of-ireland/[network]/lines/[line]', () => {
       '/island-of-ireland/iarnrod-eireann/stations/8300IR0074',
       '/island-of-ireland/iarnrod-eireann/stations/7020IR2162',
     ]);
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: /pin/i })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Share this page' })).toBeTruthy();
   });
 
   it('takes a corridor id with an encoded slash', async () => {
