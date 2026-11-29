@@ -234,7 +234,7 @@ describe('boardRow', () => {
     });
     expect(
       boardRow(departure({ destinationName: null, destinationCrs: null, operator: null, operatorName: null }), 0),
-    ).toMatchObject({ destination: 'Unknown destination', operator: null });
+    ).toMatchObject({ destination: 'Unknown destination', operator: 'Unknown operator' });
   });
 });
 
@@ -245,6 +245,7 @@ describe('boardView', () => {
     serviceDate: '2026-11-28',
     generatedAt: '2026-11-28T10:00:07Z',
     board: 'departures',
+    hasMore: false,
     departures: [departure()],
     attribution: [{ licence: 'x', text: 'powered by NationalRail (Train Information Services Ltd)' }],
   };
@@ -303,6 +304,7 @@ describe('operator filter', () => {
       serviceDate: '2026-11-28',
       generatedAt: '2026-11-28T10:00:07Z',
       board: 'departures',
+      hasMore: false,
       departures: [],
       attribution: [],
     };
@@ -348,6 +350,7 @@ describe('arrivals', () => {
     serviceDate: '2026-11-28',
     generatedAt: '2026-11-28T10:00:07Z',
     board: 'arrivals',
+    hasMore: false,
     departures: [],
     arrivals: [arrival()],
     attribution: [],
@@ -464,5 +467,82 @@ describe('via on a loop service', () => {
   it('leaves an arrival without a via, or not a loop, as it was', () => {
     expect(arrivalRow(arrival({ via: null }), 0).destination).toBe('Bristol Temple Meads');
     expect(arrivalRow(arrival({ via: 'Hounslow' }), 0).destination).toBe('Bristol Temple Meads');
+  });
+});
+
+describe('booked rows past their time', () => {
+  // 10:30 on 2026-11-28 in London (GMT), so 10:06 is past and 10:45 is not.
+  const NOW = Date.parse('2026-11-28T10:30:00Z');
+
+  it('says there is no live information, neutral, never on time', () => {
+    const status = boardStatus(departure({ status: 'booked', scheduled: '10:06' }), NOW);
+    expect(status).toMatchObject({ kind: 'unconfirmed', text: 'No live information', tone: 'neutral' });
+    expect(status.spoken).toBe('No live information');
+    expect(statusIcon(status)).toBe('clock');
+  });
+
+  it('leaves a booked row still to come as Booked', () => {
+    expect(boardStatus(departure({ status: 'booked', scheduled: '10:45' }), NOW).kind).toBe('booked');
+  });
+
+  it('leaves a booked row as Booked when no clock is given', () => {
+    expect(boardStatus(departure({ status: 'booked', scheduled: '10:06' })).kind).toBe('booked');
+  });
+
+  it('does not touch live statuses', () => {
+    expect(boardStatus(departure({ status: 'onTime', scheduled: '10:06' }), NOW).kind).toBe('onTime');
+  });
+
+  it('reads the day offset and the UK clock in summer', () => {
+    // 00:30 UK on 2026-07-02 is 23:30Z on the 1st.
+    const summer = Date.parse('2026-07-01T23:30:00Z');
+    expect(boardStatus(departure({ serviceDate: '2026-07-01', scheduled: '23:50', dayOffset: 0 }), summer).kind).toBe(
+      'unconfirmed',
+    );
+    expect(boardStatus(departure({ serviceDate: '2026-07-01', scheduled: '00:10', dayOffset: 1 }), summer).kind).toBe(
+      'unconfirmed',
+    );
+    expect(boardStatus(departure({ serviceDate: '2026-07-01', scheduled: '00:45', dayOffset: 1 }), summer).kind).toBe(
+      'booked',
+    );
+  });
+});
+
+describe('operators', () => {
+  it('names an operator-less row Unknown operator', () => {
+    expect(boardRow(departure({ operator: '', operatorName: null }), 0).operator).toBe('Unknown operator');
+    expect(boardRow(departure({ operator: null, operatorName: '  ' }), 0).operator).toBe('Unknown operator');
+  });
+
+  it('keeps an operator code with no name, and a name', () => {
+    expect(boardRow(departure({ operator: 'ZZ', operatorName: null }), 0).operator).toBe('ZZ');
+    expect(boardRow(departure(), 0).operator).toBe('Great Western Railway');
+  });
+
+  it('keeps the empty operator out of the picker, so it cannot clash with All operators', () => {
+    const options = operatorOptions([departure({ operator: '', operatorName: null }), departure({ operator: 'XC' })]);
+    expect(options.map((o) => o.value)).toEqual(['XC']);
+  });
+});
+
+describe('hasMore', () => {
+  const view = (hasMore: boolean) =>
+    boardView(
+      {
+        crs: 'PAD',
+        name: 'London Paddington',
+        serviceDate: '2026-11-28',
+        generatedAt: '2026-11-28T10:00:07Z',
+        board: 'departures',
+        departures: [departure()],
+        hasMore,
+        attribution: [],
+      },
+      'x',
+    );
+
+  it('adds a note only when more rows exist', () => {
+    expect(view(true).moreNote).toBe('There are more trains after these. Use Later trains to see them.');
+    expect(view(false).moreNote).toBeNull();
   });
 });

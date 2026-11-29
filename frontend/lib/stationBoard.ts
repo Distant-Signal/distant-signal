@@ -1,4 +1,4 @@
-import { formatTime } from './dateFormat';
+import { formatTime, londonDayKey } from './dateFormat';
 import { dayOffsetMarker } from './serviceStatus';
 import type { StationBoard, StationBoardArrival, StationBoardDeparture } from './types';
 
@@ -54,7 +54,9 @@ export type BoardPlatform =
   | { kind: 'toBeAnnounced'; text: string }
   | { kind: 'none'; spoken: string };
 
-export type BoardStatusKind = 'onTime' | 'delayed' | 'cancelled' | 'booked';
+/** `unconfirmed` is a booked row whose time has passed with no live word:
+ * nothing says the train left, so it is never read as on time. */
+export type BoardStatusKind = 'onTime' | 'delayed' | 'cancelled' | 'booked' | 'unconfirmed';
 
 export type BoardStatusTone = 'good' | 'neutral' | 'mild' | 'late' | 'severe';
 
@@ -89,9 +91,37 @@ export interface BoardRowView {
   /** The other end of the service: the destination on the departures board,
    * the origin on the arrivals board. */
   destination: string;
-  operator: string | null;
+  /** The operator's name, or "Unknown operator" when the feed gave none;
+   * never an empty string. */
+  operator: string;
   platform: BoardPlatform;
   status: BoardStatus;
+}
+
+/** What a row with no operator (the feed sends an empty one) says. */
+export const UNKNOWN_OPERATOR = 'Unknown operator';
+
+/** What a booked row says once its time has passed with no live word. */
+export const NO_LIVE_INFORMATION = 'No live information';
+
+/** More trains after the rows shown (`hasMore`), said once under the board. */
+export const MORE_TRAINS_NOTE = 'There are more trains after these. Use Later trains to see them.';
+
+function operatorText(row: BoardRowSource): string {
+  const name = row.operatorName?.trim() ?? '';
+  if (name !== '') return name;
+  const code = row.operator?.trim() ?? '';
+  return code === '' ? UNKNOWN_OPERATOR : code;
+}
+
+/** Whether the row's booked time (UK time, on its service date plus
+ * `dayOffset` days) is before `nowMs`. */
+function scheduledPast(row: BoardRowSource, nowMs: number): boolean {
+  const date = new Date(`${row.serviceDate}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return false;
+  date.setUTCDate(date.getUTCDate() + row.dayOffset);
+  const now = new Date(nowMs);
+  return `${date.toISOString().slice(0, 10)}T${row.scheduled}` < `${londonDayKey(now)}T${formatTime(now)}`;
 }
 
 function boardTime(time: string, dayOffset: number | null): BoardTime {
@@ -138,7 +168,7 @@ function expectedDiffers(row: BoardRowSource): boolean {
   return row.expected !== null && (row.expected !== row.scheduled || (row.expectedDayOffset ?? 0) !== row.dayOffset);
 }
 
-function statusWords(row: BoardRowSource): Omit<BoardStatus, 'tone'> {
+function statusWords(row: BoardRowSource, nowMs: number | null): Omit<BoardStatus, 'tone'> {
   if (row.isCancelled || row.status === 'cancelled') {
     return { kind: 'cancelled', text: 'Cancelled', marker: null, spoken: 'Cancelled', detail: row.cancelReason };
   }
@@ -172,7 +202,17 @@ function statusWords(row: BoardRowSource): Omit<BoardStatus, 'tone'> {
     case 'onTime':
       return { kind: 'onTime', text: 'On time', marker: null, spoken: 'On time', detail: null };
     case 'booked':
-      // No live data: never a claim of punctuality.
+      // No live data: never a claim of punctuality. Once the booked time has
+      // passed, nothing says the train left either.
+      if (nowMs !== null && scheduledPast(row, nowMs)) {
+        return {
+          kind: 'unconfirmed',
+          text: NO_LIVE_INFORMATION,
+          marker: null,
+          spoken: NO_LIVE_INFORMATION,
+          detail: null,
+        };
+      }
       return { kind: 'booked', text: 'Booked', marker: null, spoken: 'Booked', detail: null };
   }
 }
@@ -187,6 +227,7 @@ function tone(row: BoardRowSource, kind: BoardStatusKind): BoardStatusTone {
     case 'onTime':
       return 'good';
     case 'booked':
+    case 'unconfirmed':
       return 'neutral';
     case 'cancelled':
       return 'severe';
@@ -209,6 +250,7 @@ export function statusIcon(status: Pick<BoardStatus, 'kind' | 'tone'>): BoardSta
     case 'onTime':
       return 'check';
     case 'booked':
+    case 'unconfirmed':
       return 'clock';
     case 'cancelled':
       return 'cross';
@@ -217,8 +259,9 @@ export function statusIcon(status: Pick<BoardStatus, 'kind' | 'tone'>): BoardSta
   }
 }
 
-export function boardStatus(row: BoardRowSource): BoardStatus {
-  const words = statusWords(row);
+/** `nowMs`, when given, lets a booked row whose time has passed say so. */
+export function boardStatus(row: BoardRowSource, nowMs: number | null = null): BoardStatus {
+  const words = statusWords(row, nowMs);
   return { ...words, tone: tone(row, words.kind) };
 }
 
@@ -228,27 +271,32 @@ function withVia(place: string, via: string | null | undefined): string {
   return apex === '' ? place : `${place} via ${apex}`;
 }
 
-function commonRow(row: BoardRowSource, index: number, place: string): BoardRowView {
-  const status = boardStatus(row);
+function commonRow(row: BoardRowSource, index: number, place: string, nowMs: number | null): BoardRowView {
+  const status = boardStatus(row, nowMs);
   return {
     key: `${row.serviceDate}-${row.uid}-${row.scheduled}-${index}`,
     scheduled: boardTime(row.scheduled, row.dayOffset),
     struck: status.kind === 'cancelled',
     destination: place,
-    operator: row.operatorName ?? row.operator,
+    operator: operatorText(row),
     platform: boardPlatform(row),
     status,
   };
 }
 
-export function boardRow(row: StationBoardDeparture, index: number): BoardRowView {
-  return commonRow(row, index, withVia(row.destinationName ?? row.destinationCrs ?? 'Unknown destination', row.via));
+export function boardRow(row: StationBoardDeparture, index: number, nowMs: number | null = null): BoardRowView {
+  return commonRow(
+    row,
+    index,
+    withVia(row.destinationName ?? row.destinationCrs ?? 'Unknown destination', row.via),
+    nowMs,
+  );
 }
 
-export function arrivalRow(row: StationBoardArrival, index: number): BoardRowView {
+export function arrivalRow(row: StationBoardArrival, index: number, nowMs: number | null = null): BoardRowView {
   const origin = row.originName ?? row.originCrs ?? 'Unknown origin';
   const loop = row.originName !== null && row.originName === row.destinationName;
-  return commonRow(row, index, loop ? withVia(origin, row.via) : origin);
+  return commonRow(row, index, loop ? withVia(origin, row.via) : origin, nowMs);
 }
 
 /** `?operator=`: one ATOC code, two upper-case letters. Anything else (junk,
@@ -267,7 +315,9 @@ export interface OperatorOption {
 export function operatorOptions(rows: readonly BoardRowSource[]): OperatorOption[] {
   const byCode = new Map<string, string>();
   for (const row of rows) {
-    if (row.operator !== null && !byCode.has(row.operator)) {
+    // A row with no operator code has nothing to filter by, and "" would
+    // collide with the picker's All operators value.
+    if (row.operator !== null && row.operator.trim() !== '' && !byCode.has(row.operator)) {
       byCode.set(row.operator, row.operatorName ?? row.operator);
     }
   }
@@ -297,6 +347,8 @@ export interface BoardView {
   updated: string;
   /** Said once under the board when a row shows a likely or possible platform, else null. */
   likelyNote: string | null;
+  /** `hasMore` on the api's board: rows exist beyond the ones served. */
+  moreNote: string | null;
   /** Credits the api asks to be republished with the data. */
   attribution: string[];
 }
@@ -306,11 +358,18 @@ export const LIKELY_PLATFORM_NOTE =
 
 /** The board as the page shows it. `fallbackName` is the station's own name
  * for a board that carries none. */
-export function boardView(board: StationBoard, fallbackName: string, operatorLabel: string | null = null): BoardView {
+export function boardView(
+  board: StationBoard,
+  fallbackName: string,
+  operatorLabel: string | null = null,
+  nowMs: number | null = null,
+): BoardView {
   const name = board.name ?? fallbackName;
   const arrivals = board.board === 'arrivals';
   const noun = arrivals ? 'arrivals' : 'departures';
-  const rows = arrivals ? (board.arrivals ?? []).map(arrivalRow) : board.departures.map(boardRow);
+  const rows = arrivals
+    ? (board.arrivals ?? []).map((row, i) => arrivalRow(row, i, nowMs))
+    : board.departures.map((row, i) => boardRow(row, i, nowMs));
   const base = arrivals ? `Arrivals at ${name}` : `Departures from ${name}`;
   return {
     kind: arrivals ? 'arrivals' : 'departures',
@@ -329,6 +388,7 @@ export function boardView(board: StationBoard, fallbackName: string, operatorLab
     )
       ? LIKELY_PLATFORM_NOTE
       : null,
+    moreNote: board.hasMore ? MORE_TRAINS_NOTE : null,
     attribution: board.attribution.map((entry) => entry.text),
   };
 }

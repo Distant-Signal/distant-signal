@@ -503,6 +503,7 @@ export default async function StationDisruptionPage({
             operator={operator}
             operators={boardOperators}
             operatorRejected={requestedOperator !== null && operator === null}
+            now={now}
           />
           <Divider />
         </>

@@ -4738,6 +4738,12 @@ departures: Array<StationBoardDeparture>,
  */
 arrivals?: Array<StationBoardArrival>, 
 /**
+ * More rows are still to come after the `limit` rows served, in the
+ * window asked for (the board's rows after the last one shown). A
+ * larger `limit` (at most 30) shows more of them; there is no cursor.
+ */
+hasMore: boolean, 
+/**
  * The credits the data needs; republish them with it.
  */
 attribution: Array<TransitAttribution>, };
@@ -4964,6 +4970,12 @@ served: boolean, };
 export type StationOperatorSampleStats = { operator: string, sampleAvailability: SampleAvailability, sampleStats?: SampleStats, fullCoverageStats?: SampleStats, fullCoverageAvailability: FullCoverageAvailability, };
 
 /**
+ * A station search result's `mode`, on a stop with no `stations` row:
+ * `reference::Suggestion::mode`.
+ */
+export type StationSearchMode = "rail" | "metro" | "underground" | "bus";
+
+/**
  * The walks a Tube transfer leg's `minutes` include, at each end
  * (additive, 2026-11-02).
  */
@@ -5062,7 +5074,16 @@ kind?: LocationSuggestionKind,
  * The stop's parent station, when it has one (same rule as
  * `JourneyStop.parentCrs`).
  */
-parentCrs?: string, };
+parentCrs?: string, 
+/**
+ * Only on a station search result that has no `stations` row: a stop
+ * the timetable calls at (a Tyne and Wear Metro stop, an Underground
+ * stop, a rail replacement bus stop, a rail platform group): `rail`,
+ * `metro`, `underground` or `bus`. Absent for a National Rail station
+ * and for an operator. `GET /public/stations/{crs}/board` serves the
+ * stop's code.
+ */
+mode?: StationSearchMode, };
 
 /**
  * The alternatives for one break point, as served and stored.
@@ -6730,7 +6751,15 @@ count?: number,
 /**
  * Additive (2026-11-08, DS-398), with `direct=all` only: `"all"`.
  */
-direct?: string, provisional: boolean, provisionalFrom: string, };
+direct?: string, 
+/**
+ * Additive (2026-11-29, DS-798): the extra minutes to change trains
+ * every change was planned with (`extraChangeMinutes`, or the signed-in
+ * caller's stored setting), only when more than 0. Absent with
+ * `JOURNEY_TIGHT_CONNECTIONS` off, and for a caller who neither asked
+ * for any nor has a setting a session may use.
+ */
+appliedExtraChangeMinutes?: number, provisional: boolean, provisionalFrom: string, };
 
 /**
  * `GET /Trips/plan`'s `results`, checked by `plan_trip_request`.

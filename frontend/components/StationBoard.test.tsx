@@ -39,6 +39,7 @@ function board(departures: StationBoardDeparture[], extra: Partial<Board> = {}):
     generatedAt: '2026-11-28T10:00:07Z',
     board: 'departures',
     departures,
+    hasMore: false,
     attribution: [{ licence: 'x', text: 'powered by NationalRail (Train Information Services Ltd)' }],
     ...extra,
   };
@@ -50,6 +51,7 @@ function renderBoard(
     operator?: string | null;
     operators?: { value: string; label: string }[];
     operatorRejected?: boolean;
+    now?: number;
   } = {},
 ) {
   return renderWithMantine(<StationBoard board={data} crs="PAD" fallbackName="London Paddington" {...extra} />);
@@ -502,5 +504,30 @@ describe('StationBoard arrivals and the board switch', () => {
     unmount();
     renderBoard(arrivalsBoard([]), { operator: 'GW', operators: TWO_OPERATORS });
     expect(screen.getByText('No more arrivals listed for Great Western Railway today.')).toBeInTheDocument();
+  });
+
+  it('labels a booked row whose time has passed as No live information, not on time', () => {
+    renderBoard(board([departure({ uid: 'P1', scheduled: '10:06' }), departure({ uid: 'P2', scheduled: '10:45' })]), {
+      now: Date.parse('2026-11-28T10:30:00Z'),
+    });
+    const [, past, future] = screen.getAllByRole('row');
+    expect(past!).toHaveTextContent('No live information');
+    expect(past!).not.toHaveTextContent(/on time|cancelled/i);
+    expect(past!.querySelector('[data-tone="neutral"]')).not.toBeNull();
+    expect(future!).toHaveTextContent('Booked');
+    expect(future!).not.toHaveTextContent('No live information');
+  });
+
+  it('says Unknown operator for an operator-less row, in both operator places', () => {
+    renderBoard(board([departure({ operator: '', operatorName: null })]));
+    expect(screen.getAllByText('Unknown operator')).toHaveLength(2);
+  });
+
+  it('says there are more trains only when the board has more', () => {
+    const { unmount } = renderBoard(board([departure({})], { hasMore: true }));
+    expect(screen.getByText(/There are more trains after these/)).toBeInTheDocument();
+    unmount();
+    renderBoard(board([departure({})], { hasMore: false }));
+    expect(screen.queryByText(/There are more trains/)).not.toBeInTheDocument();
   });
 });

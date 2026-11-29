@@ -3,7 +3,23 @@
 import { searchStations } from '@/lib/suggestions';
 import { stationLabels, typedStationCode } from '@/lib/codeLabels';
 import { suggestionDropdownLabel } from '@/lib/suggestionAutocomplete';
+import { Group } from '@mantine/core';
+import type { Suggestion } from '@/lib/types';
 import { CodeLookupField, type CodeLookupFieldProps } from './CodeLookupField';
+import { StationModeBadge, stationModeLabel } from './StationModeBadge';
+
+/** A dropdown row: the label, and the mode badge for a stop that is not a
+ * National Rail station (the api's `mode`). */
+function stationOptionLabel(suggestion: Suggestion) {
+  const label = suggestionDropdownLabel(suggestion);
+  if (stationModeLabel(suggestion.mode) === undefined) return label;
+  return (
+    <Group gap="xs" justify="space-between" wrap="nowrap">
+      <span>{label}</span>
+      <StationModeBadge mode={suggestion.mode} />
+    </Group>
+  );
+}
 
 export type StationFieldProps = Omit<
   CodeLookupFieldProps,
@@ -36,7 +52,7 @@ export function StationField({
       {...props}
       search={search}
       labels={stationLabels}
-      optionLabel={suggestionDropdownLabel}
+      optionLabel={stationOptionLabel}
       noMatchMessage={noMatchMessage}
       parseTypedCode={parseTypedCode}
     />

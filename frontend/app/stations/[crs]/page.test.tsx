@@ -173,6 +173,7 @@ describe('StationDisruptionPage -- outage behaviour', () => {
       serviceDate: '2026-11-28',
       generatedAt: '2026-11-28T10:00:07Z',
       board: 'departures',
+      hasMore: false,
       departures: [
         {
           uid: 'G12345',
@@ -369,6 +370,7 @@ describe('StationDisruptionPage -- outage behaviour', () => {
       const arrivals: StationBoard = {
         ...board,
         board: 'arrivals',
+        hasMore: false,
         departures: [],
         arrivals: [
           {
