@@ -268,6 +268,16 @@ describe('CustomLineForm', () => {
     expect(JSON.parse(String(save?.[1]?.body))).toMatchObject({ operators: ['SW'], stations: ['WOK', 'CLJ'] });
   });
 
+  it('offers no headcode prefixes and leaves them out of the request', () => {
+    renderWithProvider({ existingLine: { ...existingLine, headcodePrefixes: ['1P'] } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Show advanced options/i }));
+    expect(screen.queryByLabelText('Headcode prefixes')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    const save = vi.mocked(fetch).mock.calls.find(([url]) => String(url) === `/api/lines/${existingLine.id}`);
+    expect(JSON.parse(String(save?.[1]?.body))).not.toHaveProperty('headcodePrefixes');
+  });
+
   it('renders no Cancel action when no cancelHref is given', () => {
     renderWithProvider();
 
