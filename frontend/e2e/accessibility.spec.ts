@@ -739,8 +739,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
     // front of axe. It is also the one control that now carries the display
     // name solely as an accessible name, which is exactly the kind of thing
     // a full-ruleset sweep is here to keep honest.
+    //
+    // Opened on /privacy, a page of text: the menu floats over whatever is
+    // under it, and on /lines the shorter menu (one Log out) ends partway
+    // across a row's pin button, which axe's `target-size` reports as a
+    // partly covered target. That is the page under the popover, not the menu.
     test('the account menu, opened', async ({ page }) => {
-      await page.goto('/lines');
+      await page.goto('/privacy');
       await page
         .locator('nav[aria-label="Main"]')
         .getByRole('button', { name: /, account menu for / })
