@@ -324,6 +324,15 @@ test.describe('the departures board', () => {
     );
   });
 
+  test('says once that a likely platform is a guess', async ({ page }) => {
+    await page.goto(`/stations/${CRS}`);
+    await expect(
+      page
+        .locator('#board')
+        .getByText('A platform marked likely is our best guess and can change shortly before departure.'),
+    ).toHaveCount(1);
+  });
+
   test('"Later trains" is the train search for the station', async ({ page }) => {
     await page.goto(`/stations/${CRS}`);
     await expect(page.locator('#board').getByRole('link', { name: 'Later trains' })).toHaveAttribute(
