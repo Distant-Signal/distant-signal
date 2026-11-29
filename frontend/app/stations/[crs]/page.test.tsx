@@ -219,6 +219,67 @@ describe('StationDisruptionPage -- outage behaviour', () => {
       expect(api.getStationBoard).toHaveBeenCalledWith('KGX', 10);
     });
 
+    function reportNaming(id: string, stops: string[]): LineStatusReport {
+      const base = report(id, id);
+      const status = base.lineStatuses[0]!;
+      return {
+        ...base,
+        lineStatuses: [
+          {
+            ...status,
+            disruption: {
+              category: 'works',
+              description: 'Engineering work',
+              affectedStops: stops,
+              affectedRoutes: [],
+              source: null,
+              impactType: null,
+            },
+          },
+        ],
+      };
+    }
+    const emptyBoard = { ...board, departures: [] };
+
+    describe('services may be affected notice', () => {
+      it('shows above a non-empty board when a disruption names the station, once for several lines', async () => {
+        vi.mocked(api.getStationBoard).mockResolvedValue(board);
+        vi.mocked(api.getStopPointDisruption).mockResolvedValue([
+          reportNaming('a', ['kgx', 'STP']),
+          reportNaming('b', ['KGX']),
+        ]);
+        await renderPage();
+        const notice = screen.getByRole('status', { name: 'Service notice' });
+        expect(notice).toHaveTextContent('Services at London Kings Cross may be affected by disruption.');
+        expect(screen.getAllByRole('status', { name: 'Service notice' })).toHaveLength(1);
+        expect(within(notice).getByRole('link', { name: 'See disruptions' })).toHaveAttribute('href', '#disruptions');
+        const section = screen.getByRole('region', { name: 'Departures from London Kings Cross' });
+        expect(notice.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      });
+
+      it('shows with an empty board, which keeps its neutral message', async () => {
+        vi.mocked(api.getStationBoard).mockResolvedValue(emptyBoard);
+        vi.mocked(api.getStopPointDisruption).mockResolvedValue([reportNaming('a', ['KGX'])]);
+        await renderPage();
+        expect(screen.getByRole('status', { name: 'Service notice' })).toBeInTheDocument();
+        expect(screen.getByText('No departures are scheduled from this station right now.')).toBeInTheDocument();
+      });
+
+      it('is not shown for an empty board without a match', async () => {
+        vi.mocked(api.getStationBoard).mockResolvedValue(emptyBoard);
+        vi.mocked(api.getStopPointDisruption).mockResolvedValue([reportNaming('a', ['STP']), report('b', 'B')]);
+        await renderPage();
+        expect(screen.queryByRole('status', { name: 'Service notice' })).toBeNull();
+      });
+
+      it('is not shown when the disruptions are not covered', async () => {
+        vi.mocked(api.getStationBoard).mockResolvedValue(board);
+        vi.mocked(api.getStopPointDisruption).mockRejectedValue(new ApiNotFoundError('none'));
+        await renderPage();
+        expect(screen.queryByRole('status', { name: 'Service notice' })).toBeNull();
+      });
+    });
+
     it('passes a valid ?operator= to the board and takes the picker choices from the unfiltered one', async () => {
       const row = board.departures[0]!;
       const both = {
