@@ -71,6 +71,20 @@ describe('ShareButton', () => {
     });
   });
 
+  it('shares its canonical path on the current origin when given one', async () => {
+    const shareMock = vi.fn().mockResolvedValue(undefined);
+    stubShare(shareMock);
+
+    renderWithMantine(<ShareButton path="/tfl/stops/940GZZLUKSX" />);
+    fireEvent.click(screen.getByLabelText('Share this page'));
+
+    await waitFor(() => {
+      expect(shareMock).toHaveBeenCalledWith(
+        expect.objectContaining({ url: `${window.location.origin}/tfl/stops/940GZZLUKSX` }),
+      );
+    });
+  });
+
   it('does not fall back to the clipboard once navigator.share succeeds', async () => {
     const shareMock = vi.fn().mockResolvedValue(undefined);
     stubShare(shareMock);

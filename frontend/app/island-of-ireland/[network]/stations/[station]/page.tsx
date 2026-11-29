@@ -1,4 +1,4 @@
-import { Stack, Text, Title } from '@mantine/core';
+import { Group, Stack, Text, Title } from '@mantine/core';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { IrelandAttributionNote } from '@/components/IrelandAttributionNote';
@@ -6,6 +6,7 @@ import { IrelandDepartureBoard } from '@/components/IrelandDepartureBoard';
 import { LinkSentence } from '@/components/LinkSentence';
 import { SectionTitle } from '@/components/SectionTitle';
 import { TextLink } from '@/components/TextLink';
+import { ShareButton } from '@/components/ShareButton';
 import { getIrelandDepartures } from '@/lib/api';
 import {
   type IrelandBoard,
@@ -75,7 +76,10 @@ export default async function IrelandStationPage({ params }: Params) {
   return (
     <Stack p="lg" gap="lg">
       <Stack gap={4}>
-        <Title order={1}>{station.name}</Title>
+        <Group justify="space-between">
+          <Title order={1}>{station.name}</Title>
+          <ShareButton />
+        </Group>
         <TextLink href={irelandNetworkHref(info.slug)}>{info.name}</TextLink>
         <LinkSentence
           lead={here.length > 1 ? 'Lines here: ' : 'Line here: '}

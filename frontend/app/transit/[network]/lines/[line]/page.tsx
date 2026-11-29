@@ -15,6 +15,7 @@ import { ButtonLink } from '@/components/ButtonLink';
 import { SectionTitle } from '@/components/SectionTitle';
 import { TextLink } from '@/components/TextLink';
 import { PinToggle } from '@/components/PinToggle';
+import { ShareButton } from '@/components/ShareButton';
 import { TransitAttributionNote } from '@/components/TransitAttributionNote';
 import { TransitDisruptions } from '@/components/TransitDisruptions';
 import { TransitFrequency } from '@/components/TransitFrequency';
@@ -111,6 +112,7 @@ export default async function TransitLinePage({ params, searchParams }: Params &
             name={lineDetail.name}
             initiallyPinned={preferences.pinnedLines.includes(pinId)}
           />
+          <ShareButton path={`/transit/${encodeURIComponent(network)}/lines/${encodeURIComponent(line)}`} />
         </Group>
         <TextLink href={`/transit/${network}`}>{detail.name}</TextLink>
       </Stack>

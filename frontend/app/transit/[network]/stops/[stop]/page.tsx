@@ -3,6 +3,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { LinkSentence } from '@/components/LinkSentence';
 import { SectionTitle } from '@/components/SectionTitle';
+import { ShareButton } from '@/components/ShareButton';
 import { TextLink } from '@/components/TextLink';
 import { TransitAttributionNote } from '@/components/TransitAttributionNote';
 import { TransitStopNotices } from '@/components/TransitDisruptions';
@@ -94,7 +95,12 @@ export default async function TransitStopPage({ params, searchParams }: Params &
     <Stack p="lg" gap="lg">
       <Stack gap={4}>
         <Group justify="space-between">
-          <Title order={1}>{stopDetail.name}</Title>
+          <Group gap="sm" wrap="nowrap" align="flex-start" miw={0}>
+            <Title order={1} miw={0}>
+              {stopDetail.name}
+            </Title>
+            <ShareButton path={`/transit/${encodeURIComponent(network)}/stops/${encodeURIComponent(stop)}`} />
+          </Group>
           {plannable && (
             <TextLink href={`/plan?${new URLSearchParams({ origin: stopDetail.id }).toString()}`}>
               Plan a journey from here

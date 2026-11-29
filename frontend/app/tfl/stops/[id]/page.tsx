@@ -6,6 +6,7 @@ import { ButtonLink } from '@/components/ButtonLink';
 import { LastUpdated } from '@/components/LastUpdated';
 import { LineStatusCard } from '@/components/LineStatusCard';
 import { LinkSentence } from '@/components/LinkSentence';
+import { ShareButton } from '@/components/ShareButton';
 import { LoadingPlaceholder } from '@/components/LoadingPlaceholder';
 import { SkeletonRows } from '@/components/PageSkeleton';
 import { SectionTitle } from '@/components/SectionTitle';
@@ -262,7 +263,12 @@ export default async function TflStopPage({ params, searchParams }: Params & Sea
   return (
     <Stack p="lg" gap="lg">
       <Stack gap="xs">
-        <Title order={1}>{stop.name}</Title>
+        <Group gap="sm" wrap="nowrap" align="flex-start" miw={0}>
+          <Title order={1} miw={0}>
+            {stop.name}
+          </Title>
+          <ShareButton path={`/tfl/stops/${encodeURIComponent(stop.id)}`} />
+        </Group>
         <Group gap="xs">
           {stop.modes.map((mode) => (
             <Badge key={mode} variant="light" tt="none">

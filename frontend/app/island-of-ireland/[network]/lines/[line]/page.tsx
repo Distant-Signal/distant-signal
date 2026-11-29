@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { IrelandAttributionNote } from '@/components/IrelandAttributionNote';
 import { SectionTitle } from '@/components/SectionTitle';
 import { TextLink } from '@/components/TextLink';
+import { ShareButton } from '@/components/ShareButton';
 import { TransitLineDiagram } from '@/components/TransitLineDiagram';
 import { TransitLineSwatch } from '@/components/TransitLineSwatch';
 import {
@@ -65,6 +66,7 @@ export default async function IrelandLinePage({ params }: Params) {
         <Group gap="sm" wrap="nowrap">
           <TransitLineSwatch line={swatch} size={18} />
           <Title order={1}>{line.name}</Title>
+          <ShareButton />
         </Group>
         <TextLink href={irelandNetworkHref(info.slug)}>{info.name}</TextLink>
       </Stack>

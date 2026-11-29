@@ -27,11 +27,11 @@ const COPIED_LABEL = 'Copied';
  * the clipboard path flips the label to "Copied" for a couple of seconds;
  * the OS share sheet gives its own feedback.
  *
- * Reads `window.location.href` at click time rather than taking a `url`
- * prop: this is a client component, and all four pages that render it
- * already resolve to clean, stable, shareable URLs with nothing to
- * reconstruct from query params. */
-export function ShareButton() {
+ * Reads `window.location.href` at click time: pages that render it resolve
+ * to clean, stable, shareable URLs. A page whose URL can carry view state
+ * (`?date=`, `?cursor=`) passes `path`, its canonical path, and the link
+ * is that path on the current origin instead. */
+export function ShareButton({ path }: { path?: string } = {}) {
   const { state, run } = useShareOrCopy({ share: true });
   const copied = state === 'copied';
   const label = copied ? COPIED_LABEL : DEFAULT_LABEL;
@@ -48,7 +48,12 @@ export function ShareButton() {
       <ActionIcon
         variant="outline"
         color="gray"
-        onClick={() => void run(window.location.href, document.title)}
+        onClick={() =>
+          void run(
+            path === undefined ? window.location.href : new URL(path, window.location.origin).href,
+            document.title,
+          )
+        }
         aria-label={label}
         size={tokens.iconButton.pageAction}
       >
