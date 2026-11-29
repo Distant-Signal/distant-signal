@@ -94,6 +94,40 @@ describe('StationSearchForm', () => {
     expect(await screen.findByRole('option', { name: 'WOK · Woking', hidden: true })).toBeInTheDocument();
   });
 
+  it('says the list is cut when more stations match than the search keeps, and not otherwise', async () => {
+    const many = Array.from({ length: 25 }, (_, index) => ({
+      code: `A${String(index).padStart(2, '0')}`,
+      name: `Alton ${index}`,
+    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async (url: string) =>
+          new Response(JSON.stringify(url.startsWith('/api/stations') ? many : []), { status: 200 }),
+      ),
+    );
+    renderWithProvider();
+    const input = screen.getByRole('combobox', { name: 'Station name or code' });
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'alton' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(await screen.findByText('Showing the first 20 matches. Type more to narrow them.')).toBeInTheDocument();
+  });
+
+  it('shows no cut-off hint for a short result list', async () => {
+    renderWithProvider();
+    const input = screen.getByRole('combobox', { name: 'Station name or code' });
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'wok' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    await screen.findByRole('option', { name: 'WOK · Woking', hidden: true });
+    expect(screen.queryByText(/Showing the first/)).toBeNull();
+  });
+
   it('shows an accessible "no matches" option instead of hiding the listbox when a search matches nothing', async () => {
     // Mantine's `Autocomplete` has no `nothingFoundMessage` prop at all
     // (unlike Select/MultiSelect) -- it hides its whole `role="listbox"`

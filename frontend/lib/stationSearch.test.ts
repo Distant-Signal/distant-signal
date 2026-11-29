@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { __resetIrelandStationsForTests, rankStationResults, searchKey, searchStationsAndStops } from './stationSearch';
+import {
+  __resetIrelandStationsForTests,
+  rankStationResults,
+  searchKey,
+  searchStationsAndStops,
+  searchStationsAndStopsPage,
+} from './stationSearch';
 import type { Suggestion } from './types';
 
 function json(body: unknown, status = 200): Response {
@@ -35,6 +41,30 @@ describe('rankStationResults', () => {
     expect(ranked.map((s) => s.code)).toEqual(['EUS', 'tfl:940GZZLUEUS']);
     const same = rankStationResults('euston', [rail('EUS', 'Euston'), tube('940GZZLUEUS', 'Euston')]);
     expect(same.map((s) => s.code)).toEqual(['EUS', 'tfl:940GZZLUEUS']);
+  });
+});
+
+describe('rankStationResults across sources', () => {
+  const rail = (code: string, name: string): Suggestion => ({ code, name });
+  const irish = (id: string, name: string): Suggestion => ({
+    code: `ireland:${id}`,
+    name,
+    place: { kind: 'ireland', href: `/island-of-ireland/x/stations/${id}` },
+  });
+
+  it('lets the sources take turns within a tier, so the cap does not always cut the Irish rows', () => {
+    const ranked = rankStationResults('dun', [
+      rail('A', 'Dunbar'),
+      rail('B', 'Dundee'),
+      rail('C', 'Dunfermline'),
+      irish('i1', 'Dundalk'),
+    ]);
+    expect(ranked.map((s) => s.code)).toEqual(['A', 'ireland:i1', 'B', 'C']);
+  });
+
+  it('keeps an exact Irish name ahead of looser rail matches', () => {
+    const ranked = rankStationResults('bangor', [rail('X', 'Port Bangor Road'), irish('i', 'Bangor')]);
+    expect(ranked[0]?.code).toBe('ireland:i');
   });
 });
 
@@ -139,5 +169,54 @@ describe('searchStationsAndStops', () => {
     );
 
     await expect(searchStationsAndStops('bank')).rejects.toThrow('aborted');
+  });
+});
+
+describe('the search cap', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    __resetIrelandStationsForTests();
+  });
+
+  function stubStations(railCount: number, irishCount: number) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.startsWith('/api/stations'))
+          return json(Array.from({ length: railCount }, (_, i) => ({ code: `R${i}`, name: `Alton ${i}` })));
+        if (url === '/api/island-of-ireland/stations')
+          return json(
+            Array.from({ length: irishCount }, (_, i) => ({
+              id: `i${i}`,
+              name: `Alton Irish ${i}`,
+              network: 'northern-ireland',
+              latitude: null,
+              longitude: null,
+            })),
+          );
+        return json({ networks: [] });
+      }),
+    );
+  }
+
+  it('reports a capped list, and keeps some Irish stations in it', async () => {
+    stubStations(25, 5);
+    const page = await searchStationsAndStopsPage('alton');
+    expect(page.results).toHaveLength(20);
+    expect(page.capped).toBe(true);
+    expect(page.results.some((s) => s.code.startsWith('ireland:'))).toBe(true);
+  });
+
+  it('reports no cap when everything fits', async () => {
+    stubStations(10, 10);
+    const page = await searchStationsAndStopsPage('alton');
+    expect(page.results).toHaveLength(20);
+    expect(page.capped).toBe(false);
+  });
+
+  it('keeps an exact code match when the list is capped', async () => {
+    stubStations(30, 0);
+    const page = await searchStationsAndStopsPage('R29');
+    expect(page.results[0]?.code).toBe('R29');
   });
 });

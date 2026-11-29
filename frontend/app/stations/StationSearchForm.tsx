@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useCallback, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, Button, Group, Skeleton, Stack, Text } from '@mantine/core';
 import { GatedButton } from '@/components/GatedButton';
@@ -8,7 +8,7 @@ import { missingFieldsReason } from '@/lib/missingFields';
 import { TrackEmptyState } from '@/components/TrackEmptyState';
 import { useMounted } from '@mantine/hooks';
 import { searchNearbyStations } from '@/lib/suggestions';
-import { searchStationsAndStops } from '@/lib/stationSearch';
+import { searchStationsAndStopsPage, STATION_SEARCH_LIMIT } from '@/lib/stationSearch';
 import { tflStopHref } from '@/lib/tflStops';
 import type { NearbyStation, Suggestion } from '@/lib/types';
 import { LoadingPlaceholder } from '@/components/LoadingPlaceholder';
@@ -51,6 +51,13 @@ export function StationSearchForm() {
   const [picked, setPicked] = useState<Suggestion | null>(null);
   // The field's live suggestions, for "Look up" on text nothing was picked for.
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  // Whether the last search had more matches than the cap kept.
+  const [capped, setCapped] = useState(false);
+  const search = useCallback(async (q: string, signal?: AbortSignal) => {
+    const page = await searchStationsAndStopsPage(q, signal);
+    setCapped(page.capped);
+    return page.results;
+  }, []);
   const [isPending, startTransition] = useTransition();
   const [nearby, setNearby] = useState<NearbyState>({ status: 'idle' });
   // `navigator.geolocation` doesn't exist during SSR (no `navigator` at
@@ -154,7 +161,7 @@ export function StationSearchForm() {
           onChange={handleChange}
           onSuggestionPick={setPicked}
           onSuggestionsChange={setSuggestions}
-          search={searchStationsAndStops}
+          search={search}
         />
         <GatedButton
           onClick={handleSearch}
@@ -164,6 +171,11 @@ export function StationSearchForm() {
           {isPending ? 'Looking up' : 'Look up'}
         </GatedButton>
       </Group>
+      {capped && suggestions.length >= STATION_SEARCH_LIMIT && (
+        <Text size="sm" c="dimmed">
+          Showing the first {STATION_SEARCH_LIMIT} matches. Type more to narrow them.
+        </Text>
+      )}
       {isPending && (
         // Several seconds of a static, disabled button is not enough
         // feedback for where the user is actually looking — this mirrors

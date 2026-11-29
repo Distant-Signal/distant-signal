@@ -32,9 +32,6 @@ import type { LineStatusReport, TflStopArrivals, TflStopDetail, TransitBoard, Tr
 
 const log = createLogger('app/tfl/stops/[id]');
 
-/** National Rail stations named at most: a hub's own, not every one near. */
-const MAX_RAIL_STATIONS = 3;
-
 interface Params {
   params: Promise<{ id: string }>;
 }
@@ -258,7 +255,8 @@ export default async function TflStopPage({ params, searchParams }: Params & Sea
   const cursorParam = single(search.cursor);
   const stop = await loadStop(id);
   // The stations at the stop, best first (King's Cross St. Pancras has two).
-  const rail = stop.railStations.slice(0, MAX_RAIL_STATIONS);
+  // All of them, never a cut list: the api returns only the hub's own.
+  const rail = stop.railStations;
 
   return (
     <Stack p="lg" gap="lg">
