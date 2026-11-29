@@ -54,7 +54,30 @@ const TWO_OPERATORS = [
   { value: 'XC', label: 'CrossCountry' },
 ];
 
+const LIKELY_NOTE = 'A platform marked likely is our best guess and can change shortly before departure.';
+
 describe('StationBoard', () => {
+  it('says once that a likely platform is a guess when departures have likely rows', () => {
+    renderBoard(
+      board([
+        departure({ uid: 'L1', platform: '6', platformStatus: 'likely' }),
+        departure({ uid: 'L2', platform: '7', platformStatus: 'likely' }),
+      ]),
+    );
+    expect(screen.getAllByText(LIKELY_NOTE)).toHaveLength(1);
+  });
+
+  it('leaves the likely note out without likely rows', () => {
+    renderBoard(
+      board([
+        departure({ uid: 'C', platform: '1', platformStatus: 'confirmed' }),
+        departure({ uid: 'E', platform: '2', platformStatus: 'expected' }),
+        departure({ uid: 'T', platformStatus: 'toBeAnnounced' }),
+      ]),
+    );
+    expect(screen.queryByText(LIKELY_NOTE)).not.toBeInTheDocument();
+  });
+
   const rows = [
     departure({
       uid: 'A',
@@ -384,6 +407,16 @@ describe('StationBoard arrivals and the board switch', () => {
       'href',
       '/trains?station=PAD&board=arrivals',
     );
+  });
+
+  it('shows the likely platform note once on arrivals when a row is likely', () => {
+    renderBoard(arrivalsBoard([arrival, { ...arrival, uid: 'A2' }]));
+    expect(screen.getAllByText(LIKELY_NOTE)).toHaveLength(1);
+  });
+
+  it('leaves the likely note out of an arrivals board without likely rows', () => {
+    renderBoard(arrivalsBoard([{ ...arrival, platformStatus: 'confirmed' }]));
+    expect(screen.queryByText(LIKELY_NOTE)).not.toBeInTheDocument();
   });
 
   it('keeps the arrivals board when the operator picker is submitted', () => {

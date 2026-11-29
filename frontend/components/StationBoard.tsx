@@ -330,6 +330,11 @@ export function StationBoard({
       <Text size="xs" c="dimmed">
         {view.updated}
       </Text>
+      {view.likelyNote !== null && (
+        <Text size="xs" c="dimmed">
+          {view.likelyNote}
+        </Text>
+      )}
       <NationalRailCredit />
       {credits.map((text) => (
         <Text key={text} size="xs" c="dimmed">

@@ -267,9 +267,14 @@ export interface BoardView {
   rows: BoardRowView[];
   /** "Updated 10:00", in UK time. */
   updated: string;
+  /** Said once under the board when a row shows a likely platform, else null. */
+  likelyNote: string | null;
   /** Credits the api asks to be republished with the data. */
   attribution: string[];
 }
+
+export const LIKELY_PLATFORM_NOTE =
+  'A platform marked likely is our best guess and can change shortly before departure.';
 
 /** The board as the page shows it. `fallbackName` is the station's own name
  * for a board that carries none. */
@@ -277,6 +282,7 @@ export function boardView(board: StationBoard, fallbackName: string, operatorLab
   const name = board.name ?? fallbackName;
   const arrivals = board.board === 'arrivals';
   const noun = arrivals ? 'arrivals' : 'departures';
+  const rows = arrivals ? (board.arrivals ?? []).map(arrivalRow) : board.departures.map(boardRow);
   const base = arrivals ? `Arrivals at ${name}` : `Departures from ${name}`;
   return {
     kind: arrivals ? 'arrivals' : 'departures',
@@ -287,8 +293,11 @@ export function boardView(board: StationBoard, fallbackName: string, operatorLab
           ? 'No arrivals are scheduled at this station right now.'
           : 'No departures are scheduled from this station right now.'
         : `No more ${noun} listed for ${operatorLabel} today.`,
-    rows: arrivals ? (board.arrivals ?? []).map(arrivalRow) : board.departures.map(boardRow),
+    rows,
     updated: `Updated ${formatTime(board.generatedAt)}`,
+    likelyNote: rows.some((row) => row.platform.kind === 'platform' && row.platform.status === 'likely')
+      ? LIKELY_PLATFORM_NOTE
+      : null,
     attribution: board.attribution.map((entry) => entry.text),
   };
 }
