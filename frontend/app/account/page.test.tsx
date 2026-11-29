@@ -102,4 +102,27 @@ describe('AccountPage', () => {
     expect(region).toHaveTextContent(/separate account with no journeys/);
     expect(region).not.toHaveTextContent(/Google|Microsoft|account settings|link/i);
   });
+
+  it('shows the log out options the menu no longer carries, gated by the session', async () => {
+    vi.mocked(getSessionOrLoggedOut).mockResolvedValue({
+      authenticated: true,
+      id: 'user-1',
+      username: null,
+      name: 'Ada',
+      groups: [],
+      personalTokensEnabled: true,
+      regularJourneyRecurrenceEnabled: false,
+      regularJourneyDayOverridesEnabled: false,
+      calendarFeedEnabled: false,
+      webhooksEnabled: false,
+      recentlyDeletedEnabled: false,
+      logoutEverywhereEnabled: true,
+      analyticsOptIn: false,
+    });
+    renderWithMantine(await AccountPage());
+    const region = screen.getByRole('region', { name: 'Logging out of other devices' });
+    expect(region).toContainElement(screen.getByRole('button', { name: 'Log out other sessions' }));
+    expect(region).toContainElement(screen.getByRole('button', { name: 'Log out everywhere' }));
+    expect(region).toContainElement(screen.getByRole('button', { name: 'Revoke all API tokens' }));
+  });
 });

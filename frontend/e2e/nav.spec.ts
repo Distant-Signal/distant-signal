@@ -303,10 +303,10 @@ test.describe('desktop nav bar (1440x900)', () => {
       const menu = page.getByRole('menu');
       await expect(menu.getByRole('menuitem', { name: 'Preferences' })).toHaveAttribute('href', '/account/preferences');
       await expect(menu.getByRole('menuitem', { name: 'Groups' })).toHaveAttribute('href', '/groups');
-      // `exact`: Playwright name-matching is a case-insensitive substring match
-      // by default, and "Log out other sessions" also contains "Log out".
+      // One way to log out: the other options are on /account (components/SessionControls.tsx).
+      // Substring matching, so this also counts any "Log out ..." sibling.
+      await expect(menu.getByRole('menuitem', { name: 'Log out' })).toHaveCount(1);
       await expect(menu.getByRole('menuitem', { name: 'Log out', exact: true })).toBeVisible();
-      await expect(menu.getByRole('menuitem', { name: 'Log out other sessions', exact: true })).toBeVisible();
     });
 
     test('keeps those three OUT of the bar itself', async ({ page }) => {
