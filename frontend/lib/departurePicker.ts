@@ -202,7 +202,15 @@ export type ScheduleDepartureRow = Api.ScheduleDepartureRow;
  * Each CIF row carries the `serviceDate` of the bucket it was fetched from
  * (`CifPickerRow`). */
 export type Picker =
-  { source: 'ldbws'; rows: DepartureRow[] } | { source: 'cif'; rows: CifPickerRow[] } | 'unavailable' | null;
+  | { source: 'ldbws'; rows: DepartureRow[] }
+  | { source: 'cif'; rows: CifPickerRow[]; live?: CifFallbackReason }
+  | 'unavailable'
+  | null;
+
+/** Why the timetabled rows stand in for the live board: it is empty right
+ * now, or could not be loaded. Absent: the station has no live board at all
+ * (a 404). Either way the rows are labelled as scheduled times. */
+export type CifFallbackReason = 'empty' | 'failed';
 
 /** A CIF picker row plus its CIF service date: the London date of the
  * `schedule-departures` bucket it came from (`?date=`, or the server's own

@@ -243,6 +243,19 @@ describe('StationDisruptionPage -- outage behaviour', () => {
     }
     const emptyBoard = { ...board, departures: [] };
 
+    it('says the board could not be loaded when the api fails, keeping the rest of the page', async () => {
+      vi.mocked(api.getStationBoard).mockRejectedValue(new Error('down'));
+      await renderPage();
+      expect(screen.getByText("Couldn't load departures. Try again.")).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'London Kings Cross (KGX)', level: 1 })).toBeInTheDocument();
+    });
+
+    it('shows no failure text when the board is a 404', async () => {
+      vi.mocked(api.getStationBoard).mockRejectedValue(new ApiNotFoundError('unknown'));
+      await renderPage();
+      expect(screen.queryByText(/Couldn't load departures/)).toBeNull();
+    });
+
     describe('services may be affected notice', () => {
       it('shows above a non-empty board when a disruption names the station, once for several lines', async () => {
         vi.mocked(api.getStationBoard).mockResolvedValue(board);
@@ -510,8 +523,8 @@ describe('StationDisruptionPage -- outage behaviour', () => {
       expect(document.getElementById('about')).toBeVisible();
     });
 
-    it('renders the page as before, with no board section or error text, when the api has none', async () => {
-      for (const failure of [new ApiNotFoundError('off'), new Error('boom')]) {
+    it('renders the page as before, with no board section or error text, when the api has no board', async () => {
+      for (const failure of [new ApiNotFoundError('off')]) {
         vi.mocked(api.getStationBoard).mockRejectedValue(failure);
         await renderPage();
         expect(screen.queryByRole('region', { name: /Departures from/ })).toBeNull();
@@ -1108,11 +1121,29 @@ describe('StationDisruptionPage -- about and timetable prose', () => {
     expect(screen.getByRole('link', { name: 'About' })).toHaveAttribute('href', '#about');
   });
 
-  it('survives the timetable read failing outright', async () => {
+  it('survives the timetable read failing outright, and says so in place', async () => {
     vi.mocked(api.getStationDayTimetable).mockRejectedValue(new Error('down'));
     await renderPage();
     expect(screen.getByRole('heading', { name: 'London Kings Cross (KGX)', level: 1 })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /Trains from/ })).toBeNull();
+    const section = screen.getByRole('heading', { name: 'Trains from London Kings Cross today' })
+      .parentElement as HTMLElement;
+    expect(section.textContent).toContain("Couldn't load the timetable. Try again.");
+  });
+
+  it('shows a station served only by buses and ferries, with each kind labelled', async () => {
+    vi.mocked(api.getStationDayTimetable).mockResolvedValue(
+      timetablePage([
+        timetableRow({ uid: 'B1', serviceMode: 'replacementBus', liveTracking: false }),
+        timetableRow({ uid: 'F1', serviceMode: 'ferry', liveTracking: false }),
+      ]),
+    );
+    await renderPage();
+    const section = screen.getByRole('heading', { name: 'Other services from London Kings Cross today' })
+      .parentElement as HTMLElement;
+    expect(section.textContent).toContain('No trains are timetabled to leave London Kings Cross today.');
+    expect(section.textContent).toContain('Rail replacement bus');
+    expect(section.textContent).toContain('Ferry');
+    expect(screen.getByRole('link', { name: 'Other services today' })).toHaveAttribute('href', '#timetable');
   });
 });
 

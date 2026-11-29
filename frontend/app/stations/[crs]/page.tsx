@@ -1,6 +1,7 @@
 import { Fragment, Suspense, cache, type ReactNode } from 'react';
 import { Stack, Title, Text, Group, Divider } from '@mantine/core';
 import { SectionTitle } from '@/components/SectionTitle';
+import { describeFailure } from '@/lib/failure';
 import { notFound, permanentRedirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import {
@@ -47,6 +48,8 @@ import {
   stationDescription,
   stationFacts,
   summariseTimetable,
+  timetableLinkLabel,
+  timetableTitle,
   type StationFacts,
   type TimetableSummary,
 } from '@/lib/stationSummary';
@@ -179,36 +182,44 @@ async function fetchStationAccessibility(crs: string): Promise<StationAccessibil
 }
 
 /** Today's timetable facts for the station: its train companies, where its
- * trains go, its first and last train. One cached read of the api's train
- * search (an hour, `getStationDayTimetable`), shared by the page and its
- * metadata. `null` when there is none, whatever the reason (no schedule
- * published, no trains, the api down): the page then simply has no such
- * section, it never fails for it. */
-const fetchStationTimetable = cache(async (crs: string): Promise<TimetableSummary | null> => {
+ * trains go, its first and last train, and any buses and ferries. One cached
+ * read of the api's train search (an hour, `getStationDayTimetable`), shared
+ * by the page and its metadata. `null` when there is none (no schedule
+ * published, nothing timetabled): the page then has no such section.
+ * `'failed'` when the api could not answer, which the section says in place
+ * rather than looking like "no timetable", and which never fails the page. */
+const fetchStationTimetable = cache(async (crs: string): Promise<TimetableSummary | null | 'failed'> => {
   try {
     const page = await getStationDayTimetable(crs, londonToday(), STATION_TIMETABLE_LIMIT);
     return summariseTimetable(page, crs);
-  } catch {
-    return null;
+  } catch (error) {
+    return error instanceof ApiNotFoundError ? null : 'failed';
   }
 });
 
-/** The station's departures board, or `null` for every way it can be
- * missing: the api's switch is off (404), the station has no timetable for
- * the day (404), the api is slow or down. The board is an extra, so the page
- * then renders exactly as it did without it, with no empty section and no
- * error text. Not stale-served: an old board would be a wrong one, so the
- * read is uncached (`getStationBoard`). */
+/** The station's departures board, `null` when the api has none (404: the
+ * api's switch is off, or the station is unknown), or `'failed'` when it
+ * could not answer (slow, down, an error). The page says a failure in place
+ * ("Couldn't load departures."), so it never looks like a station with no
+ * board. Not stale-served: an old board would be a wrong one, so the read is
+ * uncached (`getStationBoard`). */
 async function fetchStationBoard(
   crs: string,
   operator?: string,
   kind: BoardKind = 'departures',
-): Promise<StationBoardData | null> {
+): Promise<StationBoardData | null | 'failed'> {
   try {
     return await requestStationBoard(crs, operator, kind);
-  } catch {
-    return null;
+  } catch (error) {
+    return error instanceof ApiNotFoundError ? null : 'failed';
   }
+}
+
+/** The unfiltered board, for the operator picker's choices; the filtered
+ * `board` itself when that read does not answer. */
+async function unfilteredBoard(crs: string, kind: BoardKind, board: StationBoardData): Promise<StationBoardData> {
+  const unfiltered = await fetchStationBoard(crs, undefined, kind);
+  return unfiltered === null || unfiltered === 'failed' ? board : unfiltered;
 }
 
 /** One board request, throwing as `getStationBoard` does. */
@@ -228,12 +239,14 @@ async function fetchStationBoardFor(
   crs: string,
   operator: string | undefined,
   kind: BoardKind,
-): Promise<{ board: StationBoardData | null; operator: string | null }> {
+): Promise<{ board: StationBoardData | null | 'failed'; operator: string | null }> {
   if (operator === undefined) return { board: await fetchStationBoard(crs, undefined, kind), operator: null };
   try {
     return { board: await requestStationBoard(crs, operator, kind), operator };
   } catch (error) {
-    if (!(error instanceof ApiBadRequestError)) return { board: null, operator };
+    if (!(error instanceof ApiBadRequestError)) {
+      return { board: error instanceof ApiNotFoundError ? null : 'failed', operator };
+    }
     return { board: await fetchStationBoard(crs, undefined, kind), operator: null };
   }
 }
@@ -288,7 +301,9 @@ export async function generateMetadata({ params }: { params: Promise<{ crs: stri
     getAllTocs().catch(() => []),
   ]);
   const tocNames = new Map(tocs.map((toc) => [toc.code, toc.name]));
-  const description = stationDescription(heading, timetable, facts, (code) => tocNames.get(code));
+  const description = stationDescription(heading, timetable === 'failed' ? null : timetable, facts, (code) =>
+    tocNames.get(code),
+  );
   // The live state goes in the preview image (`card.png`), its URL versioned
   // by it. Read through the image route's own shared, minute-cached entry
   // (`getPreviewStopPointDisruption`), not the page's per-visitor read: Next
@@ -376,16 +391,16 @@ export default async function StationDisruptionPage({
     // The departures board; `null` when the api has none (see the function).
     fetchStationBoardFor(crs, requestedOperator ?? undefined, boardKind),
   ]);
-  const { board, operator } = boardResult;
+  const { operator } = boardResult;
+  const boardFailed = boardResult.board === 'failed';
+  const board = boardResult.board === 'failed' ? null : boardResult.board;
   // A filtered board only lists its own operator, so the picker's choices
   // come from the unfiltered one: a second, uncached board request, made
   // only when a filter is on.
   const boardOperators: OperatorOption[] =
     board === null
       ? []
-      : operatorOptions(
-          boardRowsOf(operator === null ? board : ((await fetchStationBoard(crs, undefined, boardKind)) ?? board)),
-        );
+      : operatorOptions(boardRowsOf(operator === null ? board : await unfilteredBoard(crs, boardKind, board)));
   const heading = lookup.outcome === 'found' ? `${lookup.name} (${crs})` : crs;
   // The page shows no departures itself: "Departures" goes to the train
   // search, pre-filled with this station.
@@ -418,7 +433,9 @@ export default async function StationDisruptionPage({
   const pageLinks = [
     ...(hasAbout ? [{ href: '#about', label: 'About' }] : []),
     { href: '#disruptions', label: 'Disruptions' },
-    ...(stationName !== null && timetable !== null ? [{ href: '#timetable', label: 'Trains today' }] : []),
+    ...(stationName !== null && timetable !== null
+      ? [{ href: '#timetable', label: timetable === 'failed' ? 'Trains today' : timetableLinkLabel(timetable) }]
+      : []),
     { href: '#stats', label: 'Stats' },
     { href: board !== null ? '#board' : departuresHref, label: 'Departures' },
     { href: '#accessibility', label: 'Accessibility & facilities' },
@@ -491,6 +508,18 @@ export default async function StationDisruptionPage({
         </>
       )}
 
+      {/* The board could not be loaded: said here, where it would be, so it
+          never reads as a station with no board. The rest of the page stays. */}
+      {boardFailed && (
+        <>
+          <Stack gap="xs" id="board">
+            <SectionTitle>Departures</SectionTitle>
+            <Text c="dimmed">{describeFailure('load', 'departures')}</Text>
+          </Stack>
+          <Divider />
+        </>
+      )}
+
       <StationTramLinks links={tramLinks} />
 
       {/* Prose from the station's own data, server-rendered; the named stations only (a bare code would say
@@ -554,7 +583,14 @@ export default async function StationDisruptionPage({
       {stationName !== null && (
         <>
           {timetable !== null && <Divider />}
-          <Foldable folded={folded && timetable !== null} title={`Trains from ${stationName} today`}>
+          <Foldable
+            folded={folded && timetable !== null}
+            title={
+              timetable === 'failed' || timetable === null
+                ? `Trains from ${stationName} today`
+                : timetableTitle(stationName, timetable)
+            }
+          >
             <StationTimetableSection
               crs={crs}
               name={stationName}

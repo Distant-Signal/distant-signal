@@ -1241,8 +1241,11 @@ describe('TrackTrainForm', () => {
       ).toBeInTheDocument();
     });
 
-    it('a 200 [] response renders the "no live departures right now" text', async () => {
-      const fetchMock = mockFetchByUrl({ departures: () => new Response(JSON.stringify([]), { status: 200 }) });
+    it('a 200 [] response with no timetable either renders the "no live departures right now" text', async () => {
+      const fetchMock = mockFetchByUrl({
+        departures: () => new Response(JSON.stringify([]), { status: 200 }),
+        scheduleDepartures: () => new Response(JSON.stringify([]), { status: 200 }),
+      });
       vi.stubGlobal('fetch', fetchMock);
 
       renderWithMantine(<TrackTrainForm initialOrigin="WAT" />);
@@ -1632,20 +1635,48 @@ describe('TrackTrainForm', () => {
       ).toBeInTheDocument();
     });
 
-    it('a non-404, non-ok LDBWS response does not fall back to CIF at all', async () => {
-      const fetchMock = mockFetchByUrl({ departures: () => new Response('server error', { status: 500 }) });
+    it('an empty live board falls back to the timetabled departures, labelled as scheduled times', async () => {
+      const fetchMock = mockFetchByUrl({
+        departures: () => new Response(JSON.stringify([]), { status: 200 }),
+        scheduleDepartures: () => new Response(JSON.stringify(scheduleDepartures), { status: 200 }),
+      });
       vi.stubGlobal('fetch', fetchMock);
 
       renderWithMantine(<TrackTrainForm initialOrigin="WAT" />);
 
-      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
       expect(
-        screen.queryByText('No departure information is available for this station. Enter the details below.'),
-      ).not.toBeInTheDocument();
+        await screen.findByText(/No live departures are on the board right now\. Showing the scheduled timetable/),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /08:22/ })).toBeInTheDocument();
+      expect(screen.queryByText('No live departures currently on the board for this station right now.')).toBeNull();
+    });
+
+    it('a failed live board falls back to the timetabled departures, saying it could not load', async () => {
+      const fetchMock = mockFetchByUrl({
+        departures: () => new Response('server error', { status: 500 }),
+        scheduleDepartures: () => new Response(JSON.stringify(scheduleDepartures), { status: 200 }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      renderWithMantine(<TrackTrainForm initialOrigin="WAT" />);
+
+      expect(
+        await screen.findByText(/Couldn't load live departures\. Showing the scheduled timetable/),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /09:00/ })).toBeInTheDocument();
+    });
+
+    it('a failed live board with no timetable either says it could not load departures', async () => {
+      const fetchMock = mockFetchByUrl({
+        departures: () => new Response('server error', { status: 500 }),
+        scheduleDepartures: () => new Response('not found', { status: 404 }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      renderWithMantine(<TrackTrainForm initialOrigin="WAT" />);
+
+      expect(await screen.findByText(/Couldn't load departures for this station right now/)).toBeInTheDocument();
       expect(screen.queryByText(/Showing the scheduled timetable/)).not.toBeInTheDocument();
-      expect(
-        screen.queryByText('No live departures currently on the board for this station right now.'),
-      ).not.toBeInTheDocument();
     });
 
     it('clicking a CIF row with a real destinationCrs fills destination and scheduled departure, leaving operator untouched', async () => {

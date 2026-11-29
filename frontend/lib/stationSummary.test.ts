@@ -5,7 +5,10 @@ import {
   stationDescription,
   stationFacts,
   summariseTimetable,
+  timetableLinkLabel,
   timetableSentences,
+  timetableTitle,
+  type TimetableDeparture,
   type TimetableSummary,
 } from './stationSummary';
 import type { TrainSearchPage, TrainSearchResult } from './types';
@@ -56,12 +59,43 @@ const nameOf = (code: string) => NAMES[code];
 describe('summariseTimetable', () => {
   it('is null when no passenger train departs', () => {
     expect(summariseTimetable(page([]), 'ACH')).toBeNull();
-    expect(
-      summariseTimetable(
-        page([row({ serviceMode: 'replacementBus' }), row({ publicDeparture: null }), row({ scheduled: null })]),
-        'ACH',
-      ),
-    ).toBeNull();
+    expect(summariseTimetable(page([row({ publicDeparture: null }), row({ scheduled: null })]), 'ACH')).toBeNull();
+  });
+
+  it('counts buses and ferries by kind, apart from the trains', () => {
+    const summary = summariseTimetable(
+      page([
+        row(),
+        row({ serviceMode: 'replacementBus' }),
+        row({ serviceMode: 'replacementBus' }),
+        row({ serviceMode: 'ferry' }),
+        row({ serviceMode: 'bus', publicDeparture: null }),
+      ]),
+      'ACH',
+    );
+    expect(summary?.trainCount).toBe(1);
+    expect(summary?.otherServices).toEqual([
+      { mode: 'replacementBus', count: 2 },
+      { mode: 'ferry', count: 1 },
+    ]);
+  });
+
+  it('keeps a station served only by buses and ferries, with no train sentences', () => {
+    const summary = summariseTimetable(page([row({ serviceMode: 'ferry' }), row({ serviceMode: 'bus' })]), 'ACH');
+    expect(summary).not.toBeNull();
+    if (summary === null) return;
+    expect(summary.trainCount).toBe(0);
+    expect(summary.first).toBeNull();
+    expect(summary.departures).toBeNull();
+    expect(summary.otherServices).toEqual([
+      { mode: 'bus', count: 1 },
+      { mode: 'ferry', count: 1 },
+    ]);
+    expect(timetableSentences('Ferry Port', summary, nameOf)).toEqual([
+      'No trains are timetabled to leave Ferry Port today.',
+    ]);
+    expect(timetableTitle('Ferry Port', summary)).toBe('Other services from Ferry Port today');
+    expect(timetableLinkLabel(summary)).toBe('Other services today');
   });
 
   it('counts departures, train companies and where trains go, leaving the station itself out', () => {
@@ -81,7 +115,7 @@ describe('summariseTimetable', () => {
     );
     expect(summary?.trainCount).toBe(3);
     expect(summary?.truncated).toBe(false);
-    expect(summary?.first.time).toBe('06:41');
+    expect(summary?.first?.time).toBe('06:41');
     expect(summary?.last?.time).toBe('12:39');
     expect(summary?.operators).toEqual([{ code: 'SR', count: 3 }]);
     expect(summary?.destinations.map((place) => place.crs)).toEqual(['INV', 'KYL']);
@@ -115,6 +149,11 @@ describe('summariseTimetable', () => {
   });
 });
 
+function first(summary: TimetableSummary): TimetableDeparture {
+  if (summary.first === null) throw new Error('fixture has a first train');
+  return summary.first;
+}
+
 describe('timetableSentences', () => {
   function summary(overrides: Partial<TimetableSummary> = {}): TimetableSummary {
     const first = {
@@ -127,6 +166,7 @@ describe('timetableSentences', () => {
     return {
       date: '2026-11-12',
       trainCount: 200,
+      otherServices: [],
       truncated: false,
       first,
       last: { ...first, time: '23:59' },
@@ -185,7 +225,7 @@ describe('timetableSentences', () => {
   });
 
   it('says a departure after midnight is after midnight', () => {
-    const late = summary({ last: { ...summary().first, time: '00:20', dayOffset: 1 } });
+    const late = summary({ last: { ...first(summary()), time: '00:20', dayOffset: 1 } });
     expect(timetableSentences('Abbey Wood', late, nameOf)[0]).toContain('the last at 00:20 after midnight');
   });
 });
@@ -251,6 +291,7 @@ describe('stationDescription', () => {
   const timetable: TimetableSummary = {
     date: '2026-11-12',
     trainCount: 3,
+    otherServices: [],
     truncated: false,
     first: { time: '05:14', dayOffset: 0, destinationCrs: 'CST', destinationName: 'X', operator: 'SE' },
     last: null,
