@@ -476,6 +476,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
       // Every `StationAccessibilitySection` disclosure is `keepMounted={false}`;
       // that is where duplicate `role="region"` landmark names showed up.
       await page.goto(`/stations/${REAL_STATION_CRS}`);
+      // With a departures board on the page the lower sections sit folded
+      // under their headings (`StationFold`); open them first.
+      const folds = page.locator('[data-station-fold] > h2 button');
+      for (let i = 0; i < (await folds.count()); i++) {
+        const fold = folds.nth(i);
+        // Retried: a click before hydration opens nothing.
+        await expect(async () => {
+          if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click();
+          await expect(fold).toHaveAttribute('aria-expanded', 'true', { timeout: 1000 });
+        }).toPass();
+      }
       await expandAllAccordions(page);
       await expectNoViolations(page);
     });

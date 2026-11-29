@@ -14,7 +14,17 @@ test.describe('station page departures', () => {
     await page.goto(`/stations/${REAL_STATION_CRS}`);
     await expect(page.getByRole('button', { name: 'Scheduled departures' })).toHaveCount(0);
 
-    await page.getByRole('navigation', { name: 'On this page' }).getByRole('link', { name: 'Departures' }).click();
+    // With a board on the page (the api answers one even for a station with
+    // no trains), the "On this page" link jumps to it and the board's own
+    // "Later trains" link goes to the search; with none, "Departures" goes there.
+    const onThisPage = page.getByRole('navigation', { name: 'On this page' });
+    const later = page.getByRole('link', { name: 'Later trains' });
+    if ((await later.count()) > 0) {
+      await expect(onThisPage.getByRole('link', { name: 'Departures' })).toHaveAttribute('href', '#board');
+      await later.click();
+    } else {
+      await onThisPage.getByRole('link', { name: 'Departures' }).click();
+    }
 
     await expect(page).toHaveURL(new RegExp(`/trains\\?station=${REAL_STATION_CRS}$`));
     await expect(page.getByRole('combobox', { name: 'Station' })).toHaveValue(STATION_FIELD_VALUE);
