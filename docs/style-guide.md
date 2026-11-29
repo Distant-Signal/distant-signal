@@ -301,6 +301,14 @@ used, rather than as a literal in a component.
   `share`, which tries the Web Share API first), and a polite live region
   reading "Copied." or "Couldn't copy. Select the text and copy it
   yourself." `ShareButton` uses the same hook at the 44px page-action size.
+- **ShareJourneyControl** (`components/ShareJourneyControl.tsx`): the
+  journey page's owner-only share control, in the same pattern: one 44px
+  outline gray share icon ("Share this journey") that opens a popup of the
+  same title. The popup holds the link section (`JourneyLinkSection`: "Anyone
+  with the link can view this journey." and "Create link", or the
+  `CopyableLink` with Extend 30 days, Regenerate and Revoke) and, only for a
+  viewer in at least one group, the group section (`JourneyGroupSection`).
+  Creating a link is always an explicit step, never done by opening the popup.
 - **DelayBadge** (`components/DelayBadge.tsx`): the one delay badge, worded
   by `lib/serviceStatus.ts` ("12 min late" orange, "3 min early" teal, "On
   time" green). `DELAY_TONE_COLOR` is the one delay-to-colour table;

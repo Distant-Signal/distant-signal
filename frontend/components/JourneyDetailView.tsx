@@ -18,8 +18,7 @@ import { MissedOfferProvider } from './MissedOfferContext';
 import { JourneyStatusBadge } from './JourneyStatusBadge';
 import { LastUpdated } from './LastUpdated';
 import { SaveAsTemplateButton } from './SaveAsTemplateButton';
-import { ShareJourneyButton } from './ShareJourneyButton';
-import { ShareJourneyLinkButton } from './ShareJourneyLinkButton';
+import { ShareJourneyControl } from './ShareJourneyControl';
 import { TrackJourneyAgainButton } from './TrackJourneyAgainButton';
 import { MoveJourneyButton } from './MoveJourneyButton';
 import { canPlanAgain } from '@/lib/journeyRepeat';
@@ -172,8 +171,8 @@ function NextLegNotes({ next }: { next: JourneyLegDetail }) {
  * the page-specific "Back to journeys" link -- there is
  * nothing for an anonymous viewer to go back to, so that link stays
  * page-specific and is NOT part of this component. Every owner-only
- * control below (`AddJourneyLegButton`, `ShareJourneyButton`,
- * `ShareJourneyLinkButton`, `SaveAsTemplateButton`) stays gated on
+ * control below (`AddJourneyLegButton`, `ShareJourneyControl`,
+ * `SaveAsTemplateButton`) stays gated on
  * `journey.isOwner`, same as before this extraction -- a share-link
  * viewer is never the owner, so those simply won't render there.
  *
@@ -291,9 +290,8 @@ export function JourneyDetailView({
               label="Add a leg at the start"
             />
           )}
-          {journey.isOwner && <ShareJourneyButton journeyId={journey.publicId} />}
           {journey.isOwner && (
-            <ShareJourneyLinkButton journeyId={journey.publicId} shareLink={journey.shareLink} origin={origin} />
+            <ShareJourneyControl journeyId={journey.publicId} shareLink={journey.shareLink} origin={origin} />
           )}
           {journey.isOwner && calendarDownload && <DownloadCalendarButton journeyId={journey.publicId} />}
           {journey.isOwner && <SaveAsTemplateButton journeyId={journey.publicId} />}

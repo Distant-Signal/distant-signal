@@ -39,7 +39,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 // `getSiteOrigin()` (lib/siteOrigin.ts), called unconditionally by this
-// page to build `ShareJourneyLinkButton`'s `origin` prop, reads
+// page to build `ShareJourneyControl`'s `origin` prop, reads
 // `next/headers` when `NEXT_PUBLIC_SITE_URL` isn't set -- there is no Next
 // request context in a unit test. Same stub shape
 // `app/groups/[id]/page.test.tsx` uses for the same reason.
@@ -557,6 +557,23 @@ describe('JourneyDetailPage "Delete journey" button', () => {
     vi.mocked(api.getJourney).mockResolvedValue(baseJourney({ isOwner: false }));
     await renderPage();
     expect(screen.queryByRole('button', { name: 'Delete journey' })).not.toBeInTheDocument();
+  });
+});
+
+describe('JourneyDetailPage share icon', () => {
+  it('renders one share icon for the owner, with no old text buttons', async () => {
+    vi.mocked(api.getJourney).mockResolvedValue(baseJourney({ isOwner: true }));
+    await renderPage();
+    expect(screen.getAllByRole('button', { name: 'Share this journey' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Get shareable link' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Manage shared link' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Share with a group' })).not.toBeInTheDocument();
+  });
+
+  it('does not render for a non-owner shared-group viewer', async () => {
+    vi.mocked(api.getJourney).mockResolvedValue(baseJourney({ isOwner: false }));
+    await renderPage();
+    expect(screen.queryByRole('button', { name: 'Share this journey' })).not.toBeInTheDocument();
   });
 });
 

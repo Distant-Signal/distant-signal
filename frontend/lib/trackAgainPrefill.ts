@@ -84,7 +84,7 @@ export function trackAgainPrefill(journey: JourneyDetail): TrackAgainPrefill | n
  * `null` whenever there's no origin to reproduce at all (the rare gap
  * noted on `trackAgainPrefill`'s own `origin` field) -- never a link to a
  * form that would open with nothing usefully filled in, same "never a
- * dead-end control" posture `ShareJourneyButton.tsx` takes for zero
+ * dead-end control" posture `JourneyGroupSection.tsx` takes for zero
  * groups. `destination` and the four window bounds are each added only
  * when actually known -- an absent query param and an empty string mean
  * the same thing to `TrackPage`'s own `Array.isArray(x) ? x[0] : x`
