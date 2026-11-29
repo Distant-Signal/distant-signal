@@ -27,6 +27,25 @@ interface SampleStatsCarrier {
  * a line's report, so the first one found is representative of all of them
  * — the rationale `RepresentativeInfo` already documents, extracted here
  * because four call sites had independently reimplemented it. */
+/** The full-coverage counts when they measured at least one train, else
+ * `undefined`. The aggregator attaches counts from a sparse or empty
+ * train-running window too (`fullCoverageAvailability` then stays
+ * `pending`), and zero trains is no measurement: preferring it over the
+ * live sample showed "Avg delay 0.0 min" on a line with delayed trains. */
+export function measuredFullCoverageStats(
+  status: { fullCoverageStats?: SampleStats } | undefined,
+): SampleStats | undefined {
+  const stats = status?.fullCoverageStats;
+  return stats && stats.total > 0 ? stats : undefined;
+}
+
+/** The figures a status shows: measured full coverage, else the sample. */
+export function displayedStats(
+  status: { fullCoverageStats?: SampleStats; sampleStats?: SampleStats } | undefined,
+): SampleStats | undefined {
+  return measuredFullCoverageStats(status) ?? status?.sampleStats;
+}
+
 export function firstSampleStats(statuses: LineStatus[]): SampleStats | undefined {
   return statuses.find((status) => status.sampleStats)?.sampleStats;
 }
@@ -44,8 +63,8 @@ export function firstSampleStats(statuses: LineStatus[]): SampleStats | undefine
  * "prefer worse-but-more-informed" posture on the backend. This does not
  * change today's behavior for any line (nothing carries `fullCoverageStats`
  * yet) -- it's forward-looking scaffolding for once something does. */
-export function representativeStatus(statuses: LineStatus[]): LineStatus | undefined {
-  return statuses.find((s) => s.fullCoverageStats) ?? statuses.find((s) => s.sampleStats) ?? statuses[0];
+export function representativeStatus(statuses: readonly LineStatus[]): LineStatus | undefined {
+  return statuses.find((s) => measuredFullCoverageStats(s)) ?? statuses.find((s) => s.sampleStats) ?? statuses[0];
 }
 
 /** `null` rather than 0 for an empty sample: "0% cancelled" out of nothing
@@ -65,8 +84,7 @@ export function cancelledPercent(stats: SampleStats | undefined): number | null 
  * docs/superpowers/specs/2026-09-01-line-status-sample-coverage-design.md and
  * docs/superpowers/specs/2026-09-03-full-coverage-metrics-transition-design.md. */
 export function sampleUnavailableReason(status: SampleStatsCarrier): string | null {
-  if (status.fullCoverageStats) return null;
-  if (status.sampleStats) return null;
+  if (displayedStats(status)) return null;
   if (status.dataQuality === 'tfl') {
     return "Not measured by Distant Signal. The status is TfL's own.";
   }
@@ -86,7 +104,7 @@ export function sampleUnavailableReason(status: SampleStatsCarrier): string | nu
  * present. */
 export function formatSampleSummary(status: SampleStatsCarrier | undefined): string {
   if (!status) return 'No sample data'; // defensive; should not occur in practice
-  const stats = status.fullCoverageStats ?? status.sampleStats;
+  const stats = displayedStats(status);
   // No numbers exactly when sampleUnavailableReason has a hedge to show.
   if (!stats) return sampleUnavailableReason(status) ?? 'No sample data';
   const cancelled = cancelledPercent(stats);
@@ -103,7 +121,7 @@ export function formatSampleSummary(status: SampleStatsCarrier | undefined): str
  * -- forward-looking scaffolding for once a full-coverage producer
  * exists. */
 export function coverageProvenanceNote(status: SampleStatsCarrier): string | null {
-  if (status.fullCoverageStats) {
+  if (measuredFullCoverageStats(status)) {
     return 'Based on real train-movement data for every scheduled service on this line, not a live-departure sample.';
   }
   return null;

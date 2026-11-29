@@ -142,6 +142,27 @@ describe('LineStatusCard', () => {
     expect(screen.getByText('No live departure data received for this line yet.')).toBeInTheDocument();
   });
 
+  it('shows the sampled figures, not zeros, when the full-coverage counts measured no trains', () => {
+    const emptyCoverage: LineStatusReport = {
+      ...report,
+      lineStatuses: [
+        {
+          ...report.lineStatuses[0]!,
+          statusSeverity: 6,
+          statusSeverityDescription: 'Severe Delays',
+          dataQuality: 'ldbws-inferred',
+          sampleStats: { total: 4, delayed: 2, cancelled: 0, skipped: 0, avgDelayMinutes: 8.75 },
+          sampleAvailability: { state: 'available' },
+          fullCoverageStats: { total: 0, delayed: 0, cancelled: 0, skipped: 0, avgDelayMinutes: 0 },
+          fullCoverageAvailability: { state: 'pending' },
+        },
+      ],
+    };
+    renderWithMantine(<LineStatusCard report={emptyCoverage} />);
+    expect(screen.getByText(/Avg delay 8\.8 min/)).toBeInTheDocument();
+    expect(screen.queryByText(/Avg delay 0\.0 min/)).not.toBeInTheDocument();
+  });
+
   it('renders real numbers from fullCoverageStats alone, not a hedge, when only that field is present (Decision 1)', () => {
     const withCoverage: LineStatusReport = {
       ...report,

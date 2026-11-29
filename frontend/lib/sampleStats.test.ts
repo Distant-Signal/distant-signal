@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   cancelledPercent,
   coverageProvenanceNote,
+  displayedStats,
   firstSampleStats,
   formatSampleSummary,
+  measuredFullCoverageStats,
   pendingCoverageNote,
   representativeStatus,
   sampleUnavailableReason,
@@ -230,5 +232,38 @@ describe('pendingCoverageNote', () => {
 
   it('returns null for available -- that case gets coverageProvenanceNote instead, not this', () => {
     expect(pendingCoverageNote(status({ fullCoverageAvailability: { state: 'available' } }))).toBeNull();
+  });
+});
+
+describe('full-coverage counts that measured no trains', () => {
+  // The aggregator attaches an empty window's counts with availability
+  // still pending (wcml-birmingham, 2026-11-28): the sample must win.
+  const empty: SampleStats = { total: 0, delayed: 0, cancelled: 0, skipped: 0, avgDelayMinutes: 0 };
+  const sample: SampleStats = { total: 4, delayed: 2, cancelled: 0, skipped: 0, avgDelayMinutes: 8.75 };
+
+  it('are not measured full coverage', () => {
+    expect(measuredFullCoverageStats(status({ fullCoverageStats: empty }))).toBeUndefined();
+    expect(measuredFullCoverageStats(status({ fullCoverageStats: coverageStats }))).toBe(coverageStats);
+  });
+
+  it('give way to the sample in the summary', () => {
+    const s = status({
+      sampleStats: sample,
+      fullCoverageStats: empty,
+      fullCoverageAvailability: { state: 'pending' },
+    });
+    expect(displayedStats(s)).toBe(sample);
+    expect(formatSampleSummary(s)).toBe('Avg delay 8.8 min · 0% cancelled');
+    expect(coverageProvenanceNote(s)).toBeNull();
+  });
+
+  it('do not make a sibling carrying them representative', () => {
+    const withSample = status({ sampleStats: sample });
+    expect(representativeStatus([status({ fullCoverageStats: empty }), withSample])).toBe(withSample);
+  });
+
+  it('show the hedge, not zero figures, when there is no sample either', () => {
+    const s = status({ fullCoverageStats: empty, sampleAvailability: { state: 'no-coverage' } });
+    expect(formatSampleSummary(s)).toBe('No live departure data received for this line yet.');
   });
 });

@@ -33,6 +33,7 @@ import {
 } from '@/lib/severity';
 import {
   cancelledPercent,
+  displayedStats,
   formatSampleSummary,
   representativeStatus,
   sampleUnavailableReason,
@@ -264,7 +265,7 @@ function lineRowData(line: LineSummary, report: LineStatusReport | undefined) {
   // for the subtitle/tooltip below, not a separate scan, so "which
   // status is representative" and "which numbers render" never
   // disagree.
-  const stats = representative?.fullCoverageStats ?? representative?.sampleStats;
+  const stats = displayedStats(representative);
   const cancelledPct = cancelledPercent(stats);
   // A line with no report at all has no modeName to derive a country
   // from; every such line today is GB by construction (no non-GB
