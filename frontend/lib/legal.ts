@@ -16,6 +16,12 @@
  *   LEGAL_CONTACT_EMAIL      required: a monitored inbox
  *   LEGAL_SSO_LOG_RETENTION  required: e.g. "30 days"
  *   LEGAL_LAST_UPDATED       required: e.g. "1 November 2026"; set on go-live
+ *   LEGAL_SSO_INACTIVE_ACCOUNT_RETENTION
+ *                            optional: how long without a login before the
+ *                            login service deletes an account, e.g. "760 days";
+ *                            omit while it does not (the privacy notice then
+ *                            says it keeps accounts until you ask us to
+ *                            delete them)
  *   LEGAL_ICO_REGISTRATION   optional: omit when no ICO fee is due
  *   LEGAL_MINIMUM_AGE        optional, default "18"
  *   LEGAL_HOSTING_PROVIDER   optional: who provides our servers, if a third
@@ -68,6 +74,11 @@ export interface LegalConfig {
    * including login IP addresses, e.g. `'1 year'`
    * (`LEGAL_SSO_LOG_RETENTION`). */
   SSO_LOG_RETENTION: string;
+  /** Optional: how long without a login before the login service deletes an
+   * account automatically, e.g. `'760 days'`
+   * (`LEGAL_SSO_INACTIVE_ACCOUNT_RETENTION`). Unset leaves the privacy
+   * notice saying it keeps the account until you ask us to delete it. */
+  SSO_INACTIVE_ACCOUNT_RETENTION?: string | undefined;
   /** Date the operator last reviewed the text, e.g. `'1 November 2026'`
    * (`LEGAL_LAST_UPDATED`). Set when the pages go live. */
   LAST_UPDATED: string;
@@ -135,6 +146,7 @@ export function readLegalConfig(env: Env = process.env): LegalConfig {
   const ico = env.LEGAL_ICO_REGISTRATION?.trim() ?? '';
   const age = env.LEGAL_MINIMUM_AGE?.trim() ?? '';
   const hosting = env.LEGAL_HOSTING_PROVIDER?.trim() ?? '';
+  const ssoInactive = env.LEGAL_SSO_INACTIVE_ACCOUNT_RETENTION?.trim() ?? '';
   return {
     OPERATOR_NAME: field(env, 'LEGAL_OPERATOR_NAME', 'OPERATOR_NAME', plainText(100)),
     CONTACT_EMAIL: field(env, 'LEGAL_CONTACT_EMAIL', 'CONTACT_EMAIL', isEmail),
@@ -142,6 +154,8 @@ export function readLegalConfig(env: Env = process.env): LegalConfig {
     HOSTING_PROVIDER: hosting === '' ? undefined : plainText(100)(hosting) ? hosting : '[[HOSTING_PROVIDER]]',
     MINIMUM_AGE: age === '' ? '18' : isAge(age) ? age : '[[MINIMUM_AGE]]',
     SSO_LOG_RETENTION: field(env, 'LEGAL_SSO_LOG_RETENTION', 'SSO_LOG_RETENTION', plainText(60)),
+    SSO_INACTIVE_ACCOUNT_RETENTION:
+      ssoInactive === '' ? undefined : plainText(60)(ssoInactive) ? ssoInactive : '[[SSO_INACTIVE_ACCOUNT_RETENTION]]',
     LAST_UPDATED: field(env, 'LEGAL_LAST_UPDATED', 'LAST_UPDATED', isDate),
   };
 }
@@ -166,6 +180,9 @@ export const LEGAL_CONFIG: LegalConfig = {
   },
   get SSO_LOG_RETENTION() {
     return readLegalConfig().SSO_LOG_RETENTION;
+  },
+  get SSO_INACTIVE_ACCOUNT_RETENTION() {
+    return readLegalConfig().SSO_INACTIVE_ACCOUNT_RETENTION;
   },
   get LAST_UPDATED() {
     return readLegalConfig().LAST_UPDATED;

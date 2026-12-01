@@ -16,6 +16,55 @@ function retentionText(title: string): string {
 }
 
 // LEG-28 / DQ7: the notice states the api's actual retention settings.
+describe('PrivacyPage login service account deletion', () => {
+  const TODAY =
+    'It keeps your account until you ask us to delete it (see Your rights). Its database is also backed up each night.';
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function render(env: Record<string, string> = {}) {
+    vi.stubEnv('LEGAL_PAGES_PREVIEW', 'true');
+    for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+    renderWithMantine(<PrivacyPage />);
+  }
+
+  function loginText(): string {
+    return retentionText('Logging in').replace(/\s+/g, ' ');
+  }
+
+  it("keeps today's sentence exactly while the value is unset", () => {
+    render();
+    expect(loginText()).toContain(TODAY);
+    expect(loginText()).not.toMatch(/deletes your account automatically/);
+  });
+
+  it('adds the inactivity sentence when the value is set', () => {
+    render({ LEGAL_SSO_INACTIVE_ACCOUNT_RETENTION: '760 days' });
+    expect(loginText()).toContain(
+      'It keeps your account until you ask us to delete it (see Your rights). If you do not log in for 760 days, it deletes your account automatically. Its database is also backed up each night.',
+    );
+  });
+
+  it('shows a placeholder for an invalid value, like the other legal values', () => {
+    render({ LEGAL_SSO_INACTIVE_ACCOUNT_RETENTION: '<b>x</b>' });
+    expect(loginText()).toContain('If you do not log in for [[SSO_INACTIVE_ACCOUNT_RETENTION]], it deletes');
+  });
+
+  it('keeps the Distant Signal sentence independent of it', () => {
+    render({ LEGAL_SSO_INACTIVE_ACCOUNT_RETENTION: '760 days', RETENTION_INACTIVE_ACCOUNT_DAYS: '730' });
+    expect(retentionText('Your account')).toMatch(/If you do not log in for 24 months .* we delete your account/);
+    expect(retentionText('Your account')).not.toMatch(/760 days/);
+  });
+
+  it('prints the Distant Signal sentence alone when only that side is on', () => {
+    render({ RETENTION_INACTIVE_ACCOUNT_DAYS: '730' });
+    expect(retentionText('Your account')).toMatch(/we delete your account/);
+    expect(loginText()).toContain(TODAY);
+  });
+});
+
 describe('PrivacyPage retention copy', () => {
   afterEach(() => {
     vi.unstubAllEnvs();

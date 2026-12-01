@@ -128,6 +128,19 @@ describe('readLegalConfig', () => {
     ]);
   });
 
+  it('reads an optional login-service inactivity period, undefined when unset, a placeholder when malformed', () => {
+    expect(readLegalConfig(ENV).SSO_INACTIVE_ACCOUNT_RETENTION).toBeUndefined();
+    expect(
+      readLegalConfig({ ...ENV, LEGAL_SSO_INACTIVE_ACCOUNT_RETENTION: ' 760 days ' }).SSO_INACTIVE_ACCOUNT_RETENTION,
+    ).toBe('760 days');
+    expect(unfilledLegalPlaceholders(readLegalConfig(ENV))).toEqual([]);
+    for (const bad of ['<b>x</b>', 'x'.repeat(61), 'two\nlines']) {
+      const env = { ...ENV, LEGAL_SSO_INACTIVE_ACCOUNT_RETENTION: bad };
+      expect(unfilledLegalPlaceholders(readLegalConfig(env))).toEqual(['SSO_INACTIVE_ACCOUNT_RETENTION']);
+      expect(legalPagesPublished({ ...env, LEGAL_PAGES_PUBLISHED: 'true' })).toBe(false);
+    }
+  });
+
   it('takes a valid minimum age and rejects the rest', () => {
     expect(readLegalConfig({ ...ENV, LEGAL_MINIMUM_AGE: '16' }).MINIMUM_AGE).toBe('16');
     for (const bad of ['12', '99', 'eighteen', '1e1', '-18']) {

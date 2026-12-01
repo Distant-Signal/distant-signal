@@ -308,9 +308,16 @@ export default function PrivacyPage() {
           it, if the provider gives one). Nothing uses them. It removes them every night, so they are held for up to
           about 24 hours, and also deletes them if your login service account is deleted. Our login service keeps a log
           of logins and other account activity, including your IP address, browser details, approximate location and
-          internet provider, and deletes it after {LEGAL_CONFIG.SSO_LOG_RETENTION}. It keeps your account until you ask
-          us to delete it (see Your rights). Its database is also backed up each night. The copies are encrypted and
-          kept for 7 days.
+          internet provider, and deletes it after {LEGAL_CONFIG.SSO_LOG_RETENTION}.{' '}
+          {LEGAL_CONFIG.SSO_INACTIVE_ACCOUNT_RETENTION === undefined ? (
+            <>It keeps your account until you ask us to delete it (see Your rights).</>
+          ) : (
+            <>
+              It keeps your account until you ask us to delete it (see Your rights). If you do not log in for{' '}
+              {LEGAL_CONFIG.SSO_INACTIVE_ACCOUNT_RETENTION}, it deletes your account automatically.
+            </>
+          )}{' '}
+          Its database is also backed up each night. The copies are encrypted and kept for 7 days.
         </Text>
         <Text>
           When we moved logging in to this service, we used the Discord account ID of each existing account from the
