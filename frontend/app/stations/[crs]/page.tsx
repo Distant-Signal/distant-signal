@@ -402,6 +402,14 @@ export default async function StationDisruptionPage({
       ? []
       : operatorOptions(boardRowsOf(operator === null ? board : await unfilteredBoard(crs, boardKind, board)));
   const heading = lookup.outcome === 'found' ? `${lookup.name} (${crs})` : crs;
+  // On a platform group's member (SPL, PDX) the board carries the group's
+  // CRS; its name comes from the same cached lookup as this page's own.
+  const parentCrs = board?.parentCrs;
+  const parentLookup = parentCrs !== undefined ? await lookupStation(parentCrs) : null;
+  const parent =
+    parentCrs !== undefined && parentLookup !== null
+      ? { crs: parentCrs, name: parentLookup.outcome === 'found' ? parentLookup.name : null }
+      : null;
   // The page shows no departures itself: "Departures" goes to the train
   // search, pre-filled with this station.
   const departuresHref = stationDeparturesHref(crs);
@@ -504,6 +512,7 @@ export default async function StationDisruptionPage({
             operators={boardOperators}
             operatorRejected={requestedOperator !== null && operator === null}
             now={now}
+            parent={parent}
           />
           <Divider />
         </>

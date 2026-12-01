@@ -8,6 +8,8 @@ import type { StationBoard as Board, StationBoardArrival, StationBoardDeparture 
 function departure(overrides: Partial<StationBoardDeparture>): StationBoardDeparture {
   return {
     uid: 'G1',
+    stationCrs: 'PAD',
+    stationLabel: null,
     serviceDate: '2026-11-28',
     scheduled: '10:06',
     dayOffset: 0,
@@ -404,6 +406,8 @@ describe('StationBoard', () => {
 describe('StationBoard arrivals and the board switch', () => {
   const arrival: StationBoardArrival = {
     uid: 'A1',
+    stationCrs: 'PAD',
+    stationLabel: null,
     serviceDate: '2026-11-28',
     scheduled: '10:20',
     dayOffset: 0,
@@ -529,5 +533,99 @@ describe('StationBoard arrivals and the board switch', () => {
     unmount();
     renderBoard(board([departure({})], { hasMore: false }));
     expect(screen.queryByText(/There are more trains/)).not.toBeInTheDocument();
+  });
+});
+
+describe('StationBoard group boards', () => {
+  const arrival: StationBoardArrival = {
+    uid: 'A2',
+    stationCrs: 'PAD',
+    stationLabel: null,
+    serviceDate: '2026-11-28',
+    scheduled: '10:20',
+    dayOffset: 0,
+    expected: null,
+    expectedDayOffset: null,
+    originCrs: 'BRI',
+    originName: 'Bristol Temple Meads',
+    destinationCrs: 'PAD',
+    destinationName: 'London Paddington',
+    terminates: true,
+    operator: 'GW',
+    operatorName: 'Great Western Railway',
+    headcode: '1A23',
+    platform: null,
+    platformStatus: 'none',
+    platformBasis: null,
+    platformConfidence: null,
+    via: null,
+    status: 'booked',
+    delayMinutes: null,
+    isCancelled: false,
+    cancelReason: null,
+  };
+
+  it('labels a row at another station with its label, as text', () => {
+    renderBoard(board([departure({ uid: 'X1', stationCrs: 'PDX', stationLabel: 'Crossrail platforms' })]));
+    expect(screen.getByText('Crossrail platforms')).toBeVisible();
+    expect(visibleText(document.body)).toContain('Crossrail platforms');
+  });
+
+  it('falls back to Other platforms when the row has no label', () => {
+    renderBoard(board([departure({ uid: 'X2', stationCrs: 'SPL', stationLabel: null })]));
+    expect(screen.getByText('Other platforms')).toBeVisible();
+    expect(screen.queryByText('SPL')).not.toBeInTheDocument();
+  });
+
+  it('shows nothing on a row at the page station', () => {
+    renderBoard(board([departure({ stationCrs: 'PAD', stationLabel: 'High level' })]));
+    expect(screen.queryByText('High level')).not.toBeInTheDocument();
+    expect(screen.queryByText('Other platforms')).not.toBeInTheDocument();
+  });
+
+  it('labels arrivals too', () => {
+    renderBoard(
+      board([], {
+        board: 'arrivals',
+        arrivals: [
+          { ...arrival, stationCrs: 'PDX', stationLabel: 'Crossrail platforms' },
+          { ...arrival, uid: 'A3', stationCrs: 'PAD' },
+        ],
+      }),
+    );
+    expect(screen.getAllByText('Crossrail platforms')).toHaveLength(1);
+    expect(screen.queryByText('Other platforms')).not.toBeInTheDocument();
+  });
+
+  it('links to the group page with its name when given a parent', () => {
+    renderWithMantine(
+      <StationBoard
+        board={board([departure({})], { crs: 'SPL', parentCrs: 'STP' })}
+        crs="SPL"
+        fallbackName="St Pancras Thameslink"
+        parent={{ crs: 'STP', name: 'London St Pancras International' }}
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'See all trains at London St Pancras International' })).toHaveAttribute(
+      'href',
+      '/stations/STP',
+    );
+  });
+
+  it('uses the code when the parent has no known name', () => {
+    renderWithMantine(
+      <StationBoard
+        board={board([departure({})], { crs: 'SPL', parentCrs: 'STP' })}
+        crs="SPL"
+        fallbackName="x"
+        parent={{ crs: 'STP', name: null }}
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'See all trains at STP' })).toBeVisible();
+  });
+
+  it('has no parent link without a parent', () => {
+    renderBoard(board([departure({})]));
+    expect(screen.queryByRole('link', { name: /See all trains at/ })).not.toBeInTheDocument();
   });
 });

@@ -17,6 +17,8 @@ import type { StationBoard, StationBoardArrival, StationBoardDeparture } from '.
 function departure(overrides: Partial<StationBoardDeparture> = {}): StationBoardDeparture {
   return {
     uid: 'G12345',
+    stationCrs: 'PAD',
+    stationLabel: null,
     serviceDate: '2026-11-28',
     scheduled: '10:06',
     dayOffset: 0,
@@ -317,6 +319,8 @@ describe('operator filter', () => {
 function arrival(overrides: Partial<StationBoardArrival> = {}): StationBoardArrival {
   return {
     uid: 'G54321',
+    stationCrs: 'PAD',
+    stationLabel: null,
     serviceDate: '2026-11-28',
     scheduled: '10:06',
     dayOffset: 0,

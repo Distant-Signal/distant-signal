@@ -251,6 +251,7 @@ export function StationBoard({
   operators = [],
   operatorRejected = false,
   now,
+  parent = null,
 }: {
   board: StationBoardData;
   crs: string;
@@ -265,6 +266,9 @@ export function StationBoard({
   /** The request's time in ms: a booked row whose time has passed says it
    * has no live information. Without it no row does. */
   now?: number;
+  /** The group this station's board belongs to, when `board.parentCrs` is
+   * set: its page address code and name (`name` null when unknown). */
+  parent?: { crs: string; name: string | null } | null;
 }) {
   const operatorLabel = operator === null ? null : (operators.find((o) => o.value === operator)?.label ?? operator);
   const view = boardView(board, fallbackName, operatorLabel, now ?? null);
@@ -273,6 +277,9 @@ export function StationBoard({
   return (
     <Stack gap="xs" id="board" component="section" aria-labelledby={headingId}>
       <SectionTitle id={headingId}>{view.heading}</SectionTitle>
+      {parent !== null && (
+        <TextLink href={`/stations/${parent.crs}`}>See all trains at {parent.name ?? parent.crs}</TextLink>
+      )}
       <BoardSwitch crs={crs} kind={view.kind} operator={operator} />
       {showOperatorFilter(operators, operator, operatorRejected) && (
         // A plain GET form, so it works without JavaScript.
@@ -324,6 +331,12 @@ export function StationBoard({
                 </TableTd>
                 <TableTd className={classes.destination}>
                   {row.destination}
+                  {row.stationNote !== null && (
+                    <span className={classes.stationNote}>
+                      <VisuallyHidden>At: </VisuallyHidden>
+                      {row.stationNote}
+                    </span>
+                  )}
                   <span className={`${classes.operator} ${classes.operatorInline}`}>{row.operator}</span>
                 </TableTd>
                 <TableTd className={classes.operatorColumn}>

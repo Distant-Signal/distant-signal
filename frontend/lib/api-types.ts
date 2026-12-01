@@ -1270,10 +1270,66 @@ trainCode: string,
 serviceDate: string, };
 
 /**
+ * One row of `GET /public/island-of-ireland/stations/{id}/arrivals`: the
+ * trains the board shows arriving, with the arrival times as the feed's
+ * `HH:MM` strings and as instants with the Irish offset. Every absent
+ * value is a present `null`.
+ */
+export type IslandOfIrelandArrivalResponse = { trainCode: string, origin: string, destination: string, 
+/**
+ * `HH:MM`, Irish local time.
+ */
+scheduledArrival: string, expectedArrival: string | null, 
+/**
+ * The same times as RFC 3339 instants with the local offset
+ * (`2026-11-29T23:58:00+00:00`). `null` when the time has no instant
+ * that day (a time in the hour the clocks skip).
+ */
+scheduledArrivalAt: string | null, expectedArrivalAt: string | null, 
+/**
+ * Minutes late (negative: early), the feed's own.
+ */
+lateMinutes: number, status: string, dueInMinutes: number | null, 
+/**
+ * The day the train started (`YYYY-MM-DD`): with `trainCode`, its
+ * train page. `null` until the poller sends it.
+ */
+trainDate: string | null, 
+/**
+ * When the train leaves its origin and reaches its destination,
+ * `HH:MM`.
+ */
+originTime: string | null, destinationTime: string | null, 
+/**
+ * The feed's last report, e.g. `Departed Dundalk`; `null` when none.
+ */
+lastLocation: string | null, };
+
+/**
+ * `GET /public/island-of-ireland/stations/{id}/arrivals`.
+ */
+export type IslandOfIrelandArrivals = { 
+/**
+ * When the board was polled, RFC 3339 (the `X-Polled-At` header).
+ */
+polledAt: string, 
+/**
+ * Iarnród Éireann's realtime credit: republish it with the data.
+ */
+attribution: Array<TransitAttribution>, 
+/**
+ * In arrival order: expected arrival (else the booked one), then
+ * booked arrival, then train code. A train with no arrival time is
+ * not listed; one whose time has no instant comes last.
+ */
+arrivals: Array<IslandOfIrelandArrivalResponse>, };
+
+/**
  * One row of `GET /public/island-of-ireland/stations/{id}/departures`:
  * camelCase, matching `render::station_departure_json`'s convention for a
  * public departures endpoint, every absent value a present `null`. Times
- * are the upstream's own `HH:MM` strings.
+ * are the upstream's own `HH:MM` strings, and also (`...At`) instants with
+ * the Irish offset.
  */
 export type IslandOfIrelandDepartureResponse = { trainCode: string, origin: string, destination: string, scheduledArrival: string | null, scheduledDeparture: string | null, expectedArrival: string | null, expectedDeparture: string | null, lateMinutes: number, status: string, dueInMinutes: number | null, 
 /**
@@ -1289,7 +1345,29 @@ originTime: string | null, destinationTime: string | null,
 /**
  * The feed's last report, e.g. `Departed Dundalk`; `null` when none.
  */
-lastLocation: string | null, };
+lastLocation: string | null, 
+/**
+ * The four times above as RFC 3339 instants with the local offset
+ * (`2026-11-29T23:58:00+00:00`), read against the board's poll time so
+ * a time after midnight is the next day's. `null` where the time is
+ * absent, the feed's `00:00` ("no time") or in the hour the clocks
+ * skip.
+ */
+scheduledArrivalAt: string | null, scheduledDepartureAt: string | null, expectedArrivalAt: string | null, expectedDepartureAt: string | null, };
+
+/**
+ * `GET /public/island-of-ireland/stations/{id}/departures?envelope=` as
+ * an object.
+ */
+export type IslandOfIrelandDepartures = { 
+/**
+ * When the board was polled, RFC 3339 (the `X-Polled-At` header).
+ */
+polledAt: string, 
+/**
+ * Iarnród Éireann's realtime credit: republish it with the data.
+ */
+attribution: Array<TransitAttribution>, departures: Array<IslandOfIrelandDepartureResponse>, };
 
 /**
  * One row of `GET /public/island-of-ireland/lines`.
@@ -1348,6 +1426,16 @@ liveCode: string | null,
  * (`HOLLYWOOD RAIL HALT`), else `null`.
  */
 rawName: string | null, };
+
+/**
+ * `GET /public/island-of-ireland/stations?envelope=true` as an object.
+ */
+export type IslandOfIrelandStations = { 
+/**
+ * The catalogue's credits: the NTA's timetable and Translink's data
+ * (via `OpenDataNI`), for the networks asked about.
+ */
+attribution: Array<TransitAttribution>, stations: Array<IslandOfIrelandStationResponse>, };
 
 /**
  * One station whose board showed the train, with that board's times
@@ -4720,7 +4808,13 @@ export type StationAccessibility = { stationAccessibility?: JsonValue, staffAssi
 /**
  * The body of the route.
  */
-export type StationBoard = { crs: string, name: string | null, serviceDate: string, 
+export type StationBoard = { crs: string, name: string | null, 
+/**
+ * Present when `crs` is a member of a platform group (`SPL`, `PDX`):
+ * the group's public CRS, whose board has this station's calls and the
+ * other members' (link to it). This board stays this member's alone.
+ */
+parentCrs?: string, serviceDate: string, 
 /**
  * When this board was built, RFC 3339 UTC.
  */
@@ -4767,6 +4861,14 @@ scheduled: string, dayOffset: number,
  * data.
  */
 expected: string | null, expectedDayOffset: number | null, 
+/**
+ * The station the arrival is at, as on a departure.
+ */
+stationCrs: string, 
+/**
+ * As on a departure: a member's label on its group's board, else `null`.
+ */
+stationLabel: string | null, 
 /**
  * Where the train started its journey.
  */
@@ -4820,7 +4922,21 @@ scheduled: string, dayOffset: number,
 /**
  * Darwin's actual or forecast time, `HH:MM`; `null` with no live data.
  */
-expected: string | null, expectedDayOffset: number | null, destinationCrs: string | null, destinationName: string | null, 
+expected: string | null, expectedDayOffset: number | null, 
+/**
+ * The CRS of the station the call is at: the board's own CRS, or on a
+ * platform group's board (St Pancras `STP`, Paddington `PAD`) the
+ * member the train calls at (`SPL`, `SPX`, `PDX`).
+ */
+stationCrs: string, 
+/**
+ * A short label for a member's calls on its group's board
+ * ("Eurostar", "Crossrail platforms", "High level"), read from the
+ * member's name; `null` for the group's own calls, on a board that is
+ * not a group's, and for a member whose name says nothing to tell it
+ * apart (then `stationCrs` is all there is). Show it beside the row.
+ */
+stationLabel: string | null, destinationCrs: string | null, destinationName: string | null, 
 /**
  * For a loop (circular) working, the apex of the loop, e.g. "Hounslow"
  * for a "London Waterloo" departure from London Waterloo: render

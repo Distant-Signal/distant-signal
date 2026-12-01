@@ -98,6 +98,10 @@ export const DEPARTURES: IrelandDeparture[] = [
     trainDate: '2026-09-17',
     originTime: '08:00',
     destinationTime: '10:10',
+    scheduledArrivalAt: null,
+    scheduledDepartureAt: null,
+    expectedArrivalAt: null,
+    expectedDepartureAt: null,
     lastLocation: null,
   },
   {
@@ -114,6 +118,10 @@ export const DEPARTURES: IrelandDeparture[] = [
     trainDate: '2026-09-17',
     originTime: '08:10',
     destinationTime: '08:55',
+    scheduledArrivalAt: null,
+    scheduledDepartureAt: null,
+    expectedArrivalAt: null,
+    expectedDepartureAt: null,
     lastLocation: null,
   },
   {
@@ -130,6 +138,10 @@ export const DEPARTURES: IrelandDeparture[] = [
     trainDate: null,
     originTime: null,
     destinationTime: null,
+    scheduledArrivalAt: null,
+    scheduledDepartureAt: null,
+    expectedArrivalAt: null,
+    expectedDepartureAt: null,
     lastLocation: 'Departed Sandymount',
   },
 ];
