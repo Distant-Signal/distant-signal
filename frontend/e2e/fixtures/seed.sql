@@ -1667,6 +1667,111 @@ JOIN train_subscriptions ts ON ts.trains_id = t.id AND ts.user_id = 'fixture-mis
 WHERE t.train_uid = 'E2EMC1' AND t.service_date = '2099-03-03'
 ON CONFLICT (journey_id, leg_order) DO NOTHING;
 
+-- ---------------------------------------------------------------------
+-- Pruned train legs (DS-648, DS-638; e2e/pruned-leg-states.spec.ts, its
+-- axe sweeps and the `journey-pruned-*` visual shots). ds-workers prunes a
+-- train's `trains` row about 30 days after its service date, which sets its
+-- subscription's `trains_id` to NULL, while the journey is kept for 548
+-- days. The api then serves the leg's own copy (`journey_legs.final_*`,
+-- ds-api's data/leg_snapshot.rs) as `trainDetail: "snapshot"`, or
+-- `"unavailable"` when it holds none. These legs are seeded as the
+-- database holds them after the prune (no `trains` row), so the real api
+-- produces the states. A user of its own (`fixture-pruned`, session token
+-- 'fixture-pruned-session-token-0123456789abcdef'), so no earlier page,
+-- list or screenshot changes. Made-up codes (ZVA, ZVM, ZVB) and TIPLOCs;
+-- every leg ran on 2026-08-12, a fixed date long past the 30 days and
+-- inside the 548.
+--   journey 900501  "Fixture kept outcome": E2EPR1 ZVA to ZVB, a copy with
+--                   its recorded outcome (arrived, 7 minutes late).
+--   journey 900502  "Fixture kept timetable": E2EPR2, a copy with no
+--                   outcome recorded: its timetable and "No live record".
+--   journey 900503  "Fixture no record": no copy and no outcome:
+--                   "unavailable", "No live record", and nothing waiting for
+--                   a first movement report.
+-- ---------------------------------------------------------------------
+INSERT INTO users (id, name, username, groups, created_at, last_login_at)
+VALUES ('fixture-pruned', 'Prunella Fixture', 'prunella-fixture', '{}', NOW(), NOW())
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO sessions (id, user_id, refresh_token, created_at, expires_at)
+VALUES (encode(sha256(convert_to('fixture-pruned-session-token-0123456789abcdef', 'UTF8')), 'hex'), 'fixture-pruned', NULL, NOW(), NOW() + INTERVAL '14 days')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO stanox_crs (stanox, crs, tiploc, station_name, source_sequence)
+VALUES
+  ('E2EPR-ZVA', 'ZVA', 'E2EPRA', 'Fixture Orchard', 1),
+  ('E2EPR-ZVM', 'ZVM', 'E2EPRM', 'Fixture Millbank', 1),
+  ('E2EPR-ZVB', 'ZVB', 'E2EPRB', 'Fixture Harbour', 1)
+ON CONFLICT (stanox) DO NOTHING;
+
+INSERT INTO tiploc_locations (tiploc, location_type, name, display_name, source_sequence)
+VALUES
+  ('E2EPRA', 'station', 'Fixture Orchard', 'Fixture Orchard', 1),
+  ('E2EPRM', 'station', 'Fixture Millbank', 'Fixture Millbank', 1),
+  ('E2EPRB', 'station', 'Fixture Harbour', 'Fixture Harbour', 1)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO journeys (id, user_id, custom_name, created_at, updated_at)
+VALUES
+  (900501, 'fixture-pruned', 'Fixture kept outcome', '2026-08-10T08:00:00Z', '2026-08-10T08:00:00Z'),
+  (900502, 'fixture-pruned', 'Fixture kept timetable', '2026-08-10T08:00:00Z', '2026-08-10T08:00:00Z'),
+  (900503, 'fixture-pruned', 'Fixture no record', '2026-08-10T08:00:00Z', '2026-08-10T08:00:00Z')
+ON CONFLICT (id) DO NOTHING;
+
+-- The copy the hourly sweep writes (version 1, `source: live`), with the
+-- outcome merged in when the leg was over.
+CREATE FUNCTION pg_temp.pruned_snapshot(uid text, with_outcome boolean) RETURNS jsonb LANGUAGE sql AS $fn$
+  SELECT jsonb_strip_nulls(jsonb_build_object(
+    'v', 1, 'source', 'live', 'capturedAt', '2026-08-12T07:30:00Z',
+    'trainUid', uid, 'trainId', '1V' || right(uid, 2), 'serviceDate', '2026-08-12',
+    'originCrs', 'ZVA', 'destinationCrs', 'ZVB', 'scheduledDeparture', '2026-08-12T08:00:00Z',
+    'platform', '2', 'plannedPlatform', '2',
+    'callingPoints', jsonb_build_array(
+      jsonb_build_object('tiploc', 'E2EPRA', 'kind', 'Origin', 'bookedDeparture', '09:00:00',
+        'publicDeparture', '09:00:00', 'workingDeparture', '09:00:00', 'dayOffset', 0),
+      jsonb_build_object('tiploc', 'E2EPRM', 'kind', 'Intermediate', 'bookedArrival', '09:20:00',
+        'bookedDeparture', '09:21:00', 'publicArrival', '09:20:00', 'publicDeparture', '09:21:00', 'dayOffset', 0),
+      jsonb_build_object('tiploc', 'E2EPRB', 'kind', 'Terminate', 'bookedArrival', '09:40:00',
+        'publicArrival', '09:40:00', 'dayOffset', 0)),
+    'finalArrivalDelayMinutes', CASE WHEN with_outcome THEN 7 END,
+    'trainCancelled', CASE WHEN with_outcome THEN FALSE END))
+$fn$;
+
+-- One leg whose train is gone: a resolved subscription with `trains_id`
+-- NULL and the pin (09:00 London, 08:00Z), and `journey_legs.final_*` as the
+-- sweep leaves them: a copy with the outcome (journey 900501), a copy alone
+-- (900502, its snapshot written before the leg was over), or nothing (900503).
+CREATE FUNCTION pg_temp.seed_pruned_leg(journey bigint, uid text, copy_kept boolean, outcome_kept boolean)
+RETURNS void LANGUAGE plpgsql AS $fn$
+DECLARE
+  sub bigint;
+BEGIN
+  INSERT INTO train_subscriptions (user_id, service_date, pin_origin_crs, pin_scheduled_departure, pin_destination_crs,
+                                   resolution_status, tracked_at, trains_id, notifications_enabled)
+  VALUES ('fixture-pruned', DATE '2026-08-12', 'ZVA', TIMESTAMPTZ '2026-08-12T08:00:00Z', 'ZVB',
+          'resolved', TIMESTAMPTZ '2026-08-10T08:00:00Z', NULL, FALSE)
+  RETURNING id INTO sub;
+  INSERT INTO journey_legs
+    (journey_id, leg_order, origin_crs, destination_crs, service_date, train_subscription_id, match_mode,
+     final_arrival_delay_minutes, final_train_cancelled, final_recorded_at,
+     final_train_uid, final_snapshot, final_snapshot_at)
+  VALUES (journey, 1, 'ZVA', 'ZVB', DATE '2026-08-12', sub, 'manual',
+          CASE WHEN outcome_kept THEN 7 END,
+          CASE WHEN outcome_kept THEN FALSE END,
+          CASE WHEN outcome_kept THEN TIMESTAMPTZ '2026-08-12T12:00:00Z' END,
+          CASE WHEN copy_kept THEN uid END,
+          CASE WHEN copy_kept THEN pg_temp.pruned_snapshot(uid, outcome_kept) END,
+          CASE WHEN copy_kept THEN
+            CASE WHEN outcome_kept THEN TIMESTAMPTZ '2026-08-12T12:30:00Z' ELSE TIMESTAMPTZ '2026-08-12T07:30:00Z' END
+          END)
+  ON CONFLICT (journey_id, leg_order) DO NOTHING;
+END
+$fn$;
+
+SELECT pg_temp.seed_pruned_leg(900501, 'E2EPR1', TRUE, TRUE);
+SELECT pg_temp.seed_pruned_leg(900502, 'E2EPR2', TRUE, FALSE);
+SELECT pg_temp.seed_pruned_leg(900503, 'E2EPR3', FALSE, FALSE);
+
 -- Opaque journey ids (DS-534): the api hands out journeys.public_id, which a
 -- migration fills with random ids. The specs name seeded journeys by
 -- testPublicId(id) (test/apiDefaults.ts: 'j_' and the id as 32 hex digits),
