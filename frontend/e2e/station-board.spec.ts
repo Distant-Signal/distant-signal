@@ -426,7 +426,7 @@ test.describe('the operator picker', () => {
     await page.getByRole('combobox', { name: 'Operator' }).selectOption('SN');
     await page.getByRole('button', { name: 'Show' }).click();
     await expect(page).toHaveURL(new RegExp(`/stations/${CRS}\\?operator=SN#board$`));
-    await expect(page.getByRole('heading', { level: 2, name: `Departures from ${NAME}, SN` })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: `Departures from ${NAME}, Operator SN` })).toBeVisible();
     const rows = boardRowsOf(page);
     await expect(rows).toHaveCount(4);
     for (const row of await rows.all()) await expect(cellOf(row, 'operator')).toHaveText('Operator SN');
