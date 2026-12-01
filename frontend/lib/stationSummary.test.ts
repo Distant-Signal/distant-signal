@@ -18,6 +18,7 @@ function row(overrides: Partial<TrainSearchResult> = {}): TrainSearchResult {
     uid: 'A1',
     scheduled: '06:41',
     stationCrs: 'ACH',
+    stationLabel: null,
     originCrs: 'KYL',
     originName: 'Kyle of Lochalsh',
     destinationCrs: 'INV',

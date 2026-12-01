@@ -549,6 +549,26 @@ describe('/api/[...path] proxy', () => {
       expect(res.headers.get('x-generated-at')).toBe('2026-09-28T13:40:05Z');
     });
 
+    it('passes the live board gap headers through', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        new Response('[]', {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Truncated-To': '10',
+            'X-Fetch-Failing-Since': '2026-09-28T13:41:00Z',
+            'X-Fetch-Failure-Reason': 'timeout',
+          },
+        }),
+      );
+      const res = await GET(makeRequest('/api/stations/WAT/departures'), {
+        params: Promise.resolve({ path: ['stations', 'WAT', 'departures'] }),
+      });
+      expect(res.headers.get('x-truncated-to')).toBe('10');
+      expect(res.headers.get('x-fetch-failing-since')).toBe('2026-09-28T13:41:00Z');
+      expect(res.headers.get('x-fetch-failure-reason')).toBe('timeout');
+    });
+
     it('passes X-Polled-At and Last-Modified through (an Irish live board)', async () => {
       vi.mocked(fetch).mockResolvedValueOnce(
         new Response('[]', {

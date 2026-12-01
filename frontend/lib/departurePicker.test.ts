@@ -4,6 +4,8 @@ import { cifDepartureDateTime, type CifPickerRow } from './departurePicker';
 function row(overrides: Partial<CifPickerRow>): CifPickerRow {
   return {
     uid: 'C01355',
+    stationCrs: 'WAT',
+    stationLabel: null,
     scheduled: '18:15',
     publicDeparture: '18:15',
     dayOffset: 0,

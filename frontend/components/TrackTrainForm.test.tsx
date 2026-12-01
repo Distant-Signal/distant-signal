@@ -1227,6 +1227,41 @@ describe('TrackTrainForm', () => {
       });
     });
 
+    it('shows the truncated and failing notes when the board response labels them', async () => {
+      const fetchMock = mockFetchByUrl({
+        departures: () =>
+          new Response(JSON.stringify(departures), {
+            status: 200,
+            headers: {
+              'X-Truncated-To': '10',
+              'X-Fetch-Failing-Since': '2026-07-01T11:05:00Z',
+              'X-Generated-At': '2026-07-01T11:00:00Z',
+            },
+          }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      renderWithMantine(<TrackTrainForm />);
+      fireEvent.change(screen.getByRole('combobox', { name: /Origin station/ }), { target: { value: 'WAT' } });
+
+      expect(await screen.findByText(/We could only load the first 10 trains/)).toBeInTheDocument();
+      expect(screen.getByText(/couldn't refresh this board since 12:05/)).toBeInTheDocument();
+    });
+
+    it('shows no gap notes for a board without gap headers', async () => {
+      const fetchMock = mockFetchByUrl({
+        departures: () => new Response(JSON.stringify(departures), { status: 200 }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      renderWithMantine(<TrackTrainForm />);
+      fireEvent.change(screen.getByRole('combobox', { name: /Origin station/ }), { target: { value: 'WAT' } });
+
+      await screen.findByText(/Basingstoke/);
+      expect(screen.queryByText(/may be incomplete/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/refresh this board/)).not.toBeInTheDocument();
+    });
+
     it('a 404 from both LDBWS and CIF renders the "no departure information" unavailable text', async () => {
       const fetchMock = mockFetchByUrl({
         departures: () => new Response('not found', { status: 404 }),

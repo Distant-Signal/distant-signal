@@ -159,6 +159,11 @@ export type BankHolidayDivisionUpdate = { division: BankHolidayDivision | null, 
 export type BoardCallingPoint = { crs: string, locationName: string | null, st: string | null, et: string | null, at: string | null, isCancelled: boolean, };
 
 /**
+ * How a live board row travels when it is not a train.
+ */
+export type BoardMode = "bus" | "ferry" | "other";
+
+/**
  * `journey_breaks.cause` (its CHECK constraint).
  */
 export type BreakCause = "cancelled" | "part_cancelled" | "connection_missed" | "user_missed" | "skipped_stop";
@@ -827,6 +832,29 @@ export type EtaSource = "trust-propagated" | "darwin-estimated" | "previous-work
  * A Delay Repay estimate's `fareBasis`: `delay_repay_rules::estimate_delay_repay`.
  */
 export type FareBasis = "single" | "return" | "ticket";
+
+/**
+ * [`FetchFailure`] as served: `fetchFailure` on the departures envelope.
+ */
+export type FetchFailureJson = { 
+/**
+ * When the current run of failed fetches began, RFC 3339.
+ */
+firstFailedAt: string, 
+/**
+ * The latest failed fetch, RFC 3339.
+ */
+lastFailedAt: string, 
+/**
+ * Failed fetches in a row since the last good board.
+ */
+consecutiveFailures: number, 
+/**
+ * Why the latest fetch failed: `network`, `timeout`, `rate_limited`,
+ * `upstream_error` or `other`. A client must tolerate a word it does
+ * not know.
+ */
+reason: string, };
 
 /**
  * How well one alternative fits the ticket (§17.3, step 3).
@@ -2426,7 +2454,21 @@ legDestinationArrival: string | null, legDestinationArrivalDayOffset: number, le
  * `null` only for a stored row without one, which `schedule-reference`
  * never writes: typed as always set.
  */
-uid: string, scheduled: string | null, stationCrs: string, originCrs: string | null, destinationCrs: string | null, destinationName: string | null, destinationArrival: string | null, destinationArrivalDayOffset: number, publicDeparture: string | null, publicDestinationArrival: string | null, workingDeparture: string | null, workingDestinationArrival: string | null, 
+uid: string, scheduled: string | null, 
+/**
+ * The CRS of the station the call is at: the station asked for, or
+ * on a platform group's search (St Pancras `STP`, Paddington `PAD`)
+ * the member the train calls at (`SPL`, `SPX`, `PDX`).
+ */
+stationCrs: string, 
+/**
+ * A short label for a member's calls on its group's search
+ * ("Eurostar", "Crossrail platforms", "High level"), read from the
+ * member's name; `null` for the group's own calls, on a station that
+ * is not a group's, and for a member whose name says nothing to tell
+ * it apart (then `stationCrs` is all there is).
+ */
+stationLabel: string | null, originCrs: string | null, destinationCrs: string | null, destinationName: string | null, destinationArrival: string | null, destinationArrivalDayOffset: number, publicDeparture: string | null, publicDestinationArrival: string | null, workingDeparture: string | null, workingDestinationArrival: string | null, 
 /**
  * The operator's ATOC code.
  */
@@ -4402,7 +4444,21 @@ uid: string,
  * `null` only for a stored row with no departure time, which a
  * departure row always has: typed as always set.
  */
-scheduled: string, publicDeparture: string | null, workingDeparture: string | null, workingDayOffset: number, dayOffset: number, destinationCrs: string | null, destinationName: string | null, originCrs: string | null, originName: string | null, live: LineTrainSummaryLive | null, serviceMode: ServiceMode, liveTracking: boolean, };
+scheduled: string, publicDeparture: string | null, workingDeparture: string | null, workingDayOffset: number, dayOffset: number, 
+/**
+ * The CRS of the station the departure is from: the station asked
+ * for, or on a platform group's board (St Pancras `STP`) the member
+ * the train departs from (`SPL`, `SPX`). The route fills it in:
+ * typed as always set.
+ */
+stationCrs: string, 
+/**
+ * A short label for a member's departures on its group's board
+ * ("Eurostar", "Crossrail platforms"), read from the member's name;
+ * `null` for the group's own departures, on a station that is not a
+ * group's, and for a member whose name says nothing to tell it apart.
+ */
+stationLabel: string | null, destinationCrs: string | null, destinationName: string | null, originCrs: string | null, originName: string | null, live: LineTrainSummaryLive | null, serviceMode: ServiceMode, liveTracking: boolean, };
 
 /**
  * Where a train's stops came from, served as `scheduleSource`.
@@ -5017,10 +5073,32 @@ export type StationCodes = { codes: Array<string>, };
 
 /**
  * One row of `GET /public/stations/{crs}/departures`: a live board row,
- * every absent value a present `null`. `scheduled`/`estimated` are LDBWS's
- * own strings.
+ * every absent value a present `null`, except `mode`, which is absent for
+ * a train. `scheduled`/`estimated` are LDBWS's own strings.
  */
-export type StationDeparture = { serviceId: string, operator: string, destinationCrs: string, destinationName: string | null, scheduled: string, estimated: string, isCancelled: boolean, delayMinutes: number, cancelReason: string | null, delayReason: string | null, skippedStations: Array<string>, platform: string | null, plannedPlatform: string | null, platformChanged: boolean, rsid: string | null, callingPoints: Array<BoardCallingPoint>, };
+export type StationDeparture = { serviceId: string, operator: string, destinationCrs: string, destinationName: string | null, scheduled: string, estimated: string, isCancelled: boolean, delayMinutes: number, cancelReason: string | null, delayReason: string | null, skippedStations: Array<string>, platform: string | null, plannedPlatform: string | null, platformChanged: boolean, rsid: string | null, callingPoints: Array<BoardCallingPoint>, mode?: BoardMode, };
+
+/**
+ * `GET /public/stations/{crs}/departures?envelope=true`: the board with
+ * its age and its labelled gaps beside it.
+ */
+export type StationDepartures = { 
+/**
+ * When the board was polled, RFC 3339 (the `X-Generated-At` header);
+ * for a platform group's merged board, the oldest member's poll.
+ */
+polledAt: string, 
+/**
+ * Present only when the board was fetched with a reduced `numRows`
+ * (LDBWS answered 503 to the full request): the rows may be missing
+ * later services. Absent for a full board.
+ */
+truncatedTo?: number, 
+/**
+ * Present only while the latest fetch after `polledAt` failed: this is
+ * the last good board and it is going stale.
+ */
+fetchFailure?: FetchFailureJson, departures: Array<StationDeparture>, };
 
 /**
  * One group as `GET /Trips/station-groups` serves it.
@@ -5961,7 +6039,21 @@ stopsAtArrival?: string | null, stopsAtArrivalDayOffset?: number | null, stopsAt
  * `null` only for a stored row without one, which `schedule-reference`
  * never writes: typed as always set.
  */
-uid: string, scheduled: string | null, stationCrs: string, originCrs: string | null, destinationCrs: string | null, destinationName: string | null, destinationArrival: string | null, destinationArrivalDayOffset: number, publicDeparture: string | null, publicDestinationArrival: string | null, workingDeparture: string | null, workingDestinationArrival: string | null, 
+uid: string, scheduled: string | null, 
+/**
+ * The CRS of the station the call is at: the station asked for, or
+ * on a platform group's search (St Pancras `STP`, Paddington `PAD`)
+ * the member the train calls at (`SPL`, `SPX`, `PDX`).
+ */
+stationCrs: string, 
+/**
+ * A short label for a member's calls on its group's search
+ * ("Eurostar", "Crossrail platforms", "High level"), read from the
+ * member's name; `null` for the group's own calls, on a station that
+ * is not a group's, and for a member whose name says nothing to tell
+ * it apart (then `stationCrs` is all there is).
+ */
+stationLabel: string | null, originCrs: string | null, destinationCrs: string | null, destinationName: string | null, destinationArrival: string | null, destinationArrivalDayOffset: number, publicDeparture: string | null, publicDestinationArrival: string | null, workingDeparture: string | null, workingDestinationArrival: string | null, 
 /**
  * The operator's ATOC code.
  */
@@ -6006,7 +6098,7 @@ export type TrainSearchDates = { from: string, to: string, publishedFrom: string
 
 /**
  * An operator the search's `operator` can name; `name` is `null` for a
- * code `tocs` lacks.
+ * code neither `tocs` nor `operator-names.csv` names.
  */
 export type TrainSearchOperator = { code: string, name: string | null, };
 
@@ -6050,7 +6142,21 @@ stopsAtArrival?: string | null, stopsAtArrivalDayOffset?: number | null, stopsAt
  * `null` only for a stored row without one, which `schedule-reference`
  * never writes: typed as always set.
  */
-uid: string, scheduled: string | null, stationCrs: string, originCrs: string | null, destinationCrs: string | null, destinationName: string | null, destinationArrival: string | null, destinationArrivalDayOffset: number, publicDeparture: string | null, publicDestinationArrival: string | null, workingDeparture: string | null, workingDestinationArrival: string | null, 
+uid: string, scheduled: string | null, 
+/**
+ * The CRS of the station the call is at: the station asked for, or
+ * on a platform group's search (St Pancras `STP`, Paddington `PAD`)
+ * the member the train calls at (`SPL`, `SPX`, `PDX`).
+ */
+stationCrs: string, 
+/**
+ * A short label for a member's calls on its group's search
+ * ("Eurostar", "Crossrail platforms", "High level"), read from the
+ * member's name; `null` for the group's own calls, on a station that
+ * is not a group's, and for a member whose name says nothing to tell
+ * it apart (then `stationCrs` is all there is).
+ */
+stationLabel: string | null, originCrs: string | null, destinationCrs: string | null, destinationName: string | null, destinationArrival: string | null, destinationArrivalDayOffset: number, publicDeparture: string | null, publicDestinationArrival: string | null, workingDeparture: string | null, workingDestinationArrival: string | null, 
 /**
  * The operator's ATOC code.
  */

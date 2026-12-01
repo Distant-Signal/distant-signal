@@ -93,6 +93,7 @@ function timetableRow(overrides: Partial<TrainSearchResult> = {}): TrainSearchRe
     uid: 'G1',
     scheduled: '06:41',
     stationCrs: 'KGX',
+    stationLabel: null,
     originCrs: 'KGX',
     originName: 'London Kings Cross',
     destinationCrs: 'CBG',
