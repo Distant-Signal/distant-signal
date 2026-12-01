@@ -132,21 +132,23 @@ async function settleTransitions(page: Page) {
 /** Scans the whole page (nav and footer included) in the current colour
  * scheme. Prefer this over `.include('main')`: chrome regressions then fail
  * every spec that reaches the page. */
-export async function scanPage(page: Page) {
+export async function scanPage(page: Page, waived: string[] = []) {
   await settleTransitions(page);
-  return new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  const builder = new AxeBuilder({ page }).withTags(AXE_TAGS);
+  return (waived.length ? builder.disableRules(waived) : builder).analyze();
 }
 
 /** Scans the page once per colour scheme, for states that exist only after
  * an interaction (so the route sweep cannot reach them) and are set up once.
- * Violations carry the scheme they were found in. Leaves the emulation reset. */
-export async function scanPageBothSchemes(page: Page) {
+ * Violations carry the scheme they were found in. Leaves the emulation reset.
+ * `waived` are axe rules left out, each with its reason where it is passed. */
+export async function scanPageBothSchemes(page: Page, waived: string[] = []) {
   const violations = [];
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     // Mantine follows `prefers-color-scheme` live; wait until it has.
     await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', scheme);
-    const results = await scanPage(page);
+    const results = await scanPage(page, waived);
     violations.push(...results.violations.map((v) => ({ ...v, scheme })));
   }
   await page.emulateMedia({ colorScheme: null });

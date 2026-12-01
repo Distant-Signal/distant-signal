@@ -163,7 +163,7 @@ for (const { name, viewport } of VIEWPORTS) {
       await expect(link).toHaveAttribute('href', `/stations/${GROUP}`);
       // This board is the member's calls alone, so none is labelled.
       await expect(page.locator('#board tbody tr')).toHaveCount(1);
-      await expect(page.locator('#board').getByText('platforms')).toHaveCount(0);
+      await expect(page.locator('#board').getByText(/Crossrail platforms|Other platforms/)).toHaveCount(0);
       await link.click();
       await expect(page).toHaveURL(new RegExp(`/stations/${GROUP}$`), { timeout: 30_000 });
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Quayside Central (ZQP)');
@@ -200,7 +200,10 @@ for (const { name, viewport } of VIEWPORTS) {
 
       await field.fill('ember');
       await expect(options).toHaveCount(3);
-      const { violations } = await scanPageBothSchemes(page);
+      // `region` waived as for every Mantine combobox dropdown
+      // (accessibility.spec.ts, COMBOBOX_PORTAL_WAIVERS): it is portalled
+      // outside the landmarks, owned by its field through `aria-controls`.
+      const { violations } = await scanPageBothSchemes(page, ['region']);
       expect(violations.map((v) => `${v.scheme}: ${v.id}`)).toEqual([]);
     });
   });

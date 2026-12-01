@@ -180,7 +180,11 @@ function StatusCell({ status }: { status: BoardStatus }) {
   const plain = status.spoken === status.text && status.marker === null;
   return (
     <div className={classes.status} data-tone={status.tone}>
-      <span className={classes.statusLine}>
+      <span
+        className={
+          status.kind === 'unconfirmed' ? `${classes.statusLine} ${classes.statusLineWrap}` : classes.statusLine
+        }
+      >
         <StatusIcon status={status} />
         {plain ? (
           status.text
