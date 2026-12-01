@@ -8,6 +8,7 @@ import { NationalRailCredit } from './NationalRailCredit';
 import { ScheduleRow } from './ScheduleRow';
 import { TextLink } from './TextLink';
 import { CardTitleButton, ClickableCard } from './ClickableCard';
+import { BoardGapNotes } from './BoardGapNotes';
 import { LoadingText } from '@/components/LoadingText';
 import { stationLabel } from '@/lib/stationLabel';
 import { boardCancellationNote } from '@/lib/cancellation';
@@ -18,6 +19,7 @@ import {
   matchesDestination,
   matchesOperator,
   matchesScheduledDeparture,
+  parseBoardGaps,
   type CifFallbackReason,
   type CifPickerRow,
   type DepartureRow,
@@ -78,7 +80,7 @@ export function useDeparturePicker(
         return res.json().then((rows: DepartureRow[]) => {
           if (rows.length === 0) return fallBack('empty', { source: 'ldbws', rows });
           setPickerLoading(false);
-          setPicker({ source: 'ldbws', rows });
+          setPicker({ source: 'ldbws', rows, gaps: parseBoardGaps(res.headers) });
           return undefined;
         });
       })
@@ -226,9 +228,12 @@ export function DeparturePicker({
     );
     if (filtered.length === 0) {
       return (
-        <Text size="sm" c="dimmed">
-          No upcoming departures match the destination and/or operator you&apos;ve entered.
-        </Text>
+        <>
+          <BoardGapNotes gaps={picker.gaps} />
+          <Text size="sm" c="dimmed">
+            No upcoming departures match the destination and/or operator you&apos;ve entered.
+          </Text>
+        </>
       );
     }
     return (
@@ -242,6 +247,7 @@ export function DeparturePicker({
       // its non-clickable cancelled treatment (struck-through time, red
       // "Cancelled" badge, screen-reader text; never dimmed, for AA).
       <>
+        <BoardGapNotes gaps={picker.gaps} />
         <Stack gap="xs" data-departure-picker-rows>
           {filtered.map((row) => (
             <ScheduleRow

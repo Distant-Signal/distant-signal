@@ -520,6 +520,7 @@ export const OPERATOR_SUMMARY_DEFAULTS = {
 /** A train search row, less the train (`uid`, `scheduled`, `stationCrs`,
  * `serviceDate`). */
 export const TRAIN_SEARCH_ROW_DEFAULTS = {
+  stationLabel: null,
   originCrs: null,
   originName: null,
   destinationCrs: null,

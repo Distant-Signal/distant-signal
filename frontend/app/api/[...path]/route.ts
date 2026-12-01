@@ -537,6 +537,13 @@ async function proxyUpstream(req: NextRequest, path: string[]): Promise<NextResp
     ...(cachePolicyOn || response.status >= 400 ? [] : ['Cache-Control']),
     'X-Generated-At',
     'X-Polled-At',
+    // The live board's labelled gaps (it may be missing later trains, or
+    // refreshing has been failing); the reason and count are not shown.
+    'X-Truncated-To',
+    'X-Fetch-Failing-Since',
+    'X-Fetch-Failure-Last-At',
+    'X-Fetch-Failure-Count',
+    'X-Fetch-Failure-Reason',
     'Last-Modified',
     'Retry-After',
     'ETag',

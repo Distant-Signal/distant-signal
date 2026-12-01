@@ -184,6 +184,36 @@ export function matchesScheduledDeparture(
  * board (`render::station_departure_json`). */
 export type DepartureRow = Api.StationDeparture;
 
+/** The labelled gaps on the live board, read from the response headers
+ * (the body stays a bare array; `?envelope=true` carries the same as
+ * `Api.StationDepartures`). Each is absent when the api sent no such
+ * header, which is the normal case. */
+export interface BoardGaps {
+  /** The board was fetched with this many rows: later trains may be missing. */
+  truncatedTo?: number;
+  /** When the current run of failed refreshes began (RFC 3339). */
+  failingSince?: string;
+  /** When the board was last refreshed (RFC 3339), `X-Generated-At`. */
+  polledAt?: string;
+}
+
+/** The gaps a live board response labels, or `undefined` when it labels none.
+ * A malformed value is ignored rather than guessed at; the failure reason and
+ * count headers are deliberately not read (not shown to people). */
+export function parseBoardGaps(headers: Pick<Headers, 'get'> | undefined): BoardGaps | undefined {
+  if (!headers) return undefined;
+  const gaps: BoardGaps = {};
+  const truncated = Number(headers.get('X-Truncated-To'));
+  if (Number.isInteger(truncated) && truncated > 0) gaps.truncatedTo = truncated;
+  const since = headers.get('X-Fetch-Failing-Since');
+  if (since && !Number.isNaN(Date.parse(since))) {
+    gaps.failingSince = since;
+    const polled = headers.get('X-Generated-At');
+    if (polled && !Number.isNaN(Date.parse(polled))) gaps.polledAt = polled;
+  }
+  return gaps.truncatedTo === undefined && gaps.failingSince === undefined ? undefined : gaps;
+}
+
 /** One row of `GET /public/stations/{crs}/schedule-departures`
  * (`render::schedule_departure_json`): the CIF timetable, so no live
  * running fields beyond the train's own `live` state. `dayOffset` is how
@@ -202,7 +232,7 @@ export type ScheduleDepartureRow = Api.ScheduleDepartureRow;
  * Each CIF row carries the `serviceDate` of the bucket it was fetched from
  * (`CifPickerRow`). */
 export type Picker =
-  | { source: 'ldbws'; rows: DepartureRow[] }
+  | { source: 'ldbws'; rows: DepartureRow[]; gaps?: BoardGaps | undefined }
   | { source: 'cif'; rows: CifPickerRow[]; live?: CifFallbackReason }
   | 'unavailable'
   | null;
