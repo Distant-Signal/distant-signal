@@ -59,6 +59,11 @@ const MISSED_JOURNEY = testPublicId(900401);
 const SOLO_GROUP = 'fixture-solo-group';
 const PAIR_GROUP = 'fixture-pair-group';
 
+// The seed's `fixture-pruned` user (seed.sql, "Pruned train legs"): three
+// journeys whose trains were pruned, one leg each. Its own session, so no
+// earlier page changes.
+const PRUNED_SESSION_COOKIE = 'fixture-pruned-session-token-0123456789abcdef';
+
 /** The browser's "now": midday on the seed's service date, in UK summer
  * time. Only the client's clock is fixed; the server's isn't (see VOLATILE). */
 const FIXED_NOW = new Date('2026-09-17T11:00:00Z');
@@ -117,6 +122,15 @@ const PAGES: [name: string, path: string][] = [
   ['train-no-timetable', `/train/by-id/${testTrackingId(Number(TRACKING_ID))}`],
   ['train-planned', `/train/by-id/${testTrackingId(Number(PLANNED_TRACKING_ID))}`],
   ['journey', `/journeys/${testPublicId(Number(JOURNEY_ID))}`],
+  // Legs whose train was pruned (DS-648), logged in as `fixture-pruned`: a
+  // kept copy with its outcome, a kept copy with none ("No live record"),
+  // none at all ("unavailable"), the journeys list over them and the train
+  // page of the first leg's kept copy.
+  ['journey-pruned-outcome', `/journeys/${testPublicId(900501)}`],
+  ['journey-pruned-timetable', `/journeys/${testPublicId(900502)}`],
+  ['journey-pruned-unavailable', `/journeys/${testPublicId(900503)}`],
+  ['journeys-pruned', '/journeys'],
+  ['train-pruned', '/train/E2EPR1/2026-08-12'],
   // Open to everyone: logged out it is the appearance settings and one log
   // in prompt, logged in the account sections too.
   ['preferences', '/account/preferences'],
@@ -193,6 +207,15 @@ const LOGGED_IN_PAGES: ReadonlySet<string> = new Set([
   'train-no-timetable',
   'train-planned',
   'journey',
+]);
+
+/** The pages shot with the `fixture-pruned` session instead. */
+const PRUNED_PAGES: ReadonlySet<string> = new Set([
+  'journey-pruned-outcome',
+  'journey-pruned-timetable',
+  'journey-pruned-unavailable',
+  'journeys-pruned',
+  'train-pruned',
 ]);
 
 const WIDTHS = [390, 1366] as const;
@@ -543,6 +566,10 @@ for (const scheme of SCHEMES) {
           if (LOGGED_IN_PAGES.has(name)) {
             test.skip(!SESSION_COOKIE, 'E2E_SESSION_COOKIE is unset');
             await context.addCookies([sessionCookie(SESSION_COOKIE!)]);
+          }
+          if (PRUNED_PAGES.has(name)) {
+            test.skip(!SESSION_COOKIE, 'E2E_SESSION_COOKIE is unset (no seeded stack)');
+            await context.addCookies([sessionCookie(PRUNED_SESSION_COOKIE)]);
           }
           if (UNPUBLISHED_TIMETABLE_PAGES.has(name)) {
             await page.route('**/api/trains/search?*', (route) =>
