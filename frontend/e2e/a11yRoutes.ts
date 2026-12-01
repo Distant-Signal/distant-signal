@@ -17,6 +17,10 @@ export const STATION_LETTER = REAL_STATION_CRS.slice(0, 1).toLowerCase();
  * departures and an arrivals board in every state. Needs the api's
  * STATION_BOARD_ENABLED, as CI's e2e job sets it. */
 export const BOARD_STATION_CRS = process.env.E2E_BOARD_STATION_CRS ?? 'ZBD';
+/** The seed's platform group Quayside Central and its member Quayside
+ * Crossrail (seed.sql, "Station board and search states"). */
+export const GROUP_BOARD_CRS = 'ZQP';
+export const MEMBER_BOARD_CRS = 'ZQX';
 
 /** Every route that renders the same thing to an anonymous visitor on any
  * deployment with data in it. Kept as data rather than 20 hand-written
@@ -35,6 +39,11 @@ export const PUBLIC_ROUTES: [name: string, path: string][] = [
   [`/stations/${BOARD_STATION_CRS} (the board)`, `/stations/${BOARD_STATION_CRS}`],
   [`/stations/${BOARD_STATION_CRS} (arrivals)`, `/stations/${BOARD_STATION_CRS}?board=arrivals`],
   [`/stations/${BOARD_STATION_CRS} (one operator)`, `/stations/${BOARD_STATION_CRS}?operator=SN`],
+  // A platform group's board (member labels, a row with no live information
+  // and one with no operator, "more trains") and a member's, with its link
+  // to the group's (seed.sql, "Station board and search states").
+  [`/stations/${GROUP_BOARD_CRS} (a group's board)`, `/stations/${GROUP_BOARD_CRS}`],
+  [`/stations/${MEMBER_BOARD_CRS} (a member's board)`, `/stations/${MEMBER_BOARD_CRS}`],
   // The station A to Z: the plain-link route to every station page.
   ['/stations/a-z', '/stations/a-z'],
   [`/stations/${STATION_LETTER}`, `/stations/${STATION_LETTER}`],
