@@ -17,6 +17,9 @@ export const REAL_STATION_CRS = process.env.E2E_REAL_STATION_CRS ?? 'PAD';
 export const REAL_INCIDENT_ID = process.env.E2E_REAL_INCIDENT_ID ?? 'E879EB6C791C470AB6C2A7458AE68C3B';
 /** The seed's station with a board (see a11yRoutes.ts). */
 export const BOARD_STATION_CRS = process.env.E2E_BOARD_STATION_CRS ?? 'ZBD';
+/** The seed's platform group and one of its members (see a11yRoutes.ts). */
+export const GROUP_BOARD_CRS = 'ZQP';
+export const MEMBER_BOARD_CRS = 'ZQX';
 export const SESSION_COOKIE = process.env.E2E_SESSION_COOKIE;
 
 /** Core anonymous routes: the main pages and their common variants. */
@@ -30,6 +33,8 @@ export const CORE_ROUTES: [name: string, path: string][] = [
   ['a station', `/stations/${REAL_STATION_CRS}`],
   ['a station board', `/stations/${BOARD_STATION_CRS}`],
   ['a station arrivals board', `/stations/${BOARD_STATION_CRS}?board=arrivals`],
+  ['a group station board', `/stations/${GROUP_BOARD_CRS}`],
+  ['a group member board', `/stations/${MEMBER_BOARD_CRS}`],
   ['an incident', `/incidents/${REAL_INCIDENT_ID}`],
   ['/incidents', '/incidents'],
   ['/trains', '/trains'],
@@ -61,6 +66,7 @@ export const MAIN_ROUTES: [name: string, path: string][] = [
   ['/lines', '/lines'],
   ['a line', `/lines/${REAL_LINE_ID}`],
   ['/stations', '/stations'],
+  ['a group station board', `/stations/${GROUP_BOARD_CRS}`],
   ['/plan', '/plan'],
 ];
 
@@ -126,21 +132,23 @@ async function settleTransitions(page: Page) {
 /** Scans the whole page (nav and footer included) in the current colour
  * scheme. Prefer this over `.include('main')`: chrome regressions then fail
  * every spec that reaches the page. */
-export async function scanPage(page: Page) {
+export async function scanPage(page: Page, waived: string[] = []) {
   await settleTransitions(page);
-  return new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  const builder = new AxeBuilder({ page }).withTags(AXE_TAGS);
+  return (waived.length ? builder.disableRules(waived) : builder).analyze();
 }
 
 /** Scans the page once per colour scheme, for states that exist only after
  * an interaction (so the route sweep cannot reach them) and are set up once.
- * Violations carry the scheme they were found in. Leaves the emulation reset. */
-export async function scanPageBothSchemes(page: Page) {
+ * Violations carry the scheme they were found in. Leaves the emulation reset.
+ * `waived` are axe rules left out, each with its reason where it is passed. */
+export async function scanPageBothSchemes(page: Page, waived: string[] = []) {
   const violations = [];
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     // Mantine follows `prefers-color-scheme` live; wait until it has.
     await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', scheme);
-    const results = await scanPage(page);
+    const results = await scanPage(page, waived);
     violations.push(...results.violations.map((v) => ({ ...v, scheme })));
   }
   await page.emulateMedia({ colorScheme: null });

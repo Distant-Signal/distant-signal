@@ -81,6 +81,15 @@ const PAGES: [name: string, path: string][] = [
   // places, platforms, operators, status words and icons, is fixed.
   ['station-board', `/stations/${BOARD_STATION_CRS}`],
   ['station-board-arrivals', `/stations/${BOARD_STATION_CRS}?board=arrivals`],
+  // A platform group's board (the seed's Quayside Central, "Station board and
+  // search states"): its members' rows labelled "Crossrail platforms" and
+  // "Other platforms", a booked row whose time has passed ("No live
+  // information"), a row with no operator ("Unknown operator") and the line
+  // saying there are more trains. Its first row is timed from the seeding, so
+  // it is gone from a stack shot more than 15 minutes after it.
+  ['station-board-group', '/stations/ZQP'],
+  // A member's board, with its link to the group's.
+  ['station-board-member', '/stations/ZQX'],
   ['trains', '/trains'],
   // After a search: the compact bar, with Station in its search slot.
   ['trains-searched', `/trains?station=${REAL_STATION_CRS}`],
@@ -689,6 +698,28 @@ for (const scheme of SCHEMES) {
           animations: 'disabled',
           caret: 'hide',
         });
+      });
+
+      // The station field's dropdown on a search that finds stops with no
+      // National Rail station: the Metro, Underground and Bus badges (the
+      // seed's Embermead, Emberquay and Emberburn). The dropdown alone.
+      test('station-field-modes', async ({ page }) => {
+        await page.clock.setFixedTime(FIXED_NOW);
+        await page.goto('/stations', { waitUntil: 'networkidle' });
+        await page.addStyleTag({ content: NO_MOTION_CSS });
+        await page.evaluate(() => document.fonts.ready);
+        const options = page.getByRole('listbox', { name: 'Station name or code' }).getByRole('option');
+        // Typed once the field is live: text typed before hydration is lost.
+        await expect(async () => {
+          await page.getByRole('combobox', { name: 'Station name or code' }).fill('ember');
+          await expect(options).toHaveCount(3, { timeout: 2_000 });
+        }).toPass();
+        await page.mouse.move(0, 0);
+
+        await expect(page.getByRole('listbox', { name: 'Station name or code' }).locator('xpath=..')).toHaveScreenshot(
+          `station-field-modes-${scheme}-${width}.png`,
+          { animations: 'disabled', caret: 'hide' },
+        );
       });
 
       // The missed-train sheet (DS-534, the missed-train redesign) and the

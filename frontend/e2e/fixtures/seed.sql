@@ -1865,3 +1865,103 @@ SELECT pg_temp.board_sdate()::text || '-' || uid, 'E2EBRDA', to_char(local_ts, '
        dar_delayed
 FROM e2e_board_arr WHERE has_darwin
 ON CONFLICT DO NOTHING;
+
+-- ---------------------------------------------------------------------
+-- Station board and search states with no seeded page of their own
+-- (e2e/station-states.spec.ts, the `station-board-group`,
+-- `station-board-member` and `station-field-modes` visual baselines, the
+-- group and member routes in a11yRoutes.ts). All fixture stations are made
+-- up and no earlier page lists them, so no earlier baseline changes.
+--
+-- Quayside Central (ZQP) is a platform group over two members, as St
+-- Pancras (STP) is over SPL and SPX (`station_crs_groups`, which the api
+-- reads at startup, so this runs before it starts):
+--   ZQX  CORPUS name "QUAYSIDE CROSSRAIL": the api labels its rows
+--        "Crossrail platforms" from the name
+--   ZQY  CORPUS name "QUAYSIDE EAST": a name that says nothing to tell it
+--        apart, so no label and the page says "Other platforms"
+-- ZQP's own board has twelve booked rows (no Darwin data, so every one is
+-- `booked`) and the page asks for ten, so `hasMore` is true:
+--   E2EQD00  at ZQP, booked a minute before the seeding: no live word that
+--            it left, so "No live information". The api keeps a booked row
+--            on the board until 15 minutes after its time, which outlasts a
+--            suite (about 7 minutes in CI), and drops it after that; the
+--            other eleven keep `hasMore` true either way
+--   E2EQD01  at ZQX ("Crossrail platforms")
+--   E2EQD02  at ZQY ("Other platforms")
+--   E2EQD03  at ZQP, no operator: "Unknown operator"
+--   E2EQD04 to E2EQD11  at ZQP
+-- ZQX's own board is E2EQD01 alone and carries `parentCrs` ZQP: "See all
+-- trains at Quayside Central".
+--
+-- Three stops with no `stations` row (they are not National Rail stations),
+-- each called at by a timetabled train of the operator the api reads the
+-- mode from, so the station search finds them with a `mode`:
+--   ZQM  Embermead, operator TW: metro
+--   ZQU  Emberquay, operator LT: underground
+--   ZQB  Emberburn, "(BUS)" in its CORPUS name: bus
+-- Searching "ember" finds just these.
+-- ---------------------------------------------------------------------
+INSERT INTO stations (crs, name, latitude, longitude, station_operator, accessibility, fetched_at)
+VALUES
+  ('ZQP', 'Quayside Central', NULL, NULL, NULL, '{}'::jsonb, NOW()),
+  ('ZQX', 'Quayside Crossrail', NULL, NULL, NULL, '{}'::jsonb, NOW()),
+  ('ZQY', 'Quayside East', NULL, NULL, NULL, '{}'::jsonb, NOW())
+ON CONFLICT (crs) DO NOTHING;
+
+INSERT INTO tiploc_crs (tiploc, crs, station_name, stanox, source_sequence)
+VALUES
+  ('E2EQSP', 'ZQP', 'QUAYSIDE CENTRAL', 'E2EQS-ZQP', 1),
+  ('E2EQSX', 'ZQX', 'QUAYSIDE CROSSRAIL', 'E2EQS-ZQX', 1),
+  ('E2EQSY', 'ZQY', 'QUAYSIDE EAST', 'E2EQS-ZQY', 1),
+  ('E2EEMM', 'ZQM', 'EMBERMEAD STN T&WM', 'E2EEM-ZQM', 1),
+  ('E2EEMU', 'ZQU', 'EMBERQUAY L.T.', 'E2EEM-ZQU', 1),
+  ('E2EEMB', 'ZQB', 'EMBERBURN (BUS)', 'E2EEM-ZQB', 1)
+ON CONFLICT (tiploc) DO NOTHING;
+
+INSERT INTO station_crs_groups (group_crs, member_crs, role)
+VALUES
+  ('ZQP', 'ZQP', 'public'),
+  ('ZQP', 'ZQX', 'member'),
+  ('ZQP', 'ZQY', 'member')
+ON CONFLICT DO NOTHING;
+
+-- `mins` is as for Boardfield's rows (from an hour after the seeding), so
+-- -61 is a minute before it. `crs` and `tiploc` are the member the call is at.
+CREATE TEMP TABLE e2e_quay_dep AS
+SELECT v.*, pg_temp.board_local(v.mins)::time(0) AS booked,
+       pg_temp.board_local(v.mins)::date - pg_temp.board_sdate() AS day_offset
+FROM (
+  VALUES
+    ('E2EQD00', -61, 'ZQP', 'E2EQSP', 'SN', '4', 'ZBE'),
+    ('E2EQD01', 0, 'ZQX', 'E2EQSX', 'SW', '1', 'ZBF'),
+    ('E2EQD02', 1, 'ZQY', 'E2EQSY', 'SN', '5', 'ZBG'),
+    ('E2EQD03', 2, 'ZQP', 'E2EQSP', NULL, NULL, 'ZBE')
+  UNION ALL
+  SELECT 'E2EQD' || lpad((3 + g)::text, 2, '0'), 2 + g, 'ZQP', 'E2EQSP', 'SW', '3',
+         (ARRAY['ZBE', 'ZBF', 'ZBG'])[1 + g % 3]
+  FROM generate_series(1, 8) AS g
+) AS v (uid, mins, crs, tiploc, op, platform, dest);
+
+INSERT INTO schedule_destination_departures
+  (service_date, destination_crs, scheduled, train_uid, origin_crs, true_origin_crs,
+   day_offset, public_departure, operator_atoc, headcode)
+SELECT pg_temp.board_sdate(), dest, booked, uid, crs, crs, day_offset, booked, op, '1Q' || right(uid, 2)
+FROM e2e_quay_dep
+ON CONFLICT DO NOTHING;
+
+INSERT INTO schedule_calling_points_full
+  (service_date, uid, seq, tiploc, kind, booked_departure, public_departure, day_offset, can_board, can_alight, platform)
+SELECT pg_temp.board_sdate(), uid, 1, tiploc, 'origin', booked, booked, day_offset, TRUE, FALSE, platform
+FROM e2e_quay_dep
+ON CONFLICT DO NOTHING;
+
+-- The three non-rail stops' timetabled trains: all the search reads is that
+-- a train of the operator leaves each of them in the next seven days.
+INSERT INTO schedule_destination_departures
+  (service_date, destination_crs, scheduled, train_uid, origin_crs, true_origin_crs, operator_atoc)
+VALUES
+  (pg_temp.board_sdate(), 'ZBE', '08:00:00', 'E2EEM01', 'ZQM', 'ZQM', 'TW'),
+  (pg_temp.board_sdate(), 'ZBE', '08:10:00', 'E2EEM02', 'ZQU', 'ZQU', 'LT'),
+  (pg_temp.board_sdate(), 'ZBE', '08:20:00', 'E2EEM03', 'ZQB', 'ZQB', 'GW')
+ON CONFLICT DO NOTHING;

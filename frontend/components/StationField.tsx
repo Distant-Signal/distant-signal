@@ -3,7 +3,7 @@
 import { searchStations } from '@/lib/suggestions';
 import { stationLabels, typedStationCode } from '@/lib/codeLabels';
 import { suggestionDropdownLabel } from '@/lib/suggestionAutocomplete';
-import { Group } from '@mantine/core';
+import { Box, Group } from '@mantine/core';
 import type { Suggestion } from '@/lib/types';
 import { CodeLookupField, type CodeLookupFieldProps } from './CodeLookupField';
 import { StationModeBadge, stationModeLabel } from './StationModeBadge';
@@ -16,7 +16,11 @@ function stationOptionLabel(suggestion: Suggestion) {
   return (
     <Group gap="xs" justify="space-between" wrap="nowrap">
       <span>{label}</span>
-      <StationModeBadge mode={suggestion.mode} />
+      {/* Keeps its width: in a narrow dropdown the label wraps and the
+          badge is never cut short ("Undergr..."). */}
+      <Box flex="none">
+        <StationModeBadge mode={suggestion.mode} />
+      </Box>
     </Group>
   );
 }

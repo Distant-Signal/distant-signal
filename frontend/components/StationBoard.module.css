@@ -142,6 +142,13 @@
   white-space: nowrap;
 }
 
+/* "No live information" is the one status too long to hold on a line at a
+   320px reflow (400% zoom), where it pushed the table past the page; it
+   wraps there, the shorter ones still never do. */
+.statusLineWrap {
+  white-space: normal;
+}
+
 .statusIcon {
   display: none;
   margin-right: 6px;
