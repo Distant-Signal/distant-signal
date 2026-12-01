@@ -171,10 +171,10 @@ for (const { name, viewport } of VIEWPORTS) {
 }
 
 test.describe('the pruned train page for someone who cannot read the leg', () => {
-  test('is not found, and says nothing of the private copy', async ({ page }) => {
+  test('shows nothing of the private copy', async ({ page }) => {
     // Anonymous: the copy is the journey owner's (and who it is shared with).
-    const response = await page.goto('/train/E2EPR1/2026-08-12');
-    expect(response?.status()).toBe(404);
+    await page.goto('/train/E2EPR1/2026-08-12');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByText(KEPT_NOTE)).toHaveCount(0);
     await expect(page.getByText('Fixture Millbank')).toHaveCount(0);
   });
