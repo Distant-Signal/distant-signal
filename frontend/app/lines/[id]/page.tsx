@@ -6,7 +6,7 @@ import { LoadingText } from '@/components/LoadingText';
 import type { Metadata } from 'next';
 import { ApiNotFoundError, getLineStatus, getCustomLine, getLineDefinition, getAllLines, getAllTocs } from '@/lib/api';
 import { withStaleFallback } from '@/lib/liveDataCache';
-import { categoryLabel, operatorLabel, tocNameLookup } from '@/lib/displayLabels';
+import { categoryLabel, operatorLabel, operatorLookupLabel, tocNameLookup } from '@/lib/displayLabels';
 import { StatusBadge } from '@/components/StatusBadge';
 import { RepresentativeInfo } from '@/components/RepresentativeInfo';
 import { IssueList } from '@/components/IssueList';
@@ -617,7 +617,7 @@ export default async function LineDetailPage({
               date={trainsDate}
               now={new Date(now)}
               params={trainParams}
-              operatorName={(code) => operatorLabel(code, tocs)}
+              operatorName={(code) => operatorLookupLabel(code, tocs)}
             />
           </Suspense>
         </Stack>

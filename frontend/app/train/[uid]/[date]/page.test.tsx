@@ -170,7 +170,7 @@ describe('TrackedTrainByUidPage success path', () => {
   });
 
   it.each([
-    [{ operatorName: null, operatorCode: 'WM' }, 'Operated by WM'],
+    [{ operatorName: null, operatorCode: 'WM' }, 'Operated by Operator WM'],
     [{ operatorName: 'West Midlands Railway', operatorCode: null }, 'Operated by West Midlands Railway'],
   ])('shows whichever of the operator name and code the api sent (%o)', async (operator, text) => {
     vi.mocked(api.getTrainByUidAndDateForViewer).mockResolvedValue(publicTrainState(operator));

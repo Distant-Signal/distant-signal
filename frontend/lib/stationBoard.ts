@@ -1,3 +1,4 @@
+import { operatorFallbackLabel } from './displayLabels';
 import { formatTime, londonDayKey } from './dateFormat';
 import { dayOffsetMarker } from './serviceStatus';
 import type { StationBoard, StationBoardArrival, StationBoardDeparture } from './types';
@@ -91,7 +92,7 @@ export interface BoardRowView {
   /** The other end of the service: the destination on the departures board,
    * the origin on the arrivals board. */
   destination: string;
-  /** The operator's name, or "Unknown operator" when the feed gave none;
+  /** The operator's name, or "Operator LF" when it has no name, "Unknown operator" without a code;
    * never an empty string. */
   operator: string;
   platform: BoardPlatform;
@@ -105,21 +106,11 @@ export interface BoardRowView {
 /** What a group board's member row says when the api has no label for it. */
 export const OTHER_PLATFORMS = 'Other platforms';
 
-/** What a row with no operator (the feed sends an empty one) says. */
-export const UNKNOWN_OPERATOR = 'Unknown operator';
-
 /** What a booked row says once its time has passed with no live word. */
 export const NO_LIVE_INFORMATION = 'No live information';
 
 /** More trains after the rows shown (`hasMore`), said once under the board. */
 export const MORE_TRAINS_NOTE = 'There are more trains after these. Use Later trains to see them.';
-
-function operatorText(row: BoardRowSource): string {
-  const name = row.operatorName?.trim() ?? '';
-  if (name !== '') return name;
-  const code = row.operator?.trim() ?? '';
-  return code === '' ? UNKNOWN_OPERATOR : code;
-}
 
 /** Whether the row's booked time (UK time, on its service date plus
  * `dayOffset` days) is before `nowMs`. */
@@ -297,7 +288,7 @@ function commonRow(
     scheduled: boardTime(row.scheduled, row.dayOffset),
     struck: status.kind === 'cancelled',
     destination: place,
-    operator: operatorText(row),
+    operator: operatorFallbackLabel(row),
     platform: boardPlatform(row),
     status,
     stationNote: stationNote(row, boardCrs),
@@ -349,7 +340,7 @@ export function operatorOptions(rows: readonly BoardRowSource[]): OperatorOption
     // A row with no operator code has nothing to filter by, and "" would
     // collide with the picker's All operators value.
     if (row.operator !== null && row.operator.trim() !== '' && !byCode.has(row.operator)) {
-      byCode.set(row.operator, row.operatorName ?? row.operator);
+      byCode.set(row.operator, operatorFallbackLabel(row));
     }
   }
   return [...byCode]
