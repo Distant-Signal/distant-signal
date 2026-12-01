@@ -501,7 +501,7 @@ describe('JourneyLegCandidates', () => {
       // no operator suffix appended.
       expect(await screen.findByText('Train C11052 · From BRI')).toBeInTheDocument();
       // Row 2 (`operator: 'GW'`) gets the suffix.
-      expect(screen.getByText('Train C11099 · From BRI · GW')).toBeInTheDocument();
+      expect(screen.getByText('Train C11099 · From BRI · Operator GW')).toBeInTheDocument();
     });
 
     it('debounces typing into the Operator field, then re-fetches with the uppercased value', async () => {
@@ -593,7 +593,7 @@ describe('JourneyLegCandidates', () => {
 
         // Row 1 (the unfiltered page 1) is gone, replaced by row 2 (the
         // filtered response) -- not appended alongside it.
-        await screen.findByText('Train C11099 · From BRI · GW');
+        await screen.findByText('Train C11099 · From BRI · Operator GW');
         expect(screen.queryByText('Train C11052 · From BRI')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
 

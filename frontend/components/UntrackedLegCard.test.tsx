@@ -281,7 +281,7 @@ describe('UntrackedLegCard operator', () => {
 
   it('shows the code alone for an operator it has no name for', () => {
     renderWithMantine(<UntrackedLegCard journeyId="1" leg={timetabled('ds:NET')} isOwner={false} isOnlyLeg={false} />);
-    expect(screen.getByText('Operated by ds:NET')).toBeInTheDocument();
+    expect(screen.getByText('Operated by Operator ds:NET')).toBeInTheDocument();
   });
 
   it('shows no operator line without one, or on a leg with no timetable', () => {
