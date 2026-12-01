@@ -9,7 +9,7 @@
  * row reads "Scheduled", with no next-day marker, and names its origin by
  * code. The journey-leg candidates (`LegCandidate`) never carry them.
  */
-import { operatorLabel } from './displayLabels';
+import { operatorLookupLabel } from './displayLabels';
 import { trainIdentifiers } from './trainName';
 import type { LineTrainSummary, TrainSearchResult } from './types';
 
@@ -61,7 +61,7 @@ export function searchRowDetails(
   if (row.originCrs) {
     parts.push(row.originCrs === row.stationCrs ? 'Starts here' : `From ${row.originName ?? row.originCrs}`);
   }
-  if (row.operator && operatorNames) parts.push(operatorLabel(row.operator, operatorNames));
+  if (row.operator && operatorNames) parts.push(operatorLookupLabel(row.operator, operatorNames));
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }
 
@@ -79,7 +79,7 @@ export function arrivalRowDetails(
   } else if (row.destinationCrs) {
     parts.push(`To ${row.destinationName ?? row.destinationCrs}`);
   }
-  if (row.operator && operatorNames) parts.push(operatorLabel(row.operator, operatorNames));
+  if (row.operator && operatorNames) parts.push(operatorLookupLabel(row.operator, operatorNames));
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }
 

@@ -4,7 +4,9 @@ import {
   changesBadge,
   isCrossStationTransfer,
   tocNameLookup,
+  operatorFallbackLabel,
   operatorLabel,
+  operatorLookupLabel,
   operatorNameAndCode,
   transitOperatorName,
   transferLabel,
@@ -63,6 +65,24 @@ describe('operatorLabel', () => {
   });
 });
 
+describe('operatorFallbackLabel', () => {
+  it('prefers the name, then Operator CODE, then Unknown operator', () => {
+    expect(operatorFallbackLabel({ operator: 'LF', operatorName: 'Lumo' })).toBe('Lumo');
+    expect(operatorFallbackLabel({ operator: 'LF', operatorName: null })).toBe('Operator LF');
+    expect(operatorFallbackLabel({ operator: ' LF ', operatorName: '  ' })).toBe('Operator LF');
+    expect(operatorFallbackLabel({ operator: '', operatorName: null })).toBe('Unknown operator');
+    expect(operatorFallbackLabel({})).toBe('Unknown operator');
+  });
+});
+
+describe('operatorLookupLabel', () => {
+  it('uses Name (CODE) from the lookup, else Operator CODE', () => {
+    const lookup = new Map([['GR', 'LNER']]);
+    expect(operatorLookupLabel('GR', lookup)).toBe('LNER (GR)');
+    expect(operatorLookupLabel('LF', lookup)).toBe('Operator LF');
+  });
+});
+
 describe('operatorNameAndCode', () => {
   it('shows the name with its code in parentheses', () => {
     expect(operatorNameAndCode('West Midlands Railway', 'WM')).toBe('West Midlands Railway (WM)');
@@ -70,7 +90,7 @@ describe('operatorNameAndCode', () => {
 
   it('shows whichever of the two there is', () => {
     expect(operatorNameAndCode('West Midlands Railway', null)).toBe('West Midlands Railway');
-    expect(operatorNameAndCode(undefined, 'WM')).toBe('WM');
+    expect(operatorNameAndCode(undefined, 'WM')).toBe('Operator WM');
   });
 
   it('is null without either, treating blanks as missing', () => {

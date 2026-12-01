@@ -277,7 +277,7 @@ async function expectRows(page: Page, request: APIRequestContext, kind: Kind, wa
     const api = apiRows[index]!;
     await expect(cellOf(row, 'time'), `${want.uid} time`).toContainText(api.scheduled);
     await expect(cellOf(row, 'place'), `${want.uid} place`).toContainText(want.place);
-    await expect(cellOf(row, 'operator'), `${want.uid} operator`).toHaveText(want.operator);
+    await expect(cellOf(row, 'operator'), `${want.uid} operator`).toHaveText(`Operator ${want.operator}`);
     await expect(cellOf(row, 'platform'), `${want.uid} platform`).toContainText(want.platform);
     const status = cellOf(row, 'status');
     await expect(status, `${want.uid} status`).toContainText(want.status);
@@ -418,7 +418,7 @@ test.describe('the operator picker', () => {
     await page.goto(`/stations/${CRS}`);
     const picker = page.getByRole('combobox', { name: 'Operator' });
     await expect(picker).toHaveValue('');
-    await expect(picker.locator('option')).toHaveText(['All operators', 'SN', 'SW']);
+    await expect(picker.locator('option')).toHaveText(['All operators', 'Operator SN', 'Operator SW']);
   });
 
   test('choosing an operator filters the board', async ({ page }) => {
@@ -426,14 +426,14 @@ test.describe('the operator picker', () => {
     await page.getByRole('combobox', { name: 'Operator' }).selectOption('SN');
     await page.getByRole('button', { name: 'Show' }).click();
     await expect(page).toHaveURL(new RegExp(`/stations/${CRS}\\?operator=SN#board$`));
-    await expect(page.getByRole('heading', { level: 2, name: `Departures from ${NAME}, SN` })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: `Departures from ${NAME}, Operator SN` })).toBeVisible();
     const rows = boardRowsOf(page);
     await expect(rows).toHaveCount(4);
-    for (const row of await rows.all()) await expect(cellOf(row, 'operator')).toHaveText('SN');
+    for (const row of await rows.all()) await expect(cellOf(row, 'operator')).toHaveText('Operator SN');
     // The picker still offers every operator, to get back.
     const picker = page.getByRole('combobox', { name: 'Operator' });
     await expect(picker).toHaveValue('SN');
-    await expect(picker.locator('option')).toHaveText(['All operators', 'SN', 'SW']);
+    await expect(picker.locator('option')).toHaveText(['All operators', 'Operator SN', 'Operator SW']);
   });
 
   test('?operator= filters, and the switch keeps it', async ({ page }) => {
@@ -443,10 +443,10 @@ test.describe('the operator picker', () => {
     await expect(arrivals).toHaveAttribute('href', `/stations/${CRS}?operator=SW&board=arrivals#board`);
 
     await page.goto(`/stations/${CRS}?operator=SW&board=arrivals`);
-    await expect(page.getByRole('heading', { level: 2, name: `Arrivals at ${NAME}, SW` })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: `Arrivals at ${NAME}, Operator SW` })).toBeVisible();
     const rows = boardRowsOf(page);
     await expect(rows).toHaveCount(3);
-    for (const row of await rows.all()) await expect(cellOf(row, 'operator')).toHaveText('SW');
+    for (const row of await rows.all()) await expect(cellOf(row, 'operator')).toHaveText('Operator SW');
   });
 
   test('"All operators" goes back to the whole board', async ({ page }) => {

@@ -232,7 +232,7 @@ describe('boardRow', () => {
     });
     expect(boardRow(departure({ destinationName: null, operatorName: null }), 0)).toMatchObject({
       destination: 'BRI',
-      operator: 'GW',
+      operator: 'Operator GW',
     });
     expect(
       boardRow(departure({ destinationName: null, destinationCrs: null, operator: null, operatorName: null }), 0),
@@ -285,8 +285,8 @@ describe('operator filter', () => {
     expect(options).toEqual([
       { value: 'GW', label: 'Great Western Railway' },
       { value: 'GR', label: 'LNER' },
+      { value: 'XC', label: 'Operator XC' },
       { value: 'SW', label: 'South Western Railway' },
-      { value: 'XC', label: 'XC' },
     ]);
   });
 
@@ -519,7 +519,7 @@ describe('operators', () => {
   });
 
   it('keeps an operator code with no name, and a name', () => {
-    expect(boardRow(departure({ operator: 'ZZ', operatorName: null }), 0).operator).toBe('ZZ');
+    expect(boardRow(departure({ operator: 'ZZ', operatorName: null }), 0).operator).toBe('Operator ZZ');
     expect(boardRow(departure(), 0).operator).toBe('Great Western Railway');
   });
 

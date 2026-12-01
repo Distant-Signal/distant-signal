@@ -340,7 +340,7 @@ describe('history', () => {
       plannedArrival: null,
       fate: 'cancelled',
     };
-    expect(revisionLegLine(leg)).toBe('09:52 York to Edinburgh, GR');
+    expect(revisionLegLine(leg)).toBe('09:52 York to Edinburgh, Operator GR');
     expect(revisionLegLine(leg, { GR: 'London North Eastern Railway' })).toBe(
       '09:52 York to Edinburgh, London North Eastern Railway (GR)',
     );

@@ -14,7 +14,7 @@ describe('TrainOperator', () => {
     expect(screen.getByTestId('train-operator')).toHaveTextContent(/^Operated by West Midlands Railway$/);
     unmount();
     renderWithMantine(<TrainOperator code="WM" />);
-    expect(screen.getByTestId('train-operator')).toHaveTextContent(/^Operated by WM$/);
+    expect(screen.getByTestId('train-operator')).toHaveTextContent(/^Operated by Operator WM$/);
   });
 
   it('renders nothing without an operator', () => {

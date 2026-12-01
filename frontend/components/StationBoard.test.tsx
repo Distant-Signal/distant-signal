@@ -527,6 +527,13 @@ describe('StationBoard arrivals and the board switch', () => {
     expect(screen.getAllByText('Unknown operator')).toHaveLength(2);
   });
 
+  it('says Operator ZZ for a code with no name, in both places and in the picker', () => {
+    renderBoard(board([departure({ operator: 'ZZ', operatorName: null })]), {
+      operators: [{ value: 'ZZ', label: 'Operator ZZ' }],
+    });
+    expect(screen.getAllByText('Operator ZZ').length).toBeGreaterThanOrEqual(2);
+  });
+
   it('says there are more trains only when the board has more', () => {
     const { unmount } = renderBoard(board([departure({})], { hasMore: true }));
     expect(screen.getByText(/There are more trains after these/)).toBeInTheDocument();

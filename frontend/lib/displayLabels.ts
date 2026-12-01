@@ -60,18 +60,46 @@ export function operatorLabel(code: string, lookup: ReadonlyMap<string, string>)
   return name ? `${name} (${code})` : code;
 }
 
+/** What a row with no operator code or name says. */
+export const UNKNOWN_OPERATOR = 'Unknown operator';
+
+/** The one way an operator is shown when it may have no name: its name
+ * when the api gave one, else "Operator LF" (the code is on tickets, so a
+ * reader can match it), else "Unknown operator" when there is no code
+ * either. Blank strings count as absent. */
+export function operatorFallbackLabel({
+  operator,
+  operatorName,
+}: {
+  operator?: string | null | undefined;
+  operatorName?: string | null | undefined;
+}): string {
+  const name = operatorName?.trim() ?? '';
+  if (name !== '') return name;
+  const code = operator?.trim() ?? '';
+  return code === '' ? UNKNOWN_OPERATOR : `Operator ${code}`;
+}
+
+/** `"Name (CODE)"` from the reference list, else `operatorFallbackLabel`'s
+ * "Operator CODE": `operatorLabel` for places that show a single operator
+ * and must not fall back to a bare code. */
+export function operatorLookupLabel(code: string, lookup: ReadonlyMap<string, string>): string {
+  return lookup.get(code) ? operatorLabel(code, lookup) : operatorFallbackLabel({ operator: code });
+}
+
 /** An operator as the api gives it, name and code separately (a tracked
  * or public train's `operatorName` and `operatorCode`, a suggestion leg's
  * `operatorName` and `operator`): "West Midlands Railway (WM)". Either
- * alone is shown as it is, so a train the reference list has no name for
- * still shows its code, and one without a code shows its name; neither
+ * alone is shown: a train the reference list has no name for shows
+ * "Operator WM", and one without a code shows its name; neither
  * gives `null`, never "()" or "undefined". A name that already ends in its
  * own code is not given it twice. */
 export function operatorNameAndCode(name?: string | null, code?: string | null): string | null {
   const n = name?.trim() || null;
   const c = code?.trim() || null;
   if (n && c) return n.endsWith(`(${c})`) || n === c ? n : `${n} (${c})`;
-  return n ?? c;
+  if (n) return n;
+  return c ? operatorFallbackLabel({ operator: c }) : null;
 }
 
 /** Display names for the four operator codes a timetabled Tube, DLR, tram

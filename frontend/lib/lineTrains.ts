@@ -9,6 +9,7 @@
  * same scale as the API's `lineDue` (`dayOffset * 1440` + the time), so a
  * 00:20 train of the night is 1460, after 23:50 (1430).
  */
+import { UNKNOWN_OPERATOR } from './displayLabels';
 import type {
   LineCatalogueStation,
   LineDirection,
@@ -229,7 +230,7 @@ export interface SharedGroup {
 export function groupShared(trains: LineTrainSummary[], operatorName: (code: string) => string): SharedGroup[] {
   const groups = new Map<string, SharedGroup>();
   for (const train of sortByLineTime(trains)) {
-    const operator = train.operator ? operatorName(train.operator) : 'Unknown operator';
+    const operator = train.operator ? operatorName(train.operator) : UNKNOWN_OPERATOR;
     const route = `${train.origin?.name ?? train.origin?.crs ?? '?'} to ${
       train.destination?.name ?? train.destination?.crs ?? '?'
     }`;
