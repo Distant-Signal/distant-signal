@@ -571,3 +571,38 @@ test.describe('accessibility', () => {
     });
   }
 });
+
+// The track form's departure picker lists the same board (the api's `/board`,
+// the whole network) rather than the sampled LDBWS one, with the board's own
+// platform and status words. The seeded stack has no sampled board for
+// Boardfield, so rows here can only have come from `/board`.
+test.describe('the departure picker on the track form', () => {
+  test('lists the board with its own words and no sampled-board gap notes', async ({ page, request }) => {
+    const rows = await boardRows(request, 'departures');
+    await page.goto(`/track?origin=${CRS}`);
+    const list = page.locator('[data-departure-picker-rows]');
+    await expect(list).toBeVisible();
+    // Every row is a card; a cancelled one is flat (no button).
+    const pickable = rows.filter((row) => !row.isCancelled).length;
+    await expect(list.getByRole('button')).toHaveCount(pickable);
+    await expect(list.getByText('Booked').first()).toBeVisible();
+    await expect(list.getByText(/Platform \w+ (likely|possible)/).first()).toBeVisible();
+    await expect(page.locator('[data-board-gap-notes]')).toHaveCount(0);
+    await expect(page.getByText(/Showing the scheduled timetable instead/)).toHaveCount(0);
+  });
+
+  test('picking a row fills the form', async ({ page }) => {
+    await page.goto(`/track?origin=${CRS}`);
+    const first = page.locator('[data-departure-picker-rows]').getByRole('button').first();
+    await waitUntilHydrated(first);
+    await first.click();
+    await expect(page.getByRole('combobox', { name: /Destination station/ })).not.toHaveValue('');
+  });
+
+  test('has no accessibility violations in both colour schemes', async ({ page }) => {
+    await page.goto(`/track?origin=${CRS}`);
+    await expect(page.locator('[data-departure-picker-rows]')).toBeVisible();
+    const { violations } = await scanPageBothSchemes(page);
+    expect(violations.map((v) => `${v.scheme}: ${v.id}`)).toEqual([]);
+  });
+});

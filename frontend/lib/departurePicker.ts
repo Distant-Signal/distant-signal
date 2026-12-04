@@ -184,6 +184,64 @@ export function matchesScheduledDeparture(
  * board (`render::station_departure_json`). */
 export type DepartureRow = Api.StationDeparture;
 
+/** One row of `GET /public/stations/{crs}/board`, the whole-network board
+ * (the published timetable with Darwin's live times and platforms laid
+ * over it): the picker's first source. Carries the train's own uid, service
+ * date and day offset, so no date is inferred from a bare "HH:MM". */
+export type BoardPickerRow = Api.StationBoardDeparture;
+
+/** How many rows the picker asks the board for: the api's maximum, so a
+ * destination or operator filter has more than a screenful to narrow. */
+export const BOARD_PICKER_LIMIT = 30;
+
+/** The board's rows for `crs`, or `null` when the picker should fall back to
+ * the older sampled board: the route is switched off or does not know the
+ * station (404), failed (any other non-2xx, a network error) or answered with
+ * something that is not a board. An abort is rethrown, never a fallback. */
+export async function fetchBoardPickerRows(
+  crs: string,
+  signal: AbortSignal,
+): Promise<{ rows: BoardPickerRow[]; hasMore: boolean } | null> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/stations/${crs}/board?limit=${BOARD_PICKER_LIMIT}`, { signal });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return null;
+  }
+  if (!res.ok) return null;
+  try {
+    const body = (await res.json()) as Partial<Api.StationBoard> | null;
+    if (!body || !Array.isArray(body.departures)) return null;
+    return { rows: body.departures, hasMore: body.hasMore === true };
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return null;
+  }
+}
+
+/** The board row's departure as a London wall-clock reading,
+ * `'YYYY-MM-DD HH:mm:00'`, from its own service date and day offset: no
+ * midnight heuristic, unlike the sampled board's bare "HH:MM". */
+export function boardDepartureDateTime(row: BoardPickerRow): string {
+  const [hh, mm] = row.scheduled.split(':');
+  return `${addCalendarDays(row.serviceDate, row.dayOffset)} ${hh}:${mm}:00`;
+}
+
+/** What a picked board row pins of its platform. Only Darwin's own word
+ * (`confirmed`, `expected`) is a live platform; the timetable's (`booked`) is
+ * the planned one; a prediction (`likely`) or no platform is nothing, so a
+ * guess is never stored as where the train is. */
+export function boardPickPlatforms(row: BoardPickerRow): { platform: string | null; plannedPlatform: string | null } {
+  const platform = row.platform?.trim() || null;
+  if (platform === null) return { platform: null, plannedPlatform: null };
+  if (row.platformStatus === 'confirmed' || row.platformStatus === 'expected') {
+    return { platform, plannedPlatform: null };
+  }
+  if (row.platformStatus === 'booked') return { platform: null, plannedPlatform: platform };
+  return { platform: null, plannedPlatform: null };
+}
+
 /** The labelled gaps on the live board, read from the response headers
  * (the body stays a bare array; `?envelope=true` carries the same as
  * `Api.StationDepartures`). Each is absent when the api sent no such
@@ -232,6 +290,7 @@ export type ScheduleDepartureRow = Api.ScheduleDepartureRow;
  * Each CIF row carries the `serviceDate` of the bucket it was fetched from
  * (`CifPickerRow`). */
 export type Picker =
+  | { source: 'board'; rows: BoardPickerRow[]; hasMore: boolean }
   | { source: 'ldbws'; rows: DepartureRow[]; gaps?: BoardGaps | undefined }
   | { source: 'cif'; rows: CifPickerRow[]; live?: CifFallbackReason }
   | 'unavailable'
