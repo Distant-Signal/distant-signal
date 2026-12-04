@@ -30,7 +30,10 @@ import {
   pinTooFarMessage,
   resolveLdbwsDepartureDate,
   type CifPickerRow,
+  type BoardPickerRow,
   type DepartureRow,
+  boardDepartureDateTime,
+  boardPickPlatforms,
 } from '@/lib/departurePicker';
 
 /** Manual form for tracking a train: pick a departure (pin mode) or search a
@@ -252,6 +255,22 @@ export function TrackTrainForm({
     setSkippedStations(row.skippedStations);
     setPlatform(row.platform);
     setPlannedPlatform(row.plannedPlatform);
+  }
+
+  /** The whole-network board's sibling of `pickDeparture`: the row names its
+   * own service date and day offset, so the pin's time needs no midnight
+   * guess. A row with no destination or operator code leaves those fields as
+   * typed. Darwin has no skipped-stop list on this route, so none is pinned;
+   * only a confirmed or expected platform is, a booked one as the planned
+   * platform and a prediction not at all (`boardPickPlatforms`). */
+  function pickBoardDeparture(row: BoardPickerRow) {
+    if (row.destinationCrs !== null) setDestinationCrs(row.destinationCrs);
+    if (row.operator !== null) setOperator(row.operator);
+    setScheduledDeparture(boardDepartureDateTime(row));
+    setSkippedStations([]);
+    const platforms = boardPickPlatforms(row);
+    setPlatform(platforms.platform);
+    setPlannedPlatform(platforms.plannedPlatform);
   }
 
   /** CIF-derived sibling of `pickDeparture` -- fills only
@@ -772,6 +791,7 @@ export function TrackTrainForm({
                 destinationCrs={destinationCrs}
                 operator={operator}
                 scheduledDeparture={scheduledDeparture}
+                onPickBoard={pickBoardDeparture}
                 onPickLive={pickDeparture}
                 onPickTimetable={pickCifDeparture}
               />

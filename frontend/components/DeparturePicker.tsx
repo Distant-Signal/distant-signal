@@ -9,11 +9,16 @@ import { ScheduleRow } from './ScheduleRow';
 import { TextLink } from './TextLink';
 import { CardTitleButton, ClickableCard } from './ClickableCard';
 import { BoardGapNotes } from './BoardGapNotes';
+import { PlatformBadge } from './PlatformBadge';
+import { StateBadge } from './StateBadge';
+import { operatorFallbackLabel } from '@/lib/displayLabels';
+import { boardPlatform, boardStatus } from '@/lib/stationBoard';
 import { LoadingText } from '@/components/LoadingText';
 import { stationLabel } from '@/lib/stationLabel';
 import { boardCancellationNote } from '@/lib/cancellation';
 import {
   CRS_PATTERN,
+  fetchBoardPickerRows,
   fetchCifPickerRows,
   ldbwsDayOffset,
   matchesDestination,
@@ -21,6 +26,7 @@ import {
   matchesScheduledDeparture,
   parseBoardGaps,
   type CifFallbackReason,
+  type BoardPickerRow,
   type CifPickerRow,
   type DepartureRow,
   type Picker,
@@ -73,8 +79,10 @@ export function useDeparturePicker(
         );
       });
 
-    fetch(`/api/stations/${crs}/departures`, { signal: controller.signal })
-      .then((res) => {
+    // The sampled LDBWS board, then the timetable: what the picker showed
+    // before the whole-network board, kept for when that is off or failing.
+    const sampledBoard = () =>
+      fetch(`/api/stations/${crs}/departures`, { signal: controller.signal }).then((res) => {
         if (res.status === 404) return fallBack(undefined, null);
         if (!res.ok) return fallBack('failed', null);
         return res.json().then((rows: DepartureRow[]) => {
@@ -83,6 +91,16 @@ export function useDeparturePicker(
           setPicker({ source: 'ldbws', rows, gaps: parseBoardGaps(res.headers) });
           return undefined;
         });
+      });
+
+    // The whole-network board first: any answer but a board (switched off,
+    // an unknown station, an error) falls back to the sampled board.
+    fetchBoardPickerRows(crs, controller.signal)
+      .then((board) => {
+        if (board === null) return sampledBoard();
+        setPickerLoading(false);
+        setPicker({ source: 'board', ...board });
+        return undefined;
       })
       .catch(() => {
         // Aborted (superseded by a newer origin change) or a genuine
@@ -97,6 +115,58 @@ export function useDeparturePicker(
   }, [originCrs, originValid]);
 
   return { picker, loading: pickerLoading };
+}
+
+/** The board row's platform, worded by the board's own confidence rules (the
+ * station page's): Darwin's platform as a badge (filled once confirmed), the
+ * timetable's as the booked badge, a prediction under the word "likely" (or
+ * "possible" for a weak one), and nothing when none is announced or known. */
+function boardPickerPlatform(row: BoardPickerRow) {
+  const platform = boardPlatform(row);
+  if (platform.kind !== 'platform') return null;
+  switch (platform.status) {
+    case 'confirmed':
+      return (
+        <PlatformBadge
+          platform={platform.label}
+          plannedPlatform={null}
+          platformChanged={false}
+          platformBasis="confirmed"
+        />
+      );
+    case 'expected':
+      return <PlatformBadge platform={platform.label} plannedPlatform={null} platformChanged={false} />;
+    case 'booked':
+      return (
+        <PlatformBadge
+          platform={null}
+          plannedPlatform={null}
+          platformChanged={false}
+          platformBasis="booked"
+          bookedPlatform={platform.label}
+        />
+      );
+    default:
+      return (
+        <StateBadge tone="neutral" data-platform-prediction={platform.status}>
+          Platform {platform.label} {platform.status}
+        </StateBadge>
+      );
+  }
+}
+
+/** The board row's status where a bare delay badge would say too much or too
+ * little: no live word (never "On time"), or delayed by an unknown time.
+ * `undefined` leaves the ordinary delay badge ("On time", "12 min late"). */
+function boardPickerStatus(row: BoardPickerRow, nowMs: number) {
+  const status = boardStatus(row, nowMs);
+  if (status.kind === 'booked' || status.kind === 'unconfirmed') {
+    return <StateBadge tone="neutral">{status.text}</StateBadge>;
+  }
+  if (status.kind === 'delayed' && (row.delayMinutes === null || row.delayMinutes < 1)) {
+    return <StateBadge tone="caution">Delayed</StateBadge>;
+  }
+  return undefined;
 }
 
 /** Why the scheduled timetable is shown in place of the live board. */
@@ -167,6 +237,7 @@ export function DeparturePicker({
   destinationCrs,
   operator,
   scheduledDeparture,
+  onPickBoard: pickBoardDeparture,
   onPickLive: pickDeparture,
   onPickTimetable: pickCifDeparture,
 }: {
@@ -176,6 +247,7 @@ export function DeparturePicker({
   destinationCrs: string;
   operator: string;
   scheduledDeparture: string | null;
+  onPickBoard: (row: BoardPickerRow) => void;
   onPickLive: (row: DepartureRow) => void;
   onPickTimetable: (row: CifPickerRow) => void;
 }) {
@@ -209,6 +281,59 @@ export function DeparturePicker({
         No live departures currently on the board for this station right now.
         <TrackEmptyState kind="departures_none" />
       </Text>
+    );
+  }
+  if (picker.source === 'board') {
+    // The board names each row's own date, so the time filter needs no
+    // midnight guess (cf. the sampled board's `ldbwsDayOffset` below).
+    const nowMs = dayjs().valueOf();
+    const filtered = picker.rows.filter(
+      (row) =>
+        matchesDestination(row.destinationCrs, destinationCrs) &&
+        matchesOperator(row.operator ?? '', operator) &&
+        matchesScheduledDeparture(row.scheduled, scheduledDeparture, row.dayOffset, row.serviceDate),
+    );
+    if (filtered.length === 0) {
+      return (
+        <Text size="sm" c="dimmed">
+          No upcoming departures match the destination and/or operator you&apos;ve entered.
+          {picker.hasMore ? ' Later trains are not listed here.' : ''}
+        </Text>
+      );
+    }
+    return (
+      <>
+        <Stack gap="xs" data-departure-picker-rows>
+          {filtered.map((row, index) => (
+            <ScheduleRow
+              key={`${row.serviceDate}-${row.uid}-${row.scheduled}-${index}`}
+              row={{
+                key: row.uid,
+                scheduled: row.scheduled,
+                destinationCrs: row.destinationCrs,
+                destinationName: row.destinationName,
+                via: row.via,
+                operator: operatorFallbackLabel(row),
+                isCancelled: row.isCancelled || row.status === 'cancelled',
+                cancelNote: row.cancelReason ? `Cancelled: ${row.cancelReason}` : null,
+                delayMinutes: row.delayMinutes ?? 0,
+                platform: null,
+                plannedPlatform: null,
+                platformChanged: false,
+                platformSlot: row.isCancelled ? null : boardPickerPlatform(row),
+                statusSlot: boardPickerStatus(row, nowMs),
+              }}
+              onSelect={() => pickBoardDeparture(row)}
+            />
+          ))}
+        </Stack>
+        {picker.hasMore && (
+          <Text size="sm" c="dimmed">
+            Later trains are not listed here. Set the departure time below to track one.
+          </Text>
+        )}
+        <NationalRailCredit />
+      </>
     );
   }
   if (picker.source === 'ldbws') {

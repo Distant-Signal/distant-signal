@@ -32,6 +32,11 @@ function renderWithGroups(ui: ReactElement, groups: GroupSummary[] | null) {
  * 404 from the `departures` fetch at all. */
 function mockFetchByUrl(
   options: {
+    /** `/api/stations/{crs}/board?limit=30`, the whole-network board the
+     * picker asks first. Defaults to a 404 (switched off), so every test
+     * below that is about the sampled board or the timetable runs on its
+     * fallback path unchanged. */
+    board?: () => Response;
     departures?: () => Response;
     scheduleDepartures?: () => Response;
     /** `schedule-departures?date=...`, which the CIF picker also asks for
@@ -41,6 +46,7 @@ function mockFetchByUrl(
   } = {},
 ) {
   const {
+    board = () => new Response('not found', { status: 404 }),
     departures = () => new Response(JSON.stringify([]), { status: 200 }),
     scheduleDepartures,
     datedScheduleDepartures = () => new Response('not found', { status: 404 }),
@@ -56,6 +62,9 @@ function mockFetchByUrl(
         throw new Error(`unexpected schedule-departures fetch for ${url} -- this test did not configure one`);
       }
       return Promise.resolve(scheduleDepartures());
+    }
+    if (/\/api\/stations\/[A-Za-z]{3}\/board\?limit=30$/.test(url)) {
+      return Promise.resolve(board());
     }
     if (/\/api\/stations\/[A-Za-z]{3}\/departures$/.test(url)) {
       return Promise.resolve(departures());
@@ -1438,6 +1447,232 @@ describe('TrackTrainForm', () => {
     // pinned as the bare UTC instant (`10:00Z`/`23:50Z`), which only meant
     // the intended wall-clock time because the component used to read the
     // host zone (UTC in CI) instead of London.
+    describe('the whole-network board (first source)', () => {
+      function boardRow(overrides: Record<string, unknown>) {
+        return {
+          uid: 'W34101',
+          serviceDate: '2026-09-05',
+          scheduled: '10:40',
+          dayOffset: 0,
+          expected: '10:40',
+          expectedDayOffset: 0,
+          stationCrs: 'WAT',
+          stationLabel: null,
+          destinationCrs: 'BSK',
+          destinationName: 'Basingstoke',
+          via: null,
+          operator: 'SW',
+          operatorName: 'South Western Railway',
+          headcode: '1A01',
+          platform: '4',
+          platformStatus: 'confirmed',
+          platformBasis: null,
+          platformConfidence: null,
+          status: 'onTime',
+          delayMinutes: 0,
+          isCancelled: false,
+          cancelReason: null,
+          ...overrides,
+        };
+      }
+      const boardBody = (rows: unknown[], hasMore = false) =>
+        new Response(JSON.stringify({ crs: 'WAT', name: 'London Waterloo', departures: rows, hasMore }), {
+          status: 200,
+        });
+
+      it('asks the board first and never the sampled board when it answers', async () => {
+        const fetchMock = mockFetchByUrl({ board: () => boardBody([boardRow({})]) });
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderWithMantine(<TrackTrainForm initialOrigin="WAT" />);
+
+        expect(await screen.findByText(/Basingstoke \(BSK\)/)).toBeInTheDocument();
+        expect(fetchMock).toHaveBeenCalledWith('/api/stations/WAT/board?limit=30', expect.anything());
+        expect(fetchMock).not.toHaveBeenCalledWith('/api/stations/WAT/departures', expect.anything());
+        expect(screen.getByText(/South Western Railway/)).toBeInTheDocument();
+        expect(screen.queryByText(/may be incomplete/)).not.toBeInTheDocument();
+      });
+
+      it.each([
+        ['switched off or unknown (404)', () => new Response('not found', { status: 404 })],
+        ['failing (503)', () => new Response('down', { status: 503 })],
+        ['not a board', () => new Response(JSON.stringify({ nope: true }), { status: 200 })],
+      ])('falls back to the sampled board when the board is %s', async (_name, board) => {
+        const fetchMock = mockFetchByUrl({
+          board,
+          departures: () => new Response(JSON.stringify(departures), { status: 200 }),
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderWithMantine(<TrackTrainForm initialOrigin="WAT" />);
+
+        expect(await screen.findByText(/Basingstoke \(BSK\)/)).toBeInTheDocument();
+        expect(fetchMock).toHaveBeenCalledWith('/api/stations/WAT/departures', expect.anything());
+      });
+
+      it('falls back to the sampled board, with its gap notes, when the board request throws', async () => {
+        const fetchMock = mockFetchByUrl({
+          board: () => {
+            throw new TypeError('network');
+          },
+          departures: () =>
+            new Response(JSON.stringify(departures), { status: 200, headers: { 'X-Truncated-To': '10' } }),
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderWithMantine(<TrackTrainForm initialOrigin="WAT" />);
+
+        expect(await screen.findByText(/We could only load the first 10 trains/)).toBeInTheDocument();
+      });
+
+      it('shows the empty state, not the timetable, for a known station with no departures', async () => {
+        const fetchMock = mockFetchByUrl({ board: () => boardBody([]) });
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderWithMantine(<TrackTrainForm initialOrigin="WAT" />);
+
+        expect(
+          await screen.findByText('No live departures currently on the board for this station right now.'),
+        ).toBeInTheDocument();
+        expect(fetchMock).not.toHaveBeenCalledWith('/api/stations/WAT/departures', expect.anything());
+      });
+
+      it('words each platform by the board confidence rules and never says on time without a live word', async () => {
+        const fetchMock = mockFetchByUrl({
+          board: () =>
+            boardBody([
+              boardRow({ uid: 'A', scheduled: '10:40', platform: '4', platformStatus: 'confirmed' }),
+              boardRow({
+                uid: 'B',
+                scheduled: '10:41',
+                platform: '6',
+                platformStatus: 'likely',
+                platformBasis: 'inbound',
+                platformConfidence: 'weak',
+                status: 'booked',
+                expected: null,
+                delayMinutes: null,
+              }),
+              boardRow({
+                uid: 'C',
+                scheduled: '10:42',
+                platform: null,
+                platformStatus: 'toBeAnnounced',
+                status: 'delayed',
+                expected: null,
+                delayMinutes: null,
+              }),
+              boardRow({
+                uid: 'D',
+                scheduled: '10:43',
+                platform: '9',
+                platformStatus: 'likely',
+                platformConfidence: 'strong',
+              }),
+              boardRow({
+                uid: 'E',
+                scheduled: '10:44',
+                platform: '2',
+                platformStatus: 'booked',
+                status: 'delayed',
+                delayMinutes: 7,
+                expected: '10:51',
+              }),
+            ]),
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderWithMantine(<TrackTrainForm initialOrigin="WAT" />);
+
+        await screen.findByRole('button', { name: /10:40/ });
+        // A weak prediction says "possible", a standard or strong one
+        // "likely"; a platform to be announced shows none.
+        expect(screen.getByText('Platform 6 possible')).toBeInTheDocument();
+        expect(screen.getByText('Platform 9 likely')).toBeInTheDocument();
+        expect(document.querySelectorAll('[data-platform-prediction]')).toHaveLength(2);
+        expect(screen.queryByText(/Platform to be announced/)).not.toBeInTheDocument();
+        // No live word: "Booked", never "On time"; unknown delay: "Delayed";
+        // seven minutes: "7 min late".
+        expect(screen.getByText('Booked')).toBeInTheDocument();
+        expect(screen.getByText('Delayed')).toBeInTheDocument();
+        expect(screen.getByText('7 min late')).toBeInTheDocument();
+        expect(screen.getAllByText('On time')).toHaveLength(2);
+      });
+
+      it('shows a cancelled row flat with its reason, not clickable', async () => {
+        const fetchMock = mockFetchByUrl({
+          board: () =>
+            boardBody([
+              boardRow({
+                uid: 'X',
+                scheduled: '10:15',
+                isCancelled: true,
+                status: 'cancelled',
+                cancelReason: 'a fault with the signalling system',
+              }),
+              boardRow({}),
+            ]),
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderWithMantine(<TrackTrainForm initialOrigin="WAT" />);
+
+        expect(await screen.findByText('Cancelled')).toBeInTheDocument();
+        expect(screen.getByText(/a fault with the signalling system/)).toBeInTheDocument();
+        expect(screen.queryAllByRole('button', { name: /10:15/ })).toHaveLength(0);
+      });
+
+      it("fills the form from the row's own date and day offset: an after-midnight row pins the next day", async () => {
+        vi.setSystemTime(new Date('2026-09-05T22:50:00.000Z'));
+        const fetchMock = mockFetchByUrl({
+          board: () => boardBody([boardRow({ uid: 'N', serviceDate: '2026-09-05', scheduled: '00:07', dayOffset: 1 })]),
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderWithMantine(<TrackTrainForm initialOrigin="WAT" />);
+        fireEvent.click(await screen.findByRole('button', { name: /00:07/ }));
+
+        expect(screen.getByLabelText<HTMLInputElement>(/Scheduled departure/).value).toBe('2026-09-06 00:07:00');
+        expect(screen.getByRole('combobox', { name: /Destination station/ })).toHaveValue('BSK');
+        expect(screen.getByRole('combobox', { name: /Operator/ })).toHaveValue('SW');
+      });
+
+      it.each([
+        ['confirmed', { platform: '4', platformStatus: 'confirmed' }, { platform: '4' }, ['plannedPlatform']],
+        ['expected', { platform: '5', platformStatus: 'expected' }, { platform: '5' }, ['plannedPlatform']],
+        ['booked', { platform: '2', platformStatus: 'booked' }, { plannedPlatform: '2' }, ['platform']],
+        [
+          'a prediction',
+          { platform: '9', platformStatus: 'likely', platformConfidence: 'strong' },
+          {},
+          ['platform', 'plannedPlatform'],
+        ],
+      ])('pins only what Darwin said of the platform: %s', async (_name, overrides, present, absent) => {
+        const fetchMock = mockFetchByUrl({ board: () => boardBody([boardRow(overrides)]) });
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderWithMantine(<TrackTrainForm initialOrigin="WAT" />);
+        fireEvent.click(await screen.findByRole('button', { name: /10:40/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Track this train/ }));
+
+        await waitFor(() => {
+          expect(fetchMock).toHaveBeenCalledWith('/api/Journeys', expect.objectContaining({ method: 'POST' }));
+        });
+        const leg = journeyCallBody(fetchMock).leg as unknown as Record<string, unknown>;
+        expect(leg).toMatchObject({ destinationCrs: 'BSK', operator: 'SW', serviceDate: '2026-09-05', ...present });
+        for (const key of [...absent, 'skippedStations']) expect(leg).not.toHaveProperty(key);
+      });
+
+      it('says later trains are not listed when the board has more', async () => {
+        const fetchMock = mockFetchByUrl({ board: () => boardBody([boardRow({})], true) });
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderWithMantine(<TrackTrainForm initialOrigin="WAT" />);
+
+        expect(await screen.findByText(/Later trains are not listed here/)).toBeInTheDocument();
+      });
+    });
+
     describe('LDBWS midnight-wraparound day resolution', () => {
       function ldbwsRow(scheduled: string) {
         return [

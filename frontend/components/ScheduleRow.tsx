@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Box, Group, Text, VisuallyHidden } from '@mantine/core';
 import { CardTitleButton, ClickableCard, StaticCard } from './ClickableCard';
 import { StatusRow } from './StatusRow';
@@ -20,7 +21,9 @@ export interface ScheduleRowData {
    * choice (`DepartureRow.serviceId`). */
   key: string;
   scheduled: string; // "HH:MM"
-  destinationCrs: string;
+  /** `null` for a source that may not know the destination's code (the
+   * whole-network board): the name, else "Unknown destination", is shown. */
+  destinationCrs: string | null;
   /** Resolved station name for `destinationCrs`, via a server-side batched
    * `stations` lookup, so the picker shows more than the bare CRS code. `null` when the code
    * has no reference row; `stationLabel` (below) falls back to the code
@@ -31,6 +34,8 @@ export interface ScheduleRowData {
    * operator field at all (e.g. a CIF-derived row) -- same "omit, don't
    * fabricate" posture as `PlatformBadge`'s own `null` handling. */
   operator?: string;
+  /** The loop apex of a circular working, shown as "via {name}". */
+  via?: string | null;
   isCancelled: boolean;
   /** What is cancelled and why, from the board (`boardCancellationNote`):
    * "Cancelled: a fault with the signalling system", "Terminates at
@@ -41,6 +46,21 @@ export interface ScheduleRowData {
   platform: string | null;
   plannedPlatform: string | null;
   platformChanged: boolean;
+  /** Replaces the platform badge, for a source with its own platform
+   * confidence words (the whole-network board). */
+  platformSlot?: ReactNode;
+  /** Replaces the delay badge, for a source whose status is not a bare
+   * delay (booked with no live word, delayed by an unknown time). */
+  statusSlot?: ReactNode;
+}
+
+function destinationText(row: ScheduleRowData): string {
+  const base =
+    row.destinationCrs === null
+      ? (row.destinationName ?? 'Unknown destination')
+      : stationLabel(row.destinationCrs, row.destinationName);
+  const apex = row.via?.trim() ?? '';
+  return apex === '' ? base : `${base} via ${apex}`;
 }
 
 /** The row's status badge, in the app's shared light-variant, sentence-case
@@ -97,7 +117,7 @@ export function ScheduleRow({ row, onSelect }: { row: ScheduleRowData; onSelect?
       ) : (
         row.scheduled
       )}{' '}
-      · {stationLabel(row.destinationCrs, row.destinationName)}
+      · {destinationText(row)}
       {row.operator ? ` · ${row.operator}` : ''}
       {row.cancelNote && (
         <Text component="span" display="block" size="xs" c="var(--mantine-color-red-light-color)" data-cancel-note>
@@ -108,13 +128,17 @@ export function ScheduleRow({ row, onSelect }: { row: ScheduleRowData; onSelect?
   );
   const trailing = (
     <Group gap="xs" wrap="nowrap">
-      <PlatformBadge
-        platform={row.platform}
-        plannedPlatform={row.plannedPlatform}
-        platformChanged={row.platformChanged}
-        platformStatus={row.isCancelled ? 'cancelled' : null}
-      />
-      {statusBadge(row)}
+      {row.platformSlot !== undefined ? (
+        row.platformSlot
+      ) : (
+        <PlatformBadge
+          platform={row.platform}
+          plannedPlatform={row.plannedPlatform}
+          platformChanged={row.platformChanged}
+          platformStatus={row.isCancelled ? 'cancelled' : null}
+        />
+      )}
+      {row.statusSlot !== undefined && !row.isCancelled ? row.statusSlot : statusBadge(row)}
     </Group>
   );
 
