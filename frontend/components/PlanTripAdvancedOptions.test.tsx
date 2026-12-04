@@ -159,7 +159,7 @@ describe('PlanTripForm advanced options', () => {
     );
   });
 
-  it('offers the default of 4 and every cap from 0 to 12', async () => {
+  it('offers the default and every cap from 0 to 12', async () => {
     const onSubmit = vi.fn();
     renderWithMantine(<PlanTripForm onSubmit={onSubmit} />);
     fillEnds();
@@ -174,6 +174,19 @@ describe('PlanTripForm advanced options', () => {
     fireEvent.change(control, { target: { value: '12' } });
     fireEvent.click(screen.getByRole('button', { name: 'Find routes' }));
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ maxChanges: 12 }));
+  });
+
+  it("names the API's default for the chosen results mode", async () => {
+    renderWithMantine(<PlanTripForm onSubmit={vi.fn()} />);
+    await openAdvanced();
+    const labels = () =>
+      within(screen.getByLabelText(/Most changes/))
+        .getAllByRole('option')
+        .map((option) => option.textContent);
+    // Fastest never limits changes: the default is only the warning threshold.
+    expect(labels()[0]).toBe('Default (4)');
+    fireEvent.click(screen.getByText('Compare options', { exact: true }));
+    expect(labels()[0]).toBe('Default (8)');
   });
 
   it('sends no advanced options by default', () => {

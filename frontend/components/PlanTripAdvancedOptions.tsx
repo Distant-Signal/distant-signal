@@ -18,7 +18,7 @@ import { searchPlannerLocations } from '@/lib/suggestions';
 import { withGroupSuggestions } from '@/lib/stationGroups';
 import { codeStationLabel, normalizeLocationCode } from '@/lib/stationLabel';
 import {
-  DEFAULT_MAX_CHANGES,
+  defaultMaxChanges,
   MAX_AVOIDED,
   MAX_CHANGES_LIMIT,
   MAX_VIAS,
@@ -236,13 +236,15 @@ export function OperatorFilterField({
  * `useSuggestions` refetches whenever its search changes. */
 const searchVias = withGroupSuggestions(searchPlannerLocations);
 
-const MAX_CHANGES_OPTIONS = [
-  { value: '', label: `Default (${DEFAULT_MAX_CHANGES})` },
-  ...Array.from({ length: MAX_CHANGES_LIMIT + 1 }, (_, n) => ({
-    value: String(n),
-    label: n === 0 ? '0 (direct trains only)' : String(n),
-  })),
-];
+const MAX_CHANGES_VALUES = Array.from({ length: MAX_CHANGES_LIMIT + 1 }, (_, n) => ({
+  value: String(n),
+  label: n === 0 ? '0 (direct trains only)' : String(n),
+}));
+
+/** The cap's choices: the API's default for `results` first. */
+function maxChangesOptions(results: 'fastest' | 'options') {
+  return [{ value: '', label: `Default (${defaultMaxChanges(results)})` }, ...MAX_CHANGES_VALUES];
+}
 
 /** The planner form's "Advanced options": pass-through vias, the three
  * avoid lists, the operator filter and the change cap (`GET /Trips/plan`'s
@@ -355,7 +357,7 @@ export function PlanTripAdvancedOptions({
               ? 'Compare options never shows a route with more changes than this.'
               : 'Fastest always shows the fastest route, and says if it needs more changes than this. Compare options never exceeds it.'
           }
-          data={MAX_CHANGES_OPTIONS}
+          data={maxChangesOptions(results)}
           value={options.maxChanges === undefined ? '' : String(options.maxChanges)}
           onChange={(event) => {
             const value = event.currentTarget.value;

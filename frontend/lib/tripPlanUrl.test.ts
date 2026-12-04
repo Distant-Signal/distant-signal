@@ -87,6 +87,30 @@ describe('planPageSearch / parsePlanSearchParams', () => {
     expect(search).toBe('origin=EUS&destination=MKC&date=2026-10-08');
   });
 
+  it('keeps a saved maxChanges of 4 as the explicit 4 it was, and omits an unset one', () => {
+    // Links saved while the default was 4 carry `maxChanges=4`: still 4, not
+    // the new default of 8 (the URL never drops a value for being "default").
+    expect(parsePlanSearchParams({ maxChanges: '4' }).maxChanges).toBe(4);
+    const search = planPageSearch({
+      originCrs: 'EUS',
+      destinationCrs: 'GLA',
+      waypointCrs: [],
+      date: '2026-10-08',
+      results: 'options',
+      maxChanges: 4,
+    });
+    expect(new URLSearchParams(search).get('maxChanges')).toBe('4');
+    const unset = planPageSearch({
+      originCrs: 'EUS',
+      destinationCrs: 'GLA',
+      waypointCrs: [],
+      date: '2026-10-08',
+      results: 'options',
+    });
+    expect(new URLSearchParams(unset).has('maxChanges')).toBe(false);
+    expect(parsePlanSearchParams({}).maxChanges).toBeUndefined();
+  });
+
   it('keeps maxChanges=0', () => {
     const search = planPageSearch({
       originCrs: 'EUS',
