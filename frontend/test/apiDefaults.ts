@@ -350,7 +350,7 @@ export const SEGMENT_DEFAULTS = {
 /** A `TripPlanResponse` (`GET /Trips/plan`), less its segments. */
 export const TRIP_PLAN_DEFAULTS = {
   results: 'fastest',
-  maxChanges: 2,
+  maxChanges: 4,
   arriveBy: null,
   departAfter: null,
   serviceDates: [],

@@ -5,6 +5,9 @@ import {
   collectTripPlanStationCodes,
   optionLabelText,
   countAdvancedOptions,
+  DEFAULT_MAX_CHANGES,
+  defaultMaxChanges,
+  MAX_CHANGES_LIMIT,
   fetchTripPlan,
   liveArrivalNote,
   isTooLargeSearchError,
@@ -459,6 +462,13 @@ describe('advanced options', () => {
     for (const name of ['via', 'avoid', 'avoidStop', 'avoidChange', 'maxChanges']) {
       expect(params.has(name)).toBe(false);
     }
+  });
+
+  it("knows the API's default cap for each results mode", () => {
+    expect(defaultMaxChanges('options')).toBe(8);
+    expect(defaultMaxChanges('fastest')).toBe(4);
+    expect(DEFAULT_MAX_CHANGES).toBe(8);
+    expect(DEFAULT_MAX_CHANGES).toBeLessThanOrEqual(MAX_CHANGES_LIMIT);
   });
 
   it('counts each set list once, and a non-default maxChanges', () => {
