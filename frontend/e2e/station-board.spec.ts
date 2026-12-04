@@ -577,9 +577,19 @@ test.describe('accessibility', () => {
 // platform and status words. The seeded stack has no sampled board for
 // Boardfield, so rows here can only have come from `/board`.
 test.describe('the departure picker on the track form', () => {
+  // `?origin=` opens the form in its time-window mode; the picker belongs to
+  // "I know the train".
+  async function openPicker(page: Page) {
+    await page.goto(`/track?origin=${CRS}`);
+    const mode = page.getByRole('radio', { name: 'I know the train' });
+    await waitUntilHydrated(mode);
+    await page.getByText('I know the train', { exact: true }).click();
+    await expect(mode).toBeChecked();
+  }
+
   test('lists the board with its own words and no sampled-board gap notes', async ({ page, request }) => {
     const rows = await boardRows(request, 'departures');
-    await page.goto(`/track?origin=${CRS}`);
+    await openPicker(page);
     const list = page.locator('[data-departure-picker-rows]');
     await expect(list).toBeVisible();
     // Every row is a card; a cancelled one is flat (no button).
@@ -592,7 +602,7 @@ test.describe('the departure picker on the track form', () => {
   });
 
   test('picking a row fills the form', async ({ page }) => {
-    await page.goto(`/track?origin=${CRS}`);
+    await openPicker(page);
     const first = page.locator('[data-departure-picker-rows]').getByRole('button').first();
     await waitUntilHydrated(first);
     await first.click();
@@ -600,7 +610,7 @@ test.describe('the departure picker on the track form', () => {
   });
 
   test('has no accessibility violations in both colour schemes', async ({ page }) => {
-    await page.goto(`/track?origin=${CRS}`);
+    await openPicker(page);
     await expect(page.locator('[data-departure-picker-rows]')).toBeVisible();
     const { violations } = await scanPageBothSchemes(page);
     expect(violations.map((v) => `${v.scheme}: ${v.id}`)).toEqual([]);
