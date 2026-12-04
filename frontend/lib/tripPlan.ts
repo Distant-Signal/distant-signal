@@ -166,7 +166,7 @@ export interface TripPlanQuery {
    * (`group:LON`, passed by ANY member). At most [`MAX_VIAS`]. */
   viaCrs?: string[] | undefined;
   /** 0 to [`MAX_CHANGES_LIMIT`]; absent means the API's default
-   * ([`DEFAULT_MAX_CHANGES`]). */
+   * ([`defaultMaxChanges`]). */
   maxChanges?: number | undefined;
   /** The operator filter (2026-10-31, `lib/plannerOperators.ts`): ride only
    * `operators`, or never them. Both kept while the visitor switches
@@ -192,7 +192,18 @@ export interface TripPlanQuery {
 export const MAX_VIAS = 3;
 export const MAX_AVOIDED = 8;
 export const MAX_CHANGES_LIMIT = 12;
-export const DEFAULT_MAX_CHANGES = 4;
+/** The API's default for an omitted `maxChanges` with `results=options`
+ * (`TRIP_PLAN_DEFAULT_MAX_CHANGES`, 8 since 2026-12-04, DS-638; 4 before).
+ * A deployment can change it, so this is the code default. */
+export const DEFAULT_MAX_CHANGES = 8;
+/** With `results=fastest` an omitted `maxChanges` is only the threshold for
+ * the "more changes than usually recommended" flag, and stays 4. */
+export const RECOMMENDED_CHANGES = 4;
+
+/** The cap the API uses when `maxChanges` is left out, for `results`. */
+export function defaultMaxChanges(results: 'fastest' | 'options'): number {
+  return results === 'options' ? DEFAULT_MAX_CHANGES : RECOMMENDED_CHANGES;
+}
 export { MAX_OPERATORS };
 
 /** The advanced options the planner form groups behind its "Advanced"
