@@ -33,6 +33,7 @@ import {
   type BoardPickerRow,
   type DepartureRow,
   boardDepartureDateTime,
+  pinOriginOverride,
   boardPickPlatforms,
 } from '@/lib/departurePicker';
 
@@ -171,6 +172,17 @@ export function TrackTrainForm({
   const { groups } = useGroupSummaries();
   const [destinationPromptOpened, setDestinationPromptOpened] = useState(false);
 
+  // The member station a picked row calls at, when it is not the typed
+  // Origin (a platform group's board lists its members' trains): what the pin
+  // names as its origin, since the api matches by the origin's own stops and
+  // does not expand a group. `null` for every other pick; the visitor
+  // changing Origin drops it.
+  const [pinOrigin, setPinOrigin] = useState<string | null>(null);
+  const changeOrigin = (value: string) => {
+    setOriginCrs(value);
+    setPinOrigin(null);
+  };
+
   const [originTouched, setOriginTouched] = useState(false);
 
   const originValid = CRS_PATTERN.test(originCrs.trim());
@@ -249,6 +261,7 @@ export function TrackTrainForm({
   function pickDeparture(row: DepartureRow) {
     setDestinationCrs(row.destinationCrs);
     setOperator(row.operator);
+    setPinOrigin(null);
     const [hh, mm] = row.scheduled.split(':');
     const date = resolveLdbwsDepartureDate(row.scheduled, dayjs());
     setScheduledDeparture(`${date} ${hh}:${mm}:00`);
@@ -267,6 +280,7 @@ export function TrackTrainForm({
     if (row.destinationCrs !== null) setDestinationCrs(row.destinationCrs);
     if (row.operator !== null) setOperator(row.operator);
     setScheduledDeparture(boardDepartureDateTime(row));
+    setPinOrigin(pinOriginOverride(originCrs, row.stationCrs));
     setSkippedStations([]);
     const platforms = boardPickPlatforms(row);
     setPlatform(platforms.platform);
@@ -319,6 +333,7 @@ export function TrackTrainForm({
     setPlatform(null);
     setPlannedPlatform(null);
     setScheduledDeparture(cifDepartureDateTime(row));
+    setPinOrigin(pinOriginOverride(originCrs, row.stationCrs));
   }
 
   /** The real submit -- does the `POST /api/Train/track` call and every
@@ -374,7 +389,7 @@ export function TrackTrainForm({
         customName: null,
         leg: {
           mode: 'pin' as const,
-          originCrs: originCrs.trim().toUpperCase(),
+          originCrs: pinOrigin ?? originCrs.trim().toUpperCase(),
           scheduledDeparture: departure.toISOString(),
           serviceDate,
           ...(destinationCrs.trim() ? { destinationCrs: destinationCrs.trim().toUpperCase() } : {}),
@@ -583,7 +598,7 @@ export function TrackTrainForm({
         <RouteShortcutPicker
           shortcuts={routeShortcuts}
           onPick={(origin, destination) => {
-            setOriginCrs(origin);
+            changeOrigin(origin);
             setDestinationCrs(destination);
           }}
         />
@@ -591,7 +606,7 @@ export function TrackTrainForm({
           label="Origin station"
           placeholder="e.g. Woking or WOK"
           value={originCrs}
-          onChange={setOriginCrs}
+          onChange={changeOrigin}
           onBlur={() => setOriginTouched(true)}
           error={originTouched && originCrs.length > 0 && !originValid ? 'Must be a 3-letter station code' : null}
           // NOT the native `required` attribute: an empty origin is validated by

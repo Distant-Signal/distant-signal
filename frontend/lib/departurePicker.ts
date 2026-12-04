@@ -228,6 +228,18 @@ export function boardDepartureDateTime(row: BoardPickerRow): string {
   return `${addCalendarDays(row.serviceDate, row.dayOffset)} ${hh}:${mm}:00`;
 }
 
+/** The origin a picked row pins when it is not the one the visitor typed:
+ * the row's own `stationCrs` (the member of a platform group the train calls
+ * at: `SPL` on `STP`'s board), or `null` when it is the typed code (any case)
+ * or the row names none. The api matches a pin to the timetable by the
+ * origin's own TIPLOCs and expands no group, so a pin at the group's public
+ * code never finds a train that calls at a member only. */
+export function pinOriginOverride(typedCrs: string, rowStationCrs: string | null | undefined): string | null {
+  const member = rowStationCrs?.trim().toUpperCase();
+  if (!member || !CRS_PATTERN.test(member)) return null;
+  return member === typedCrs.trim().toUpperCase() ? null : member;
+}
+
 /** What a picked board row pins of its platform. Only Darwin's own word
  * (`confirmed`, `expected`) is a live platform; the timetable's (`booked`) is
  * the planned one; a prediction (`likely`) or no platform is nothing, so a

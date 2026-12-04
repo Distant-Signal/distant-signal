@@ -1663,6 +1663,51 @@ describe('TrackTrainForm', () => {
         for (const key of [...absent, 'skippedStations']) expect(leg).not.toHaveProperty(key);
       });
 
+      it("pins the member a platform group's row calls at, not the group's code the visitor typed", async () => {
+        const fetchMock = mockFetchByUrl({
+          board: () => boardBody([boardRow({ stationCrs: 'SPL', stationLabel: 'Thameslink platforms' })]),
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderWithMantine(<TrackTrainForm initialOrigin="stp" />);
+        fireEvent.click(await screen.findByRole('button', { name: /10:40/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Track this train/ }));
+
+        await waitFor(() => {
+          expect(fetchMock).toHaveBeenCalledWith('/api/Journeys', expect.objectContaining({ method: 'POST' }));
+        });
+        expect(journeyCallBody(fetchMock).leg).toMatchObject({ originCrs: 'SPL', serviceDate: '2026-09-05' });
+      });
+
+      it('drops the member again once the visitor edits Origin', async () => {
+        const fetchMock = mockFetchByUrl({ board: () => boardBody([boardRow({ stationCrs: 'SPL' })]) });
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderWithMantine(<TrackTrainForm initialOrigin="STP" />);
+        fireEvent.click(await screen.findByRole('button', { name: /10:40/ }));
+        fireEvent.change(screen.getByRole('combobox', { name: /Origin station/ }), { target: { value: 'WAT' } });
+        fireEvent.click(screen.getByRole('button', { name: /Track this train/ }));
+
+        await waitFor(() => {
+          expect(fetchMock).toHaveBeenCalledWith('/api/Journeys', expect.objectContaining({ method: 'POST' }));
+        });
+        expect(journeyCallBody(fetchMock).leg).toMatchObject({ originCrs: 'WAT' });
+      });
+
+      it('pins the typed code when the row is at that very station', async () => {
+        const fetchMock = mockFetchByUrl({ board: () => boardBody([boardRow({ stationCrs: 'WAT' })]) });
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderWithMantine(<TrackTrainForm initialOrigin="wat" />);
+        fireEvent.click(await screen.findByRole('button', { name: /10:40/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Track this train/ }));
+
+        await waitFor(() => {
+          expect(fetchMock).toHaveBeenCalledWith('/api/Journeys', expect.objectContaining({ method: 'POST' }));
+        });
+        expect(journeyCallBody(fetchMock).leg).toMatchObject({ originCrs: 'WAT' });
+      });
+
       it('says later trains are not listed when the board has more', async () => {
         const fetchMock = mockFetchByUrl({ board: () => boardBody([boardRow({})], true) });
         vi.stubGlobal('fetch', fetchMock);
@@ -2210,6 +2255,24 @@ describe('TrackTrainForm', () => {
       expect(links).toHaveLength(2);
       expect(links[0]).toHaveAttribute('href', `/train/C11052/${today}`);
       expect(links[1]).toHaveAttribute('href', `/train/C99999/${today}`);
+    });
+
+    it("pins the member a timetable row calls at when it is not the typed station's own code", async () => {
+      const rows = [{ uid: 'C11052', scheduled: '08:22', dayOffset: 0, destinationCrs: 'SNF', stationCrs: 'SPL' }];
+      const fetchMock = mockFetchByUrl({
+        departures: () => new Response('not found', { status: 404 }),
+        scheduleDepartures: () => new Response(JSON.stringify(rows), { status: 200 }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      renderWithMantine(<TrackTrainForm initialOrigin="STP" />);
+      fireEvent.click(await screen.findByRole('button', { name: /08:22/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Track this train/ }));
+
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith('/api/Journeys', expect.objectContaining({ method: 'POST' }));
+      });
+      expect(journeyCallBody(fetchMock).leg).toMatchObject({ originCrs: 'SPL' });
     });
 
     it("links a post-midnight CIF row (dayOffset 1) to its schedule's service date, not its departure's calendar day", async () => {
