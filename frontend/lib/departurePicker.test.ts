@@ -4,6 +4,7 @@ import {
   boardPickPlatforms,
   cifDepartureDateTime,
   fetchBoardPickerRows,
+  pinOriginOverride,
   type BoardPickerRow,
   type CifPickerRow,
 } from './departurePicker';
@@ -40,6 +41,22 @@ describe('boardDepartureDateTime', () => {
   it("reads the row's own service date and day offset", () => {
     expect(boardDepartureDateTime(boardRow({}))).toBe('2026-11-28 10:06:00');
     expect(boardDepartureDateTime(boardRow({ scheduled: '00:07', dayOffset: 1 }))).toBe('2026-11-29 00:07:00');
+  });
+});
+
+describe('pinOriginOverride', () => {
+  it("is the row's member station when it is not the typed code", () => {
+    expect(pinOriginOverride('STP', 'SPL')).toBe('SPL');
+    expect(pinOriginOverride(' stp ', 'spl')).toBe('SPL');
+  });
+
+  it('is null at the typed station, in any case, or when the row names none', () => {
+    expect(pinOriginOverride('STP', 'STP')).toBeNull();
+    expect(pinOriginOverride('stp', 'STP')).toBeNull();
+    expect(pinOriginOverride('STP', undefined)).toBeNull();
+    expect(pinOriginOverride('STP', null)).toBeNull();
+    expect(pinOriginOverride('STP', '')).toBeNull();
+    expect(pinOriginOverride('STP', 'ABCD')).toBeNull();
   });
 });
 
