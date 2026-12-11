@@ -119,6 +119,7 @@ function sharedJourney(overrides: Partial<JourneyDetail> = {}): JourneyDetail {
     legs: [matchedLeg()],
     isOwner: false,
     shareLink: null,
+    sharedWithGroups: [],
     ...overrides,
   };
 }

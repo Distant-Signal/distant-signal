@@ -152,6 +152,7 @@ function baseJourney(overrides: Partial<JourneyDetail> = {}): JourneyDetail {
     legs: [matchedLeg()],
     isOwner: false,
     shareLink: null,
+    sharedWithGroups: [],
     ...overrides,
   };
 }
@@ -415,6 +416,7 @@ function openSuiteJourney(overrides: Partial<JourneyDetail> = {}): JourneyDetail
     legs: [openLeg()],
     isOwner: true,
     shareLink: null,
+    sharedWithGroups: [],
     ...overrides,
   };
 }

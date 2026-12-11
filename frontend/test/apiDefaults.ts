@@ -231,6 +231,7 @@ export const JOURNEY_DETAIL_DEFAULTS = {
   createdAt: '2026-09-01T00:00:00Z',
   isOwner: true,
   shareLink: null,
+  sharedWithGroups: [],
   openBreak: null,
   disrupted: false,
   revisionCount: 0,
