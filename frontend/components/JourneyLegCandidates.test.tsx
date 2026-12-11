@@ -293,6 +293,82 @@ describe('JourneyLegCandidates', () => {
     expect(screen.getByRole('button', { name: 'Track this train: 10:32 to PAD' })).toBeInTheDocument();
   });
 
+  it('shows a late train as late with its expected times, beside the booked ones', async () => {
+    const live = { status: 'en_route', delayMinutes: 12, delayProvisional: false, cancelled: false };
+    vi.stubGlobal(
+      'fetch',
+      mockFetchByUrl({
+        candidates: () =>
+          new Response(JSON.stringify({ results: [{ ...CANDIDATES_FIXTURE.results[0], live }], nextCursor: null }), {
+            status: 200,
+          }),
+      }),
+    );
+    renderWithMantine(<JourneyLegCandidates journeyId="1" legId="2" serviceDate="2026-09-22" onPicked={onPicked} />);
+
+    const row = (await screen.findByRole('link', { name: rowName('10:32', 'PAD') })).closest('li') as HTMLElement;
+    expect(row).toHaveTextContent('12 min late');
+    expect(row).toHaveTextContent('Expected 10:44, arriving 11:20');
+    expect(screen.getByRole('button', { name: /^Track this train/ })).toBeEnabled();
+  });
+
+  it('marks a cancelled train and does not offer to track it', async () => {
+    const live = { status: 'cancelled', delayMinutes: null, delayProvisional: false, cancelled: true };
+    vi.stubGlobal(
+      'fetch',
+      mockFetchByUrl({
+        candidates: () =>
+          new Response(JSON.stringify({ results: [{ ...CANDIDATES_FIXTURE.results[0], live }], nextCursor: null }), {
+            status: 200,
+          }),
+      }),
+    );
+    renderWithMantine(<JourneyLegCandidates journeyId="1" legId="2" serviceDate="2026-09-22" onPicked={onPicked} />);
+
+    const row = (await screen.findByRole('link', { name: rowName('10:32', 'PAD') })).closest('li') as HTMLElement;
+    expect(row).toHaveTextContent('Cancelled');
+    expect(row).not.toHaveTextContent('Expected');
+    expect(screen.getByRole('button', { name: /^Track this train/ })).toBeDisabled();
+  });
+
+  it('hedges a predicted late start, apart from any expected time', async () => {
+    const predictedStart = {
+      lateMinutes: 9,
+      confidence: 'high',
+      basis: 'previous-working',
+      computedAt: '2026-09-22T09:00:00Z',
+      previousWorking: { trainUid: 'C00001', serviceDate: '2026-09-22', delayMinutes: 20 },
+    };
+    vi.stubGlobal(
+      'fetch',
+      mockFetchByUrl({
+        candidates: () =>
+          new Response(
+            JSON.stringify({
+              results: [{ ...CANDIDATES_FIXTURE.results[0], live: null, predictedStart }],
+              nextCursor: null,
+            }),
+            { status: 200 },
+          ),
+      }),
+    );
+    renderWithMantine(<JourneyLegCandidates journeyId="1" legId="2" serviceDate="2026-09-22" onPicked={onPicked} />);
+
+    const row = (await screen.findByRole('link', { name: rowName('10:32', 'PAD') })).closest('li') as HTMLElement;
+    expect(row).toHaveTextContent('Might start about 9 min late: the train working this service is running behind');
+    expect(row).toHaveTextContent('Scheduled');
+    expect(row).not.toHaveTextContent('Expected');
+  });
+
+  it('keeps a row with no live state as it was: scheduled, no expected times', async () => {
+    vi.stubGlobal('fetch', mockFetchByUrl());
+    renderWithMantine(<JourneyLegCandidates journeyId="1" legId="2" serviceDate="2026-09-22" onPicked={onPicked} />);
+
+    const row = (await screen.findByRole('link', { name: rowName('10:32', 'PAD') })).closest('li') as HTMLElement;
+    expect(row).toHaveTextContent('Scheduled');
+    expect(row).not.toHaveTextContent('Expected');
+  });
+
   it('says so when the leg arrives the next day', async () => {
     vi.stubGlobal(
       'fetch',
