@@ -45,6 +45,7 @@ function journey(legs: JourneyLegDetail[], isOwner = true): JourneyDetail {
     legs,
     isOwner,
     shareLink: null,
+    sharedWithGroups: [],
   };
 }
 
