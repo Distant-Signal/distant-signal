@@ -1,6 +1,7 @@
 import { operatorFallbackLabel } from './displayLabels';
 import { formatTime, londonDayKey } from './dateFormat';
 import { dayOffsetMarker } from './serviceStatus';
+import { trainHref } from './trainHref';
 import type { StationBoard, StationBoardArrival, StationBoardDeparture } from './types';
 
 /** How many departures the station page's board asks for. */
@@ -101,6 +102,12 @@ export interface BoardRowView {
    * merges its members' calls): the member's label, else a neutral
    * fallback. `null` for a row at the board's own station. */
   stationNote: string | null;
+  /** The train's page for the row's service date, or `null` for a row with
+   * no train uid (it is then not a link). */
+  href: string | null;
+  /** The link's accessible name: the row's cells read as one phrase,
+   * ending in what the link does. `null` with no `href`. */
+  linkLabel: string | null;
 }
 
 /** What a group board's member row says when the api has no label for it. */
@@ -279,19 +286,30 @@ function commonRow(
   row: BoardRowSource,
   index: number,
   place: string,
+  preposition: 'to' | 'from',
   nowMs: number | null,
   boardCrs: string | null,
 ): BoardRowView {
   const status = boardStatus(row, nowMs);
+  const scheduled = boardTime(row.scheduled, row.dayOffset);
+  const note = stationNote(row, boardCrs);
+  const platform = boardPlatform(row);
+  const hasTrain = row.uid.trim() !== '';
+  const when = scheduled.marker ? `${scheduled.text} ${scheduled.marker.spoken}` : scheduled.text;
+  const spokenPlatform = platform.kind === 'toBeAnnounced' ? 'platform to be announced' : platform.spoken;
   return {
     key: `${row.serviceDate}-${row.uid}-${row.scheduled}-${index}`,
-    scheduled: boardTime(row.scheduled, row.dayOffset),
+    scheduled,
     struck: status.kind === 'cancelled',
     destination: place,
     operator: operatorFallbackLabel(row),
-    platform: boardPlatform(row),
+    platform,
     status,
-    stationNote: stationNote(row, boardCrs),
+    stationNote: note,
+    href: hasTrain ? trainHref(row.uid, row.serviceDate) : null,
+    linkLabel: hasTrain
+      ? `Train ${preposition} ${place}, ${when}${note === null ? '' : `, ${note}`}, ${spokenPlatform}, ${status.spoken}: view train`
+      : null,
   };
 }
 
@@ -305,6 +323,7 @@ export function boardRow(
     row,
     index,
     withVia(row.destinationName ?? row.destinationCrs ?? 'Unknown destination', row.via),
+    'to',
     nowMs,
     boardCrs,
   );
@@ -318,7 +337,7 @@ export function arrivalRow(
 ): BoardRowView {
   const origin = row.originName ?? row.originCrs ?? 'Unknown origin';
   const loop = row.originName !== null && row.originName === row.destinationName;
-  return commonRow(row, index, loop ? withVia(origin, row.via) : origin, nowMs, boardCrs);
+  return commonRow(row, index, loop ? withVia(origin, row.via) : origin, 'from', nowMs, boardCrs);
 }
 
 /** `?operator=`: one ATOC code, two upper-case letters. Anything else (junk,

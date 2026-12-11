@@ -636,3 +636,112 @@ describe('StationBoard group boards', () => {
     expect(screen.queryByRole('link', { name: /See all trains at/ })).not.toBeInTheDocument();
   });
 });
+
+describe('StationBoard train links', () => {
+  const arrival: StationBoardArrival = {
+    uid: 'A9',
+    stationCrs: 'PAD',
+    stationLabel: null,
+    serviceDate: '2026-11-28',
+    scheduled: '10:20',
+    dayOffset: 0,
+    expected: null,
+    expectedDayOffset: null,
+    originCrs: 'BRI',
+    originName: 'Bristol Temple Meads',
+    destinationCrs: 'PAD',
+    destinationName: 'London Paddington',
+    terminates: true,
+    operator: 'GW',
+    operatorName: 'Great Western Railway',
+    headcode: '1A23',
+    platform: '3',
+    platformStatus: 'confirmed',
+    platformBasis: null,
+    platformConfidence: null,
+    via: null,
+    status: 'onTime',
+    delayMinutes: null,
+    isCancelled: false,
+    cancelReason: null,
+  };
+
+  it('links a departure to its train for the row service date, named for what it is', () => {
+    renderBoard(
+      board([
+        departure({
+          uid: 'C12345',
+          destinationName: 'Manchester Piccadilly',
+          scheduled: '14:35',
+          platform: '7',
+          platformStatus: 'confirmed',
+          status: 'onTime',
+        }),
+      ]),
+    );
+    const link = screen.getByRole('link', {
+      name: 'Train to Manchester Piccadilly, 14:35, Platform 7, On time: view train',
+    });
+    expect(link).toHaveAttribute('href', '/train/C12345/2026-11-28');
+    expect(link).toHaveTextContent('Manchester Piccadilly');
+  });
+
+  it('uses the service date, not the clock date, for an after-midnight row', () => {
+    renderBoard(board([departure({ uid: 'N1', scheduled: '00:15', dayOffset: 1, status: 'onTime' })]));
+    const link = screen.getByRole('link', { name: /^Train to Bristol Temple Meads, 00:15 next day/ });
+    expect(link).toHaveAttribute('href', '/train/N1/2026-11-28');
+  });
+
+  it('links cancelled and booked rows too', () => {
+    renderBoard(
+      board([
+        departure({ uid: 'K1', status: 'cancelled', isCancelled: true, cancelReason: 'A fault' }),
+        departure({ uid: 'B1', status: 'booked' }),
+      ]),
+    );
+    expect(screen.getByRole('link', { name: /Cancelled: view train$/ })).toHaveAttribute(
+      'href',
+      '/train/K1/2026-11-28',
+    );
+    expect(screen.getByRole('link', { name: /Booked: view train$/ })).toHaveAttribute('href', '/train/B1/2026-11-28');
+  });
+
+  it('encodes the uid in the address', () => {
+    renderBoard(board([departure({ uid: 'A/B 1' })]));
+    expect(screen.getByRole('link', { name: /view train$/ })).toHaveAttribute('href', '/train/A%2FB%201/2026-11-28');
+  });
+
+  it('renders a row without a uid as plain text, not a link', () => {
+    renderBoard(board([departure({ uid: '' })]));
+    const [, row] = screen.getAllByRole('row');
+    expect(within(row!).queryByRole('link')).not.toBeInTheDocument();
+    expect(row!).toHaveTextContent('Bristol Temple Meads');
+  });
+
+  it('links an arrival from its origin', () => {
+    renderBoard(board([], { board: 'arrivals', arrivals: [arrival] }));
+    const link = screen.getByRole('link', {
+      name: 'Train from Bristol Temple Meads, 10:20, Platform 3, On time: view train',
+    });
+    expect(link).toHaveAttribute('href', '/train/A9/2026-11-28');
+  });
+
+  it('keeps a group member row labelled and linked', () => {
+    renderBoard(board([departure({ uid: 'X1', stationCrs: 'PDX', stationLabel: 'Crossrail platforms' })]));
+    const [, row] = screen.getAllByRole('row');
+    expect(row!).toHaveTextContent('Crossrail platforms');
+    const link = within(row!).getByRole('link');
+    expect(link).toHaveAttribute('href', '/train/X1/2026-11-28');
+    expect(link).toHaveAccessibleName(/Crossrail platforms/);
+  });
+
+  it('has one link per row and none inside another', () => {
+    renderBoard(board([departure({ uid: 'P1' }), departure({ uid: 'P2' })]));
+    const table = screen.getByRole('table');
+    expect(within(table).getAllByRole('link')).toHaveLength(2);
+    expect(table.querySelector('a a')).toBeNull();
+    for (const row of within(table).getAllByRole('row').slice(1)) {
+      expect(within(row).getAllByRole('link')).toHaveLength(1);
+    }
+  });
+});

@@ -334,7 +334,21 @@ export function StationBoard({
                   </span>
                 </TableTd>
                 <TableTd className={classes.destination}>
-                  {row.destination}
+                  {row.href === null ? (
+                    row.destination
+                  ) : (
+                    // The row's one link, stretched over the whole row by its
+                    // ::after (see the CSS); the cells hold no other link.
+                    // No prefetch: a board is up to 30 trains.
+                    <Link
+                      href={row.href}
+                      prefetch={false}
+                      className={classes.rowLink}
+                      aria-label={row.linkLabel ?? undefined}
+                    >
+                      {row.destination}
+                    </Link>
+                  )}
                   {row.stationNote !== null && (
                     <span className={classes.stationNote}>
                       <VisuallyHidden>At: </VisuallyHidden>

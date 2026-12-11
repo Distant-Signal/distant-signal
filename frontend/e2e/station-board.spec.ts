@@ -30,6 +30,7 @@ type Kind = 'departures' | 'arrivals';
 
 interface ApiRow {
   uid: string;
+  serviceDate: string;
   scheduled: string;
   expected: string | null;
   platform: string | null;
@@ -358,6 +359,42 @@ test.describe('the departures board', () => {
       colours.set(tone, await statuses.first().evaluate((el) => getComputedStyle(el).color));
     }
     expect(new Set([colours.get('good'), colours.get('late'), colours.get('severe')]).size).toBe(3);
+  });
+});
+
+// Each row is one link to its train's page for the row's service date,
+// stretched over the whole row.
+test.describe('the rows link to their trains', () => {
+  for (const kind of ['departures', 'arrivals'] as const) {
+    test(`a ${kind} row links to /train/<uid>/<date> and the whole row opens it`, async ({ page, request }) => {
+      const api = (await boardRows(request, kind)).find((row) => !row.isCancelled);
+      expect(api, `the seed has an uncancelled ${kind} row`).toBeDefined();
+      const path = kind === 'arrivals' ? `/stations/${CRS}?board=arrivals` : `/stations/${CRS}`;
+      await page.goto(path);
+      const index = (await boardRows(request, kind)).findIndex((row) => row.uid === api!.uid);
+      const row = boardRowsOf(page).nth(index);
+      const href = `/train/${api!.uid}/${api!.serviceDate}`;
+      await expect(row.getByRole('link')).toHaveCount(1);
+      await expect(row.getByRole('link')).toHaveAttribute('href', href);
+      await expect(row.getByRole('link')).toHaveAccessibleName(/: view train$/);
+      // The platform cell is not the link, but the link's overlay covers it:
+      // forced, as Playwright would otherwise wait for the cell to be hit.
+      await waitUntilHydrated(row.getByRole('link'));
+      await cellOf(row, 'platform').click({ force: true });
+      await expect(page).toHaveURL(new RegExp(`${href}$`));
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    });
+  }
+
+  test('a cancelled row links too', async ({ page, request }) => {
+    const rows = await boardRows(request, 'departures');
+    const index = rows.findIndex((row) => row.isCancelled);
+    test.skip(index < 0, 'the seed has no cancelled departure');
+    await page.goto(`/stations/${CRS}`);
+    await expect(boardRowsOf(page).nth(index).getByRole('link')).toHaveAttribute(
+      'href',
+      `/train/${rows[index]!.uid}/${rows[index]!.serviceDate}`,
+    );
   });
 });
 

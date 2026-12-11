@@ -35,6 +35,7 @@ const MORE_TRAINS = 'There are more trains after these. Use Later trains to see 
 
 interface ApiRow {
   uid: string;
+  serviceDate: string;
   stationCrs: string;
   stationLabel: string | null;
   operator: string | null;
@@ -102,6 +103,12 @@ for (const { name, viewport } of VIEWPORTS) {
       await expect(rowOf(page, api, 'E2EQD04')).not.toContainText('platforms');
       await expect(page.locator('#board').getByText('Crossrail platforms')).toHaveCount(1);
       await expect(page.locator('#board').getByText('Other platforms')).toHaveCount(1);
+      // The member rows keep their label and link to their train.
+      const member = api.departures.find((row) => row.uid === 'E2EQD01')!;
+      await expect(rowOf(page, api, 'E2EQD01').getByRole('link')).toHaveAttribute(
+        'href',
+        `/train/E2EQD01/${member.serviceDate}`,
+      );
       // A group has no group above it.
       await expect(page.getByRole('link', { name: /^See all trains at/ })).toHaveCount(0);
     });
