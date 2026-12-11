@@ -1003,3 +1003,143 @@ describe('trainPageHref', () => {
     expect(trainPageHref('W12345', '2026-08-31', null, 'Abc_-123')).toBe('/train/W12345/2026-08-31');
   });
 });
+
+describe('JourneyLegCard: re-check the rest of your journey', () => {
+  const CANDIDATES = {
+    results: [
+      {
+        uid: 'C11052',
+        scheduled: '10:32',
+        destinationCrs: 'YRK',
+        originCrs: 'KGX',
+        destinationArrival: '12:28',
+        legOriginCrs: 'KGX',
+        legDestinationCrs: 'YRK',
+        legDestinationArrival: '12:28',
+        legDestinationArrivalDayOffset: 0,
+        dayOffset: 0,
+        operator: null,
+      },
+      {
+        uid: 'C11999',
+        scheduled: '00:30',
+        destinationCrs: 'YRK',
+        originCrs: 'KGX',
+        destinationArrival: '03:00',
+        legOriginCrs: 'KGX',
+        legDestinationCrs: 'YRK',
+        legDestinationArrival: '03:00',
+        legDestinationArrivalDayOffset: 0,
+        dayOffset: 1,
+        operator: null,
+      },
+    ],
+    nextCursor: null,
+  };
+
+  function mockApi() {
+    const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/candidates'))
+        return Promise.resolve(new Response(JSON.stringify(CANDIDATES), { status: 200 }));
+      if (url.endsWith('/train')) return Promise.resolve(new Response('{"trackingId":5}', { status: 200 }));
+      return Promise.resolve(new Response('{}', { status: 404 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  const nextLeg = (connection: JourneyLegDetail['connection']) =>
+    baseLeg({ id: 2, originCrs: 'YRK', destinationCrs: 'EDB', ...(connection === undefined ? {} : { connection }) });
+
+  beforeEach(() => {
+    refreshMock.mockClear();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function changeTrain() {
+    fireEvent.click(screen.getByRole('button', { name: /^Change train/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Track this train: 10:32/ }));
+    await waitFor(() => expect(refreshMock).toHaveBeenCalled());
+  }
+
+  it('notes a candidate that leaves after midnight, still the same rail day', async () => {
+    mockApi();
+    renderWithMantine(<JourneyLegCard journeyId="7" isOwner isOnlyLeg={false} leg={baseLeg({ id: 5 })} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Change train/ }));
+
+    expect(await screen.findAllByText(/After midnight, still the same rail day/)).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /^Track this train: 00:30.*after midnight/ })).toBeInTheDocument();
+  });
+
+  it('offers to re-check the later legs after a changed train, and changes nothing by itself', async () => {
+    const fetchMock = mockApi();
+    renderWithMantine(
+      <JourneyLegCard
+        journeyId="7"
+        isOwner
+        isOnlyLeg={false}
+        leg={baseLeg({ id: 5 })}
+        laterLegs={[nextLeg({ gapMinutes: -4, minimumChangeMinutes: 5, state: 'missed' })]}
+      />,
+    );
+    await changeTrain();
+
+    expect(await screen.findByText(/This train gets you there after your next one leaves\./)).toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/alternatives'))).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Re-check the rest of your journey' }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain(
+        `/api/Journeys/7/legs/${testLegId(2)}/alternatives?cause=choice`,
+      ),
+    );
+    // Only the pick wrote anything.
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+  });
+
+  it('says how short the change is when it is short but not lost', async () => {
+    mockApi();
+    renderWithMantine(
+      <JourneyLegCard
+        journeyId="7"
+        isOwner
+        isOnlyLeg={false}
+        leg={baseLeg({ id: 5 })}
+        laterLegs={[nextLeg({ gapMinutes: 3, minimumChangeMinutes: 5, state: 'tight' })]}
+      />,
+    );
+    await changeTrain();
+    expect(
+      await screen.findByText(/You'd have 3 minutes to change, and the change needs 5 minutes\./),
+    ).toBeInTheDocument();
+  });
+
+  it('can be dismissed', async () => {
+    mockApi();
+    renderWithMantine(
+      <JourneyLegCard
+        journeyId="7"
+        isOwner
+        isOnlyLeg={false}
+        leg={baseLeg({ id: 5 })}
+        laterLegs={[nextLeg({ gapMinutes: 20, minimumChangeMinutes: 5, state: 'ok' })]}
+      />,
+    );
+    await changeTrain();
+    expect(await screen.findByText(/The change to your next train still looks fine\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('button', { name: 'Re-check the rest of your journey' })).not.toBeInTheDocument();
+  });
+
+  it('is not offered on the last leg', async () => {
+    mockApi();
+    renderWithMantine(
+      <JourneyLegCard journeyId="7" isOwner isOnlyLeg={false} leg={baseLeg({ id: 5 })} laterLegs={[]} />,
+    );
+    await changeTrain();
+    expect(screen.queryByRole('button', { name: 'Re-check the rest of your journey' })).not.toBeInTheDocument();
+  });
+});

@@ -56,6 +56,30 @@ export function legSearchDraftFromLeg(
   };
 }
 
+/** The note on a candidate that leaves after the service date's midnight:
+ * the api lists it with the date's other trains (train-day order). */
+export const AFTER_MIDNIGHT_NOTE = 'After midnight, still the same rail day';
+
+/** Where "Change train" starts listing on a leg's service date: the train's own
+ * departure when it is on that date, else the day's start. A train that leaves
+ * after the date's midnight (London's next calendar date, still the same rail
+ * day) starts at the day's last minute: the list runs in train-day order, so
+ * the late evening and then every departure after midnight follow, not the
+ * whole day before them. */
+export function prefillDepartAfter(serviceDate: string, departure: { date: string; time: string } | null): string {
+  if (departure === null) return '00:00';
+  if (departure.date === serviceDate) return departure.time;
+  return departure.date === nextDate(serviceDate) ? '23:59' : '00:00';
+}
+
+/** The calendar date after `date` (`'YYYY-MM-DD'`), by plain date arithmetic
+ * (no time zone is involved, so a clock change cannot move it). */
+function nextDate(date: string): string {
+  const next = new Date(`${date}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.toISOString().slice(0, 10);
+}
+
 /** "Change train" on a leg that was never window-searched (a pinned
  * train, "I know the train", a leg saved from the planner): a search made
  * from what the leg knows -- its stations (else its train's pin, else the
@@ -76,7 +100,7 @@ export function legSearchPrefill(leg: JourneyLegDetail): LegSearch | null {
     originCrs: origin.toUpperCase(),
     destinationCrs: destination.toUpperCase(),
     serviceDate: leg.serviceDate,
-    departAfter: london !== null && london.date === leg.serviceDate ? london.time : '00:00',
+    departAfter: prefillDepartAfter(leg.serviceDate, london),
     departBefore: null,
     arriveAfter: null,
     arriveBefore: null,
