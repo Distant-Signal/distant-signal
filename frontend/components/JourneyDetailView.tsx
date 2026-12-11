@@ -248,6 +248,7 @@ export function JourneyDetailView({
       shareToken={viaShareLink ? shareToken : undefined}
       isOnlyLeg={journey.legs.length === 1}
       neighbours={{ previous: journey.legs[index - 1], next: journey.legs[index + 1] }}
+      laterLegs={journey.legs.slice(index + 1)}
       replan={{
         openBreakId: openBreak ? breakRef(openBreak) : null,
         isBreakTrigger: openBreak !== null && isTriggerLeg(leg, openBreak),
