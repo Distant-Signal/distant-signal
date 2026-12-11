@@ -372,3 +372,183 @@ describe('ShareJourneyControl: group section', () => {
     expect(screen.queryByText('unauthorized')).not.toBeInTheDocument();
   });
 });
+
+const COMMUTERS = { id: 'grp-1', name: 'Commuters' };
+const FAMILY = { id: 'grp-2', name: 'Family' };
+
+async function openShareMenu() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Share this journey' }));
+  await screen.findByRole('button', { name: 'Create link' });
+}
+
+async function pickableGroups(): Promise<string[]> {
+  const [select] = await screen.findAllByLabelText('Group');
+  fireEvent.click(select!);
+  return screen.getAllByRole('option').map((option) => option.textContent);
+}
+
+describe('ShareJourneyControl: groups it is already shared with', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function renderShared(sharedWithGroups: { id: string; name: string }[], groups = GROUPS_FIXTURE) {
+    renderWithGroups(
+      <ShareJourneyControl
+        journeyId={testPublicId(7)}
+        shareLink={null}
+        origin={ORIGIN}
+        sharedWithGroups={sharedWithGroups}
+      />,
+      groups,
+    );
+  }
+
+  it('with none shared offers every group and has no "Shared with" list', async () => {
+    renderShared([]);
+    await openShareMenu();
+    expect(screen.queryByRole('heading', { name: 'Shared with' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Unshare with/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Share with' })).toBeInTheDocument();
+    expect(await pickableGroups()).toEqual(['Commuters', 'Family']);
+  });
+
+  it('lists a shared group as Shared with an Unshare button, and only offers the others', async () => {
+    renderShared([COMMUTERS]);
+    await openShareMenu();
+    expect(screen.getByRole('heading', { name: 'Shared with' })).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Groups this journey is shared with' });
+    expect(list).toHaveTextContent('Commuters');
+    expect(list).toHaveTextContent('Shared');
+    expect(screen.getByRole('button', { name: 'Unshare with Commuters' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Unshare with Family' })).not.toBeInTheDocument();
+    expect(await pickableGroups()).toEqual(['Family']);
+  });
+
+  it('says so and offers no picker when it is shared with all of the groups', async () => {
+    renderShared([COMMUTERS, FAMILY]);
+    await openShareMenu();
+    expect(screen.getByText('Shared with all your groups.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Group')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Share with' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Unshare with Commuters' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Unshare with Family' })).toBeInTheDocument();
+  });
+
+  it('Unshare DELETEs by the journey and group ids, then offers the group again and announces it', async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    renderShared([COMMUTERS]);
+    await openShareMenu();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unshare with Commuters' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(`/api/groups/grp-1/journeys/${testPublicId(7)}`, { method: 'DELETE' });
+    });
+    expect(await screen.findByText('Stopped sharing with Commuters.')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Stopped sharing with Commuters.');
+    expect(screen.queryByRole('button', { name: 'Unshare with Commuters' })).not.toBeInTheDocument();
+    expect(await pickableGroups()).toEqual(['Commuters', 'Family']);
+  });
+
+  it('puts the group back and says why when Unshare fails', async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValue(new Response('boom', { status: 500 }));
+    renderShared([COMMUTERS]);
+    await openShareMenu();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unshare with Commuters' }));
+
+    expect(await screen.findByText("Couldn't unshare this journey. Try again.")).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't unshare this journey.");
+    expect(screen.getByRole('button', { name: 'Unshare with Commuters' })).toBeInTheDocument();
+    expect(screen.queryByText(/Stopped sharing/)).not.toBeInTheDocument();
+    expect(await pickableGroups()).toEqual(['Family']);
+  });
+
+  it('puts the group back when Unshare fails to reach the server', async () => {
+    vi.mocked(fetch).mockRejectedValue(new TypeError('offline'));
+    renderShared([COMMUTERS]);
+    await openShareMenu();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unshare with Commuters' }));
+
+    expect(await screen.findByText(/Couldn't unshare this journey\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Unshare with Commuters' })).toBeInTheDocument();
+  });
+
+  it('treats a 404 on Unshare as already unshared', async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response('no shared journey with that id', { status: 404 }));
+    renderShared([COMMUTERS]);
+    await openShareMenu();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unshare with Commuters' }));
+
+    expect(await screen.findByText('Stopped sharing with Commuters.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Unshare with Commuters' })).not.toBeInTheDocument();
+  });
+
+  it('shows a login prompt and keeps the group when Unshare gets a 401', async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response('unauthorized', { status: 401 }));
+    renderShared([COMMUTERS]);
+    await openShareMenu();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unshare with Commuters' }));
+
+    expect(await screen.findByText('Log in to share this journey')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Unshare with Commuters' })).toBeInTheDocument();
+  });
+
+  it('moves a group into the Shared with list after Share, and out of the picker', async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 204 }));
+    renderShared([]);
+    await openShareMenu();
+    const [select] = await screen.findAllByLabelText('Group');
+    fireEvent.click(select!);
+    fireEvent.click(await screen.findByText('Commuters'));
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+
+    expect(await screen.findByRole('button', { name: 'Unshare with Commuters' })).toBeInTheDocument();
+    expect(await screen.findByText('Added to Commuters.')).toBeInTheDocument();
+    expect(await pickableGroups()).toEqual(['Family']);
+  });
+
+  it('takes the group back out of the list when Share fails', async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response('boom', { status: 500 }));
+    renderShared([]);
+    await openShareMenu();
+    const [select] = await screen.findAllByLabelText('Group');
+    fireEvent.click(select!);
+    fireEvent.click(await screen.findByText('Commuters'));
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+
+    expect(await screen.findByText("Couldn't share this journey. Try again.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Unshare with Commuters' })).not.toBeInTheDocument();
+    expect(await pickableGroups()).toEqual(['Commuters', 'Family']);
+  });
+
+  it('keeps a change when the menu is closed and reopened', async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 204 }));
+    renderShared([COMMUTERS]);
+    await openShareMenu();
+    fireEvent.click(screen.getByRole('button', { name: 'Unshare with Commuters' }));
+    await screen.findByText('Stopped sharing with Commuters.');
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await openShareMenu();
+    expect(screen.queryByRole('button', { name: 'Unshare with Commuters' })).not.toBeInTheDocument();
+  });
+
+  it('has no group section for a viewer with no groups and nothing shared', async () => {
+    renderShared([], []);
+    await openShareMenu();
+    expect(screen.queryByRole('heading', { name: 'Share with' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Shared with' })).not.toBeInTheDocument();
+  });
+});

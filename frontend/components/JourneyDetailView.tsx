@@ -267,7 +267,12 @@ export function JourneyDetailView({
             {journeyDisplayName(name)}
           </Title>
           {journey.isOwner && (
-            <ShareJourneyControl journeyId={journey.publicId} shareLink={journey.shareLink} origin={origin} />
+            <ShareJourneyControl
+              journeyId={journey.publicId}
+              shareLink={journey.shareLink}
+              origin={origin}
+              sharedWithGroups={journey.sharedWithGroups}
+            />
           )}
         </Group>
         <Group gap="xs">

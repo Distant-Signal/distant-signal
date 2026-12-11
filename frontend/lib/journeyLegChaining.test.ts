@@ -83,6 +83,7 @@ function journey(legs: JourneyLegDetail[]): JourneyDetail {
     legs,
     isOwner: true,
     shareLink: null,
+    sharedWithGroups: [],
   };
 }
 
