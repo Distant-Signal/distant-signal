@@ -4,9 +4,11 @@ import {
   legSearchFromDraft,
   legSearchPickBody,
   legSearchPrefill,
+  prefillDepartAfter,
   legSearchQuery,
   remindPickSearch,
 } from './legSearch';
+import { londonDateTime } from './journeyLegChaining';
 import { trainLeg } from '@/test/journeyFixtures';
 
 const leg = {
@@ -111,14 +113,73 @@ describe('legSearchPrefill: Change train on a leg never window-searched', () => 
     expect(legSearchPrefill(leg)).toMatchObject({ originCrs: 'KGX', destinationCrs: 'YRK' });
   });
 
-  it("starts at midnight when the departure is not on the leg's date", () => {
+  it("starts at the date's last minute for a departure after its midnight, still the same rail day", () => {
     const leg = { ...trainLeg(1, KGX, YRK, '2026-09-17T23:30:00Z', '2026-09-18T01:00:00Z'), serviceDate: '2026-09-17' };
+    expect(legSearchPrefill(leg)).toMatchObject({ departAfter: '23:59' });
+  });
+
+  it("starts at midnight when the departure is a day or more from the leg's date", () => {
+    const leg = { ...trainLeg(1, KGX, YRK, '2026-09-18T23:30:00Z', '2026-09-19T01:00:00Z'), serviceDate: '2026-09-17' };
     expect(legSearchPrefill(leg)).toMatchObject({ departAfter: '00:00' });
   });
 
   it('is null for a window-searched leg, which has its own search', () => {
     const leg = { ...trainLeg(1, KGX, YRK, '2026-09-17T09:00:00Z', '2026-09-17T11:00:00Z'), windowSearched: true };
     expect(legSearchPrefill(leg)).toBeNull();
+  });
+});
+
+describe('prefillDepartAfter: the rail day runs past midnight', () => {
+  const at = (serviceDate: string, instant: string) => prefillDepartAfter(serviceDate, londonDateTime(instant));
+
+  it('keeps a departure on the date as it is: 23:50', () => {
+    expect(at('2026-09-17', '2026-09-17T22:50:00Z')).toBe('23:50');
+  });
+
+  it('starts an after-midnight departure of the same rail day at the end of the date: 00:10, 03:30, 04:30', () => {
+    expect(at('2026-09-17', '2026-09-17T23:10:00Z')).toBe('23:59'); // 00:10 BST on the 18th
+    expect(at('2026-09-17', '2026-09-18T02:30:00Z')).toBe('23:59'); // 03:30 BST
+    expect(at('2026-09-17', '2026-09-18T03:30:00Z')).toBe('23:59'); // 04:30 BST
+  });
+
+  it('does not reach two dates on, nor a date before', () => {
+    expect(at('2026-09-17', '2026-09-19T00:30:00Z')).toBe('00:00');
+    expect(at('2026-09-17', '2026-09-16T10:00:00Z')).toBe('00:00');
+  });
+
+  it('starts at midnight without a departure', () => {
+    expect(prefillDepartAfter('2026-09-17', null)).toBe('00:00');
+  });
+
+  it('counts calendar dates across a month and a year end', () => {
+    expect(prefillDepartAfter('2026-12-31', { date: '2027-01-01', time: '00:10' })).toBe('23:59');
+    expect(prefillDepartAfter('2028-02-28', { date: '2028-02-29', time: '00:10' })).toBe('23:59');
+  });
+
+  it('follows London on the spring clock change (31 March 2024, 01:00 to 02:00)', () => {
+    // 00:10 GMT on the 31st, still service date the 30th.
+    expect(at('2024-03-30', '2024-03-31T00:10:00Z')).toBe('23:59');
+    // 03:30 BST on the 31st (02:30Z): after the change, same rail day of the 30th.
+    expect(at('2024-03-30', '2024-03-31T02:30:00Z')).toBe('23:59');
+    // The 31st's own 03:30 BST train.
+    expect(at('2024-03-31', '2024-03-31T02:30:00Z')).toBe('03:30');
+    // 23:50 BST on the 30th is 23:50 GMT: no shift before the change.
+    expect(at('2024-03-30', '2024-03-30T23:50:00Z')).toBe('23:50');
+  });
+
+  it('follows London on the autumn clock change (27 October 2024, 02:00 to 01:00)', () => {
+    // 23:50 BST on the 26th is 22:50Z.
+    expect(at('2024-10-26', '2024-10-26T22:50:00Z')).toBe('23:50');
+    // 00:10 BST on the 27th (23:10Z on the 26th): after midnight, same rail day.
+    expect(at('2024-10-26', '2024-10-26T23:10:00Z')).toBe('23:59');
+    // 01:30 happens twice on the 27th: BST (00:30Z) and GMT (01:30Z). Both are the 27th.
+    expect(at('2024-10-26', '2024-10-27T00:30:00Z')).toBe('23:59');
+    expect(at('2024-10-26', '2024-10-27T01:30:00Z')).toBe('23:59');
+    // 03:30 and 04:30 GMT on the 27th (03:30Z, 04:30Z).
+    expect(at('2024-10-26', '2024-10-27T03:30:00Z')).toBe('23:59');
+    expect(at('2024-10-26', '2024-10-27T04:30:00Z')).toBe('23:59');
+    // The 27th's own 04:30 GMT train.
+    expect(at('2024-10-27', '2024-10-27T04:30:00Z')).toBe('04:30');
   });
 });
 

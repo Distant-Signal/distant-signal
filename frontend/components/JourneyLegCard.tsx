@@ -11,6 +11,8 @@ import { TrainNotificationsSwitch } from './TrainNotificationsSwitch';
 import { TextLink } from './TextLink';
 import { RemoveJourneyLegButton } from './RemoveJourneyLegButton';
 import { LegReplanActions, type LegReplanContext } from './LegReplanActions';
+import { LegRecheckOffer } from './LegRecheckOffer';
+import { recheckFromLeg } from '@/lib/legRecheck';
 import { UntrackedLegCard } from './UntrackedLegCard';
 import { legActionLabel, removeLegLabel, type LegPlace } from '@/lib/legActionLabel';
 import { LegDelayRepay } from './LegDelayRepay';
@@ -147,6 +149,7 @@ export function JourneyLegCard({
   isOnlyLeg,
   replan,
   neighbours,
+  laterLegs = [],
   place = null,
 }: {
   journeyId: string;
@@ -167,6 +170,9 @@ export function JourneyLegCard({
   replan?: LegReplanContext | undefined;
   /** The legs either side, for an untracked leg's place names (DS-239). */
   neighbours?: UntrackedLegNeighbours | undefined;
+  /** Every leg after this one: after "Change train" on a leg that is not
+   * the last, the offer to re-check them. */
+  laterLegs?: readonly JourneyLegDetail[] | undefined;
   /** The leg's shown position ("Leg 2 of 3"), to name its buttons. */
   place?: LegPlace | null;
 }) {
@@ -174,6 +180,10 @@ export function JourneyLegCard({
   // A Remind-me regular day (DS-398): the pick looks around the usual train.
   const remindPick = useRemindPick();
   const [changingTrain, setChangingTrain] = useState(false);
+  // After a changed train on a leg that is not the last: the offer to
+  // re-check the legs after it, until dismissed.
+  const [recheckOffered, setRecheckOffered] = useState(false);
+  const recheckFrom = recheckFromLeg(laterLegs);
   // Backend security/bug review fix (journeys area, Medium finding 1): this
   // used to be derived from the four window bounds directly (`departAfter
   // !== null || ...`), which could never tell "this leg was deliberately
@@ -410,8 +420,17 @@ export function JourneyLegCard({
             editSearchLabel={legActionLabel('Edit search', title, place)}
             onPicked={() => {
               setChangingTrain(false);
+              setRecheckOffered(true);
               router.refresh();
             }}
+          />
+        )}
+        {isOwner && recheckOffered && recheckFrom && (
+          <LegRecheckOffer
+            journeyId={journeyId}
+            from={recheckFrom}
+            next={laterLegs[0]}
+            onDismiss={() => setRecheckOffered(false)}
           />
         )}
       </Stack>
