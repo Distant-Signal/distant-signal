@@ -23,6 +23,50 @@
   }
 }
 
+/* Each row is one link to its train, set on the destination (the cell a
+   screen reader lands on) and stretched over the whole row by its ::after,
+   so the table keeps its semantics and no link nests in another. */
+.table tbody tr {
+  position: relative;
+}
+
+/* On a phone, where the 44px target matters; the operator line already makes
+   a row about that tall, so this is a floor, not a change. */
+@media (max-width: 47.99em) {
+  .table tbody tr {
+    height: 44px;
+  }
+}
+
+.table tbody tr:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.rowLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.rowLink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.rowLink:hover {
+  text-decoration: underline;
+}
+
+.rowLink:focus-visible {
+  outline: none;
+  text-decoration: underline;
+}
+
+.rowLink:focus-visible::after {
+  outline: 2px solid var(--mantine-color-anchor);
+  outline-offset: -2px;
+}
+
 .time {
   white-space: nowrap;
 }
