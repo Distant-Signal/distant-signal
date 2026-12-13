@@ -18,7 +18,7 @@ import { searchRowDetails, searchRowSummary, searchRowTime } from '@/lib/searchR
 import { serviceNoun } from '@/lib/serviceMode';
 import { dayOffsetMarker } from '@/lib/serviceStatus';
 import { AFTER_MIDNIGHT_NOTE } from '@/lib/legSearch';
-import type { LegCandidate, LegCandidatesResponse, LineTrainSummaryLive, PredictedStart } from '@/lib/types';
+import type { LegCandidate, LegCandidatesResponse } from '@/lib/types';
 import { expectedTimesText, predictedStartHint } from '@/lib/legCandidateLive';
 import { LoadingText } from '@/components/LoadingText';
 import { describeFailure, failureFromResponse } from '@/lib/failure';
@@ -49,14 +49,7 @@ const FILTER_DEBOUNCE_MS = 250;
  * could not be made from it. `stationCrs`/`legOriginCrs`,
  * `legDestinationCrs` and `legDestinationArrival` describe the
  * TRAVELLER's leg: where they get on, where they get off, and when. */
-type CandidateRow = LegCandidate & {
-  /** The train's live state (additive on the api: absent from one that
-   * predates it, `null` with nothing live known). */
-  live?: LineTrainSummaryLive | null;
-  /** A predicted late start from the incoming working, for a train not yet
-   * reported (additive on the api, as `live`). */
-  predictedStart?: PredictedStart | null;
-};
+type CandidateRow = LegCandidate;
 type CandidatesResponse = LegCandidatesResponse;
 
 /** Exactly one of three mutually-exclusive states, mirroring

@@ -17,12 +17,39 @@ test.skip(!SESSION_COOKIE, 'set E2E_SESSION_COOKIE to the seed session');
 
 const AFTER_MIDNIGHT = 'After midnight, still the same rail day';
 
-async function mockCandidatesAndPick(page: Page): Promise<void> {
+interface Live {
+  status: 'en_route' | 'cancelled';
+  delayMinutes: number | null;
+  delayProvisional: boolean;
+  cancelled: boolean;
+  cancelReason: string | null;
+  lastReportedLocation: string | null;
+}
+
+const LATE_12: Live = {
+  status: 'en_route',
+  delayMinutes: 12,
+  delayProvisional: false,
+  cancelled: false,
+  cancelReason: null,
+  lastReportedLocation: null,
+};
+
+const CANCELLED: Live = {
+  status: 'cancelled',
+  delayMinutes: null,
+  delayProvisional: false,
+  cancelled: true,
+  cancelReason: null,
+  lastReportedLocation: null,
+};
+
+async function mockCandidatesAndPick(page: Page, lives: Record<string, Live> = {}): Promise<void> {
   const row = (uid: string, scheduled: string, arrival: string, dayOffset: number) => ({
     uid,
     scheduled,
     dayOffset,
-    live: null,
+    live: lives[uid] ?? null,
     predictedStart: null,
     destinationCrs: 'ZMB',
     originCrs: 'ZMA',
@@ -81,6 +108,32 @@ test.describe('later trains and the re-check offer', () => {
 
       await offer.getByRole('button', { name: 'Dismiss' }).click();
       await expect(page.getByText('Train changed')).toHaveCount(0);
+    } finally {
+      await deleteJourney(request, id);
+    }
+  });
+
+  test('shows a late train as expected and will not pick a cancelled one, with no axe violations', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await logIn(context);
+    const id = await createMultiLegJourney(request, 'E2E live candidates');
+    try {
+      await mockCandidatesAndPick(page, { E2EMJ2: LATE_12, E2EMJ4: CANCELLED });
+      await page.goto(`/journeys/${id}`);
+      await page
+        .locator('[id^="leg-l_"]')
+        .first()
+        .getByRole('button', { name: /^Change train/ })
+        .click();
+      const picker = page.locator('[id^="leg-l_"]:visible').first();
+      await expect(picker.getByText('Expected 09:42, arriving 10:22')).toHaveCount(1);
+      await expect(picker.getByRole('button', { name: /^Track this train: 09:30/ })).toBeEnabled();
+      await expect(picker.getByRole('button', { name: /^Track this train: 00:20/ })).toBeDisabled();
+      const results = await scanPageBothSchemes(page);
+      expect(results.violations).toEqual([]);
     } finally {
       await deleteJourney(request, id);
     }
