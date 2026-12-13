@@ -10,12 +10,18 @@ The first DS-898 comparison runs were captured on 2026-12-04 and 2026-12-05, and
 
 | Measure | Result | Phase 1 criterion (section 5.3) |
 |---|---|---|
-| Row match with the group and alias mapping | 99.6% (12-04/05 run), 99.64% (12-11/12 run) | at least 97% |
-| Forecast within 1 minute | 91.3% | at least 97% |
-| Delayed-class agreement | 97.8% | at least 98% |
+| Row match with the group and alias mapping | 99.6% (12-04/05 run, clean slots), 99.64% (12-11/12 run, toc-tolerant rerun on one evening) | at least 97% |
+| Forecast within 1 minute | 91.3% (12-04/05, clean slots); 90.8% to 91.2% (12-11/12) | at least 97% |
+| Delayed-class agreement | 97.8% (12-04/05, clean slots); 97.2% to 97.6% (12-11/12) | at least 98% |
 | Destination agreement, with groups | 96.2% | at least 99% |
 
-Cancellation counts and cancellation lag showed artefacts, and the comparison's lag figures were affected by them. The Darwin Push Port feed stalled during both capture windows (see [the snapshot design](2026-12-11-darwin-pushport-snapshot-design.md)), so neither capture is a clean test of Darwin's forecasts: the forecast and delayed-class shortfalls may come from the outages rather than the data model. The gate (DS-916) is therefore still open. Next step: recapture once Darwin has been healthy for a full day, rerun the comparison against the section 5.3 criteria, and only then start phase 1 (shadow). No code for this design exists yet.
+Notes on the table. The 12-04/05 figures come from its clean slots, measured before the Darwin Push Port feed stalled (see [the snapshot design](2026-12-11-darwin-pushport-snapshot-design.md)). The 99.64% row match for 12-11/12 is from the toc-tolerant rerun on one evening only (107 slots); the strict run gave 80.0%.
+
+The forecast and delayed-class shortfalls are not an outage effect: the clean 12-04/05 slots showed forecast within 1 minute at 91.3%, delayed-class agreement at 97.8% and a delayed symmetry of 0.17, and the 12-11/12 run reproduced almost the same numbers (symmetry 0.14 to 0.15). They are most likely a measurement artefact. The comparison sets LDBWS's last-seen estimate (the sample is a snapshot every 5 minutes) against Darwin's final state (`darwin_calls` keeps only the latest values), so Darwin keeps updating after the last LDBWS poll. The forecast differences are symmetric at plus or minus 1 minute, and Darwin-only delayed counts exceed LDBWS-only by about 6 times. These measures are to be re-measured concurrently in shadow mode (phase 1), not judged from this offline comparison.
+
+What the outages did spoil is coverage and the other figures. In the second run no 12-12 slot survived the stall filter, only the evening of 12-11 could be judged, and 39% of 12-11 Darwin services lacked an operator code because Darwin only resumed at 10:06Z. The cancellation counts and lag figures, and the touches (later-calls) agreement, are not reliable for the same reason.
+
+The destination mapping gap (airport pseudo-CRS codes, terminus versus onward destinations, group and alias pairs) is a real finding, to fix before judging destination agreement. The gate (DS-916) is therefore still open. Next step: recapture once Darwin has been healthy for a full day, treat forecast and delayed-class agreement as a shadow-phase measurement, fix the destination mapping gap and rerun the destination comparison, and only then start phase 1 (shadow). No code for this design exists yet.
 
 ## Headline findings
 
