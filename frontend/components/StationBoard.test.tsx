@@ -36,6 +36,7 @@ function departure(overrides: Partial<StationBoardDeparture>): StationBoardDepar
 function board(departures: StationBoardDeparture[], extra: Partial<Board> = {}): Board {
   return {
     crs: 'PAD',
+    liveDataAvailable: true,
     name: 'London Paddington',
     serviceDate: '2026-11-28',
     generatedAt: '2026-11-28T10:00:07Z',

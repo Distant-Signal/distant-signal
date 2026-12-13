@@ -239,6 +239,7 @@ export const JOURNEY_DETAIL_DEFAULTS = {
   regularPlan: null,
   stationBufferMinutes: null,
   leaveBy: null,
+  sharedWithGroups: [],
 } satisfies Partial<Api.JourneyDetailResponse>;
 
 /** A `JourneyListItem` (`GET /Journeys/mine`), less its ids, current leg
