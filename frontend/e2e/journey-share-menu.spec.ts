@@ -98,7 +98,7 @@ test.describe('the journey share menu and groups (logged in)', () => {
     expect(await sharedWith(request, journeyId!)).toEqual([]);
     await expect(dialog.getByRole('heading', { name: 'Shared with' })).toHaveCount(0);
 
-    await dialog.getByLabel('Group').click();
+    await dialog.getByLabel('Group', { exact: true }).click();
     await page.getByRole('option', { name: GROUP_NAME }).click();
     await dialog.getByRole('button', { name: 'Share', exact: true }).click();
 
@@ -106,7 +106,7 @@ test.describe('the journey share menu and groups (logged in)', () => {
     await expect(dialog.getByRole('button', { name: `Unshare with ${GROUP_NAME}` })).toBeVisible();
     // Every group is now shared with, so there is no picker.
     await expect(dialog.getByText('Shared with all your groups.')).toBeVisible();
-    await expect(dialog.getByLabel('Group')).toHaveCount(0);
+    await expect(dialog.getByLabel('Group', { exact: true })).toHaveCount(0);
     expect(await sharedWith(request, journeyId!)).toEqual([GROUP_ID]);
     await expectAxeClean(page);
 
@@ -118,7 +118,7 @@ test.describe('the journey share menu and groups (logged in)', () => {
     await dialog.getByRole('button', { name: `Unshare with ${GROUP_NAME}` }).click();
     await expect(dialog.getByRole('status')).toContainText(`Stopped sharing with ${GROUP_NAME}.`);
     await expect(dialog.getByRole('button', { name: `Unshare with ${GROUP_NAME}` })).toHaveCount(0);
-    await expect(dialog.getByLabel('Group')).toBeVisible();
+    await expect(dialog.getByLabel('Group', { exact: true })).toBeVisible();
     expect(await sharedWith(request, journeyId!)).toEqual([]);
     await expectAxeClean(page);
   });
