@@ -9,6 +9,7 @@ import { ScheduleRow } from './ScheduleRow';
 import { TextLink } from './TextLink';
 import { CardTitleButton, ClickableCard } from './ClickableCard';
 import { BoardGapNotes } from './BoardGapNotes';
+import { LiveDataNote } from './LiveDataNote';
 import { PlatformBadge } from './PlatformBadge';
 import { StateBadge } from './StateBadge';
 import { operatorFallbackLabel } from '@/lib/displayLabels';
@@ -295,14 +296,18 @@ export function DeparturePicker({
     );
     if (filtered.length === 0) {
       return (
-        <Text size="sm" c="dimmed">
-          No upcoming departures match the destination and/or operator you&apos;ve entered.
-          {picker.hasMore ? ' Later trains are not listed here.' : ''}
-        </Text>
+        <>
+          <LiveDataNote note={picker.live} />
+          <Text size="sm" c="dimmed">
+            No upcoming departures match the destination and/or operator you&apos;ve entered.
+            {picker.hasMore ? ' Later trains are not listed here.' : ''}
+          </Text>
+        </>
       );
     }
     return (
       <>
+        <LiveDataNote note={picker.live} />
         <Stack gap="xs" data-departure-picker-rows>
           {filtered.map((row, index) => (
             <ScheduleRow

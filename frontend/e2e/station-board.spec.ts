@@ -313,6 +313,19 @@ test.describe('the departures board', () => {
     await expectRows(page, request, 'departures', DEPARTURES);
   });
 
+  test('shows no live-data note while the feed is flowing', async ({ page, request }) => {
+    // The api's STATION_BOARD_LIVE_STALE_NOTE is the api's own setting, so the
+    // seeded stack cannot turn the note on: the note's text and as-of time are
+    // covered by components/LiveDataNote.test.tsx. This checks the field the
+    // api serves and that the page shows no note while it is true.
+    const response = await apiBoard(request, 'departures');
+    const body = (await response.json()) as { liveDataAvailable: boolean };
+    expect(body.liveDataAvailable).toBe(true);
+    await page.goto(`/stations/${CRS}`);
+    await expect(page.locator('#board')).toBeVisible();
+    await expect(page.locator('[data-live-data-note]')).toHaveCount(0);
+  });
+
   test('has the columns, the update time and the credit', async ({ page }) => {
     await page.goto(`/stations/${CRS}`);
     await expect(page.getByRole('columnheader')).toHaveText(['Time', 'Destination', 'Operator', 'Platform', 'Status']);

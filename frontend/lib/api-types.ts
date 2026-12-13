@@ -1610,6 +1610,15 @@ disrupted: boolean,
  */
 shareLink: ShareLinkResponse | null, 
 /**
+ * The groups this journey is shared into, alphabetically: the owner's
+ * own view, so the share menu can show where it already is and offer
+ * to stop. Empty for everyone but the owner (a fellow group member
+ * must not learn which OTHER groups the owner shared it into), for a
+ * share-link visitor and for a delegated caller, and only ever lists
+ * groups the owner is a member of. Additive (2026-12-11).
+ */
+sharedWithGroups: Array<LineGroupRef>, 
+/**
  * Set when the caller follows this journey (DS-146): who shared it and
  * how. Session callers only; absent otherwise.
  */
@@ -2450,6 +2459,31 @@ export type LegCandidate = { legOriginCrs: string, legDestinationCrs: string,
  * `null` when the schedule records neither.
  */
 legDestinationArrival: string | null, legDestinationArrivalDayOffset: number, legPublicDestinationArrival: string | null, legWorkingDestinationArrival: string | null, 
+/**
+ * Days after the service date's midnight at which `scheduled` falls
+ * (additive, 2026-12-11): `1` for a departure after midnight that is
+ * still the same train day, `0` otherwise. Rows come in train-day
+ * order, so the after-midnight ones are last.
+ */
+dayOffset: number, 
+/**
+ * The train's live state on the search's service date, as on
+ * `/public/trains/search` rows: its status, delay (in minutes, at its
+ * last report, not at this leg's stations) and whether it is
+ * cancelled. `null` with no live state: a future day, a train not yet
+ * running, or a failed read.
+ */
+live: LineTrainSummaryLive | null, 
+/**
+ * A predicted late start from the incoming working (DS-127), as the
+ * train view serves it: `null` unless the train has no TRUST report
+ * yet, is within three hours of departure, its previous working's
+ * delay is more than the booked turnaround absorbs, and Darwin has no
+ * forecast for this departure of its own (Darwin's supersedes it).
+ * Medium or high confidence carries `lateMinutes`; show it hedged,
+ * never as an expected time.
+ */
+predictedStart: PredictedStart | null, 
 /**
  * `null` only for a stored row without one, which `schedule-reference`
  * never writes: typed as always set.
@@ -4893,6 +4927,18 @@ arrivals?: Array<StationBoardArrival>,
  * larger `limit` (at most 30) shows more of them; there is no cursor.
  */
 hasMore: boolean, 
+/**
+ * Whether the board's live times can be trusted: `false` when the
+ * Darwin feed has been silent past the stale limit (outside its normal
+ * nightly gap), so `booked` rows mean "no live word", not "on time".
+ * Always `true` while `STATION_BOARD_LIVE_STALE_NOTE` is off.
+ */
+liveDataAvailable: boolean, 
+/**
+ * When the newest live message was received, RFC 3339 UTC; present
+ * only with the note on and a marker to report.
+ */
+liveDataAsOf?: string, 
 /**
  * The credits the data needs; republish them with it.
  */

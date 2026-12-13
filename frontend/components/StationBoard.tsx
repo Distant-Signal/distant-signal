@@ -14,6 +14,7 @@ import {
   VisuallyHidden,
 } from '@mantine/core';
 import { CheckIcon } from './CheckIcon';
+import { LiveDataNote } from './LiveDataNote';
 import { NationalRailCredit } from './NationalRailCredit';
 import { SectionTitle } from './SectionTitle';
 import { TextLink } from './TextLink';
@@ -28,6 +29,7 @@ import {
   type BoardTime,
   type OperatorOption,
 } from '@/lib/stationBoard';
+import { liveDataNote } from '@/lib/liveDataNote';
 import { stationArrivalsHref, stationDeparturesHref } from '@/lib/stationDepartures';
 import type { StationBoard as StationBoardData } from '@/lib/types';
 import classes from './StationBoard.module.css';
@@ -285,6 +287,7 @@ export function StationBoard({
         <TextLink href={`/stations/${parent.crs}`}>See all trains at {parent.name ?? parent.crs}</TextLink>
       )}
       <BoardSwitch crs={crs} kind={view.kind} operator={operator} />
+      <LiveDataNote note={liveDataNote(board)} />
       {showOperatorFilter(operators, operator, operatorRejected) && (
         // A plain GET form, so it works without JavaScript.
         <>

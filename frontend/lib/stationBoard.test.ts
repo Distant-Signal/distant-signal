@@ -243,6 +243,7 @@ describe('boardRow', () => {
 describe('boardView', () => {
   const board: StationBoard = {
     crs: 'PAD',
+    liveDataAvailable: true,
     name: 'London Paddington',
     serviceDate: '2026-11-28',
     generatedAt: '2026-11-28T10:00:07Z',
@@ -302,6 +303,7 @@ describe('operator filter', () => {
   it('puts the operator in the heading', () => {
     const board: StationBoard = {
       crs: 'PAD',
+      liveDataAvailable: true,
       name: 'London Paddington',
       serviceDate: '2026-11-28',
       generatedAt: '2026-11-28T10:00:07Z',
@@ -350,6 +352,7 @@ function arrival(overrides: Partial<StationBoardArrival> = {}): StationBoardArri
 describe('arrivals', () => {
   const arrivals: StationBoard = {
     crs: 'PAD',
+    liveDataAvailable: true,
     name: 'London Paddington',
     serviceDate: '2026-11-28',
     generatedAt: '2026-11-28T10:00:07Z',
@@ -534,6 +537,7 @@ describe('hasMore', () => {
     boardView(
       {
         crs: 'PAD',
+        liveDataAvailable: true,
         name: 'London Paddington',
         serviceDate: '2026-11-28',
         generatedAt: '2026-11-28T10:00:07Z',

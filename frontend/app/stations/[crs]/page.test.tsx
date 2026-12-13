@@ -170,6 +170,7 @@ describe('StationDisruptionPage -- outage behaviour', () => {
   describe('departures board', () => {
     const board: StationBoard = {
       crs: 'KGX',
+      liveDataAvailable: true,
       name: 'London Kings Cross',
       serviceDate: '2026-11-28',
       generatedAt: '2026-11-28T10:00:07Z',

@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 import { addCalendarDays, nowInLondon, londonToday, LONDON_TZ } from '@/lib/londonWallClock';
 import type * as Api from '@/lib/api-types';
+import { liveDataNote, type LiveDataNoteInfo } from '@/lib/liveDataNote';
 
 /** The track form's departure picker: the two wire shapes it lists (the
  * live board and the timetable), the filters that narrow them, and the
@@ -201,7 +202,7 @@ export const BOARD_PICKER_LIMIT = 30;
 export async function fetchBoardPickerRows(
   crs: string,
   signal: AbortSignal,
-): Promise<{ rows: BoardPickerRow[]; hasMore: boolean } | null> {
+): Promise<{ rows: BoardPickerRow[]; hasMore: boolean; live: LiveDataNoteInfo | null } | null> {
   let res: Response;
   try {
     res = await fetch(`/api/stations/${crs}/board?limit=${BOARD_PICKER_LIMIT}`, { signal });
@@ -213,7 +214,7 @@ export async function fetchBoardPickerRows(
   try {
     const body = (await res.json()) as Partial<Api.StationBoard> | null;
     if (!body || !Array.isArray(body.departures)) return null;
-    return { rows: body.departures, hasMore: body.hasMore === true };
+    return { rows: body.departures, hasMore: body.hasMore === true, live: liveDataNote(body) };
   } catch (error) {
     if (signal.aborted) throw error;
     return null;
@@ -302,7 +303,7 @@ export type ScheduleDepartureRow = Api.ScheduleDepartureRow;
  * Each CIF row carries the `serviceDate` of the bucket it was fetched from
  * (`CifPickerRow`). */
 export type Picker =
-  | { source: 'board'; rows: BoardPickerRow[]; hasMore: boolean }
+  | { source: 'board'; rows: BoardPickerRow[]; hasMore: boolean; live?: LiveDataNoteInfo | null }
   | { source: 'ldbws'; rows: DepartureRow[]; gaps?: BoardGaps | undefined }
   | { source: 'cif'; rows: CifPickerRow[]; live?: CifFallbackReason }
   | 'unavailable'

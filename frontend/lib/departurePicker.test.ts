@@ -100,6 +100,23 @@ describe('fetchBoardPickerRows', () => {
     expect(result?.hasMore).toBe(true);
   });
 
+  it('carries the live-times note only when the api says they are unavailable', async () => {
+    const ask = async (extra: object) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() =>
+          Promise.resolve(new Response(JSON.stringify({ departures: [boardRow({})], hasMore: false, ...extra }))),
+        ),
+      );
+      return fetchBoardPickerRows('PAD', signal);
+    };
+    expect((await ask({}))?.live).toBeNull();
+    expect((await ask({ liveDataAvailable: true }))?.live).toBeNull();
+    expect((await ask({ liveDataAvailable: false, liveDataAsOf: '2026-07-01T11:05:00Z' }))?.live).toEqual({
+      asOf: '2026-07-01T11:05:00Z',
+    });
+  });
+
   it('is null for a 404, a 503, a non-board body and a network error', async () => {
     for (const respond of [
       () => Promise.resolve(new Response('', { status: 404 })),
