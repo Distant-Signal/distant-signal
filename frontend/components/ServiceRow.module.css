@@ -155,8 +155,10 @@ a.row:focus-visible,
   font-weight: 600;
 }
 
+/* The orange light-variant text colour, pinned in app/globals.css to >= 4.5:1
+   on white (the plain orange text colour is 2.57:1). */
 .late {
-  color: var(--mantine-color-orange-text);
+  color: var(--ds-delay-late-text);
   font-weight: 600;
 }
 
