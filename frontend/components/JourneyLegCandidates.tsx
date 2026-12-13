@@ -17,6 +17,7 @@ import { NO_TIME } from '@/lib/dateFormat';
 import { searchRowDetails, searchRowSummary, searchRowTime } from '@/lib/searchRow';
 import { serviceNoun } from '@/lib/serviceMode';
 import { dayOffsetMarker } from '@/lib/serviceStatus';
+import { AFTER_MIDNIGHT_NOTE } from '@/lib/legSearch';
 import type { LegCandidate, LegCandidatesResponse } from '@/lib/types';
 import { LoadingText } from '@/components/LoadingText';
 import { describeFailure, failureFromResponse } from '@/lib/failure';
@@ -508,9 +509,13 @@ function CandidateRowView({
   const time = searchRowTime(row);
   const arrival = legArrival(row);
   const nextDay = dayOffsetMarker(row.legDestinationArrivalDayOffset);
+  // After the service date's midnight, still the same train day (the api
+  // runs the list in train-day order, so these come last).
+  const afterMidnight = row.dayOffset >= 1;
   const destination = train.destination?.name ?? train.destination?.crs;
   const spoken = [
     destination ? `${time ?? NO_TIME} to ${destination}` : (time ?? NO_TIME),
+    afterMidnight && AFTER_MIDNIGHT_NOTE.toLowerCase(),
     arrival && `arriving ${arrival}${nextDay ? ` (${nextDay.spoken})` : ''}`,
   ]
     .filter(Boolean)
@@ -518,6 +523,7 @@ function CandidateRowView({
   const noun = serviceNoun(train.serviceMode).toLowerCase();
   const operatorNames = useOperatorNames();
   const details = [
+    afterMidnight && AFTER_MIDNIGHT_NOTE,
     `${serviceNoun(train.serviceMode)} ${row.uid}`,
     searchRowDetails(row),
     row.operator ? operatorNameAndCode(ownValue(operatorNames, row.operator), row.operator) : null,
