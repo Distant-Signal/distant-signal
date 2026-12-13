@@ -150,8 +150,10 @@ a.row:focus-visible,
   gap: var(--mantine-spacing-xs);
 }
 
+/* The severe severity text, pinned in app/globals.css to >= 4.5:1 on white
+   (the plain red text colour is 3.28:1). */
 .cancelled {
-  color: var(--mantine-color-red-text);
+  color: var(--ds-severity-severe-text);
   font-weight: 600;
 }
 
