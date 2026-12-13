@@ -19,6 +19,7 @@ import { serviceNoun } from '@/lib/serviceMode';
 import { dayOffsetMarker } from '@/lib/serviceStatus';
 import { AFTER_MIDNIGHT_NOTE } from '@/lib/legSearch';
 import type { LegCandidate, LegCandidatesResponse } from '@/lib/types';
+import { expectedTimesText, predictedStartHint } from '@/lib/legCandidateLive';
 import { LoadingText } from '@/components/LoadingText';
 import { describeFailure, failureFromResponse } from '@/lib/failure';
 import { legSearchPickBody, legSearchQuery, type LegSearch } from '@/lib/legSearch';
@@ -522,8 +523,11 @@ function CandidateRowView({
     .join(', ');
   const noun = serviceNoun(train.serviceMode).toLowerCase();
   const operatorNames = useOperatorNames();
+  const cancelled = row.live?.cancelled === true;
   const details = [
     afterMidnight && AFTER_MIDNIGHT_NOTE,
+    expectedTimesText(row.live, time, arrival, row.legDestinationArrivalDayOffset),
+    predictedStartHint(row.predictedStart, row.live),
     `${serviceNoun(train.serviceMode)} ${row.uid}`,
     searchRowDetails(row),
     row.operator ? operatorNameAndCode(ownValue(operatorNames, row.operator), row.operator) : null,
@@ -548,7 +552,7 @@ function CandidateRowView({
           <Button
             size="xs"
             loading={picking === row.uid}
-            disabled={picking !== null}
+            disabled={picking !== null || cancelled}
             onClick={onPick}
             aria-label={`Track this ${noun}: ${spoken}`}
           >
