@@ -150,10 +150,11 @@ a.row:focus-visible,
   gap: var(--mantine-spacing-xs);
 }
 
-/* The severe severity text, pinned in app/globals.css to >= 4.5:1 on white
-   (the plain red text colour is 3.28:1). */
+/* The red light-variant text colour, pinned in app/globals.css to >= 4.5:1 on
+   white and on the pale grape of a card that needs action (the plain red text
+   colour is 3.28:1 on white). */
 .cancelled {
-  color: var(--ds-severity-severe-text);
+  color: var(--mantine-color-red-light-color);
   font-weight: 600;
 }
 
