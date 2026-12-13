@@ -170,6 +170,22 @@ test.describe('Plan a journey', () => {
     }
   });
 
+  // The default for the cap follows the results mode (the api's own default:
+  // 8 for Compare options). Needs no plan request.
+  for (const [results, label] of [
+    ['options', 'Compare options'],
+    ['fastest', 'Fastest'],
+  ] as const) {
+    test(`names the api's default change cap for ${label}`, async ({ page }) => {
+      await page.goto(`/plan?origin=ZEA&destination=ZEC&results=${results}`);
+      await page.getByRole('button', { name: /^Advanced options/ }).click();
+      const cap = page.getByRole('combobox', { name: 'Most changes' });
+      await expect(cap).toBeVisible();
+      const expected = results === 'options' ? 'Default (8)' : /^Default \(\d+\)$/;
+      await expect(cap.locator('option[value=""]')).toHaveText(expected);
+    });
+  }
+
   test('arrow keys move between the options', async ({ page }) => {
     await page.goto('/plan');
     const plan = entryModes(page).getByRole('radio', { name: 'Plan a route for me' });
