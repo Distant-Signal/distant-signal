@@ -83,6 +83,12 @@ describe('DataFreshnessInfo', () => {
   describe('live train data row', () => {
     const open = () => fireEvent.mouseEnter(screen.getByRole('button', { name: 'Data freshness' }));
 
+    // Row labels and group headings in document order.
+    const rowOrder = () =>
+      Array.from(document.querySelectorAll('.mantine-Tooltip-tooltip p'))
+        .map((el) => /^(Great Britain|Ireland|[^:]+:)/.exec(el.textContent)?.[0])
+        .filter((label): label is string => label !== undefined);
+
     afterEach(() => {
       vi.useRealTimers();
     });
@@ -116,6 +122,57 @@ describe('DataFreshnessInfo', () => {
       const row = await screen.findByText(/^Live train data:/);
       expect(row.textContent).toBe('Live train data: just now');
       expect(row.textContent).not.toMatch(/future/);
+    });
+
+    it('reads a time far in the future as just now, never a negative or odd value', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T12:00:00Z') });
+      renderWithMantine(<DataFreshnessInfo freshness={{ ...freshness, darwin_pushport: '2026-12-18T12:00:00Z' }} />);
+      open();
+      const row = await screen.findByText(/^Live train data:/);
+      expect(row.textContent).toBe('Live train data: just now');
+    });
+
+    it('lists the row in the plain list when there is no Ireland group', async () => {
+      renderWithMantine(<DataFreshnessInfo freshness={{ ...freshness, darwin_pushport: '2026-12-15T07:00:00Z' }} />);
+      open();
+      await screen.findByText(/^Live train data:/);
+      expect(screen.queryByText('Great Britain')).not.toBeInTheDocument();
+      expect(screen.queryByText('Ireland')).not.toBeInTheDocument();
+      expect(rowOrder()).toEqual([
+        'Stations:',
+        'Operators:',
+        'Incidents:',
+        'TfL:',
+        'Schedule feed:',
+        'Network Rail CORPUS:',
+        'Live train data:',
+      ]);
+    });
+
+    it('puts the row under Great Britain, after CORPUS and before the Ireland heading', async () => {
+      renderWithMantine(
+        <DataFreshnessInfo
+          freshness={{
+            ...freshness,
+            darwin_pushport: '2026-12-15T07:00:00Z',
+            irish_rail_live: '2026-12-15T09:00:00Z',
+          }}
+        />,
+      );
+      open();
+      await screen.findByText('Ireland');
+      expect(rowOrder()).toEqual([
+        'Great Britain',
+        'Stations:',
+        'Operators:',
+        'Incidents:',
+        'TfL:',
+        'Schedule feed:',
+        'Network Rail CORPUS:',
+        'Live train data:',
+        'Ireland',
+        'Irish Rail live:',
+      ]);
     });
 
     it('leaves the other rows as they were', async () => {
