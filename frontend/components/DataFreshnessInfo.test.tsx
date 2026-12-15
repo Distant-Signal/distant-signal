@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent, createEvent } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
 import { DataFreshnessInfo } from './DataFreshnessInfo';
@@ -14,6 +14,7 @@ const freshness: DataFreshness = {
   irish_rail_timetable: null,
   irish_rail_live: null,
   northern_ireland_stations: null,
+  darwin_pushport: null,
 };
 
 describe('DataFreshnessInfo', () => {
@@ -77,6 +78,56 @@ describe('DataFreshnessInfo', () => {
     renderWithMantine(<DataFreshnessInfo freshness={{ ...freshness, corpus: null }} />);
     fireEvent.mouseEnter(screen.getByRole('button', { name: 'Data freshness' }));
     expect(await screen.findByText(/^Network Rail CORPUS: not yet received/)).toBeInTheDocument();
+  });
+
+  describe('live train data row', () => {
+    const open = () => fireEvent.mouseEnter(screen.getByRole('button', { name: 'Data freshness' }));
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('shows when live train data last arrived, however old', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T12:00:00Z') });
+      renderWithMantine(<DataFreshnessInfo freshness={{ ...freshness, darwin_pushport: '2026-12-15T07:00:00Z' }} />);
+      open();
+      const row = await screen.findByText(/^Live train data:/);
+      expect(row.textContent).not.toMatch(/not yet received/);
+      expect(row.textContent).toBe('Live train data: 5 hr ago');
+    });
+
+    it('shows "not yet received" for null', async () => {
+      renderWithMantine(<DataFreshnessInfo freshness={{ ...freshness, darwin_pushport: null }} />);
+      open();
+      expect(await screen.findByText('Live train data: not yet received')).toBeInTheDocument();
+    });
+
+    it('shows "not yet received" when an older api omits the field', async () => {
+      const { darwin_pushport: _omitted, ...older } = freshness;
+      renderWithMantine(<DataFreshnessInfo freshness={older as DataFreshness} />);
+      open();
+      expect(await screen.findByText('Live train data: not yet received')).toBeInTheDocument();
+    });
+
+    it('reads a time in the future as just now', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T12:00:00Z') });
+      renderWithMantine(<DataFreshnessInfo freshness={{ ...freshness, darwin_pushport: '2026-12-15T12:02:00Z' }} />);
+      open();
+      const row = await screen.findByText(/^Live train data:/);
+      expect(row.textContent).toBe('Live train data: just now');
+      expect(row.textContent).not.toMatch(/future/);
+    });
+
+    it('leaves the other rows as they were', async () => {
+      renderWithMantine(<DataFreshnessInfo freshness={{ ...freshness, darwin_pushport: '2026-12-15T07:00:00Z' }} />);
+      open();
+      expect(await screen.findByText(/^Stations:/)).toBeInTheDocument();
+      expect(screen.getByText(/^Operators:/)).toBeInTheDocument();
+      expect(screen.getByText(/^Incidents: never fetched/)).toBeInTheDocument();
+      expect(screen.getByText(/^TfL:/)).toBeInTheDocument();
+      expect(screen.getByText(/^Schedule feed:/)).toBeInTheDocument();
+      expect(screen.getByText(/^Network Rail CORPUS:/)).toBeInTheDocument();
+    });
   });
 
   it('shows the freshness rows on a touch tap, not just mouse hover', async () => {

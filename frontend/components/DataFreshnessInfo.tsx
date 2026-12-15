@@ -4,7 +4,8 @@ import { LastUpdated } from './LastUpdated';
 import type { DataFreshness } from '@/lib/types';
 
 /** `missing` is what a source with no timestamp yet shows: the polled
- * feeds say "never fetched", a pushed delivery (CORPUS) "not yet received".
+ * feeds say "never fetched", a pushed delivery (CORPUS, live train data)
+ * "not yet received".
  * `undefined` (an older api that doesn't send the field) reads as missing. */
 function freshnessRow(label: string, timestamp: string | null | undefined, missing = 'never fetched') {
   if (timestamp === null || timestamp === undefined) {
@@ -37,14 +38,20 @@ function groupHeading(label: string) {
 
 /** Nav-bar info icon for the freshness of the data sources behind
  * `/public/freshness` (the polled reference and status feeds, the CIF
- * schedule feed and the Network Rail CORPUS extract, then, under an
- * "Ireland" heading, whichever island-of-Ireland feeds have reported) (as opposed to `LastUpdated` on each line card, which
+ * schedule feed, the Network Rail CORPUS extract and when live train data
+ * last arrived, then, under an "Ireland" heading, whichever island-of-Ireland
+ * feeds have reported) (as opposed to `LastUpdated` on each line card, which
  * shows when that line's own status was last computed). Same
  * `ActionIcon` + `Tooltip` pattern as `LineDefinitionTooltip`. Each row
  * reuses `LastUpdated` with `withTooltip={false}` — nesting a
  * `Tooltip`-wrapped element inside this outer `Tooltip`'s own `label`
  * wouldn't be hoverable (the outer tooltip closes as the pointer leaves
- * the icon), so only the outer tooltip shows on hover here. */
+ * the icon), so only the outer tooltip shows on hover here.
+ *
+ * The "Live train data" row is always shown, however old: the api keeps the
+ * last message time, so a stalled feed reads as e.g. "5 hr ago". The api
+ * can report a time up to two minutes ahead of the browser's clock, which
+ * `LastUpdated`'s relative time clamps to "just now". */
 export function DataFreshnessInfo({ freshness }: { freshness: DataFreshness }) {
   const irelandRows = IRELAND_SOURCES.flatMap(([label, field]) => {
     // `?? null`: an older api leaves the field out altogether.
@@ -65,6 +72,7 @@ export function DataFreshnessInfo({ freshness }: { freshness: DataFreshness }) {
           {freshnessRow('TfL', freshness.tfl)}
           {freshnessRow('Schedule feed', freshness.schedule_feed)}
           {freshnessRow('Network Rail CORPUS', freshness.corpus, 'not yet received')}
+          {freshnessRow('Live train data', freshness.darwin_pushport, 'not yet received')}
           {grouped && (
             <Stack gap={2} mt={6} key="ireland">
               {groupHeading('Ireland')}
