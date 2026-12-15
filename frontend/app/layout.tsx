@@ -190,6 +190,7 @@ const UNAVAILABLE_FRESHNESS: DataFreshness = {
   irish_rail_timetable: null,
   irish_rail_live: null,
   northern_ireland_stations: null,
+  darwin_pushport: null,
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
