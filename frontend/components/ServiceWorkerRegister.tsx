@@ -22,7 +22,7 @@ import { useMounted } from '@mantine/hooks';
  * degrade-quietly shape the root layout's own two fetches already use for
  * a failure in a layout with no route-level error.tsx: `NavBarWithSession`
  * falls back to a logged-out session and the freshness call falls back to
- * `UNAVAILABLE_FRESHNESS` (both in app/layout.tsx). A broken registration must never break the page it's
+ * `null` (the panel's one failure line), both in app/layout.tsx. A broken registration must never break the page it's
  * mounted on; the app functions identically to today (no offline
  * support, no asset precaching) if this fails.
  *

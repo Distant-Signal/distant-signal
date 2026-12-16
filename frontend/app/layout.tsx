@@ -135,7 +135,7 @@ export const viewport: Viewport = {
 // it needs to read its outcome.
 // The nav's "Ask about trains" (/chat) entry follows the session alone:
 // every logged-in user gets the chat, so it needs no request of its own.
-async function NavBarWithSession({ freshness }: { freshness: DataFreshness }) {
+async function NavBarWithSession({ freshness }: { freshness: DataFreshness | null }) {
   // `getTransitNetworks()` never throws ([] on failure) and is cached for
   // five minutes, so the "Trams and metros" entry costs no round trip on most renders.
   const [session, transitNetworks] = await Promise.all([getSessionOrLoggedOut(), getTransitNetworks()]);
@@ -170,8 +170,8 @@ async function NavBarWithSession({ freshness }: { freshness: DataFreshness }) {
  * freshness tooltip that takes longer than 2s to answer is not worth
  * holding first paint for -- timing out here is not a lost cause, it is
  * the "backend unreachable" signal, which is exactly what
- * ConnectivityMonitor needs and what the nav's "never fetched" fallback
- * already renders honestly.
+ * ConnectivityMonitor needs, and what the nav's "Couldn't load data
+ * freshness" line already renders honestly.
  *
  * Also reused below for the `getMyGroups()` prefetch that hydrates
  * `GroupSummariesProvider`: same in-cluster `api` service, same "an
@@ -180,24 +180,11 @@ async function NavBarWithSession({ freshness }: { freshness: DataFreshness }) {
  * the same value would just be two numbers to keep in sync by hand. */
 const FRESHNESS_TIMEOUT_MS = 2_000;
 
-const UNAVAILABLE_FRESHNESS: DataFreshness = {
-  stations: null,
-  tocs: null,
-  incidents: null,
-  tfl: null,
-  schedule_feed: null,
-  corpus: null,
-  irish_rail_timetable: null,
-  irish_rail_live: null,
-  northern_ireland_stations: null,
-  darwin_pushport: null,
-};
-
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // A root layout has no route-level `error.tsx` boundary (that only
   // catches errors in child segments), so an uncaught fetch failure here
-  // would take down every page rather than just one -- fall back to an
-  // all-"never fetched" state instead. Unchanged in substance from the
+  // would take down every page rather than just one -- fall back to a
+  // null freshness (the panel's one failure line) instead. Unchanged in substance from the
   // previous `.catch()` on this same call; the only addition is that we
   // now also record *whether* it fell back, which is the
   // backend-reachability signal ConnectivityMonitor debounces.
@@ -225,13 +212,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // default and on any failure (it never throws), bounded like the above.
   const transitPromise = getTransitNetworks({ signal: AbortSignal.timeout(FRESHNESS_TIMEOUT_MS) });
 
-  let freshness: DataFreshness;
+  // `null` when the fetch failed: the nav's panel says so in one line.
+  let freshness: DataFreshness | null;
   let backendReachable: boolean;
   try {
     freshness = await getDataFreshness({ signal: AbortSignal.timeout(FRESHNESS_TIMEOUT_MS) });
     backendReachable = true;
   } catch {
-    freshness = UNAVAILABLE_FRESHNESS;
+    freshness = null;
     backendReachable = false;
   }
   // By now `getDataFreshness` has already taken at least one in-cluster

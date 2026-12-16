@@ -106,7 +106,8 @@ export function AppNavBar({
   transitOn = false,
 }: {
   session: SessionInfo;
-  freshness: DataFreshness;
+  /** `null` when the freshness fetch failed. */
+  freshness: DataFreshness | null;
   /** Whether the api serves any transit network: the bar and the drawer
    * then both list "Trams and metros". Defaults to `false`, i.e. "not
    * shown"; `app/layout.tsx` passes it to the `<Suspense>` fallback as well
