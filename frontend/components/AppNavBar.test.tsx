@@ -28,6 +28,8 @@ const freshness: DataFreshness = {
   irish_rail_live: null,
   northern_ireland_stations: null,
   darwin_pushport: null,
+  station_samples: null,
+  timetables_published: null,
 };
 
 const loggedOut: SessionInfo = {

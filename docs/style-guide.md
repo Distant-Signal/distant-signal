@@ -667,6 +667,11 @@ used, rather than as a literal in a component.
   grape for product notices and information. No blue alerts.
 - **LastUpdated / DataFreshnessInfo**: relative time re-rendered every 30s,
   exact London time in a tooltip; SSR shows the absolute time until mounted.
+  A row past its expected age (`DataFreshnessInfo`'s `GROUPS`) ends ", late"
+  in words and takes the tooltip's full-contrast text, decided only after
+  mount; live train data and station boards are exempt for an age under 90
+  minutes across the 02:00 to 03:00 UTC lull. When the freshness fetch fails
+  the panel is one line, "Couldn't load data freshness. Try again."
 - **List search and filters** (`components/ListFilterBar.tsx`): one
   row, search on the left and a default-variant "Filters" button on the
   right with a count badge of active filters. Search is never hidden

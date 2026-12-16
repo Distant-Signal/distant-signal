@@ -1,32 +1,114 @@
 import { ActionIcon, Stack, Text, Tooltip } from '@mantine/core';
 import { InfoIcon } from './InfoIcon';
 import { LastUpdated } from './LastUpdated';
+import { describeFailure } from '@/lib/failure';
 import type { DataFreshness } from '@/lib/types';
 
-/** `missing` is what a source with no timestamp yet shows: the polled
- * feeds say "never fetched", a pushed delivery (CORPUS, live train data)
- * "not yet received".
- * `undefined` (an older api that doesn't send the field) reads as missing. */
-function freshnessRow(label: string, timestamp: string | null | undefined, missing = 'never fetched') {
-  if (timestamp === null || timestamp === undefined) {
+interface Source {
+  label: string;
+  field: keyof DataFreshness;
+  /** What a source with no timestamp yet shows. */
+  missing: 'never fetched' | 'not yet received';
+  /** How old it may get before the row reads ", late". */
+  maxAgeMinutes: number;
+  /** Live feeds that go quiet around 02:00 to 03:00 UTC (see `isLate`). */
+  lullGraceMinutes?: number;
+}
+
+const LIVE_MINUTES = 15;
+const LULL_GRACE_MINUTES = 90;
+const TIMETABLE_MINUTES = 30 * 60;
+const REFERENCE_MINUTES = 2 * 24 * 60;
+
+const GROUPS: readonly { heading: string; sources: readonly Source[] }[] = [
+  {
+    heading: 'Live',
+    sources: [
+      {
+        label: 'Live train data',
+        field: 'darwin_pushport',
+        missing: 'not yet received',
+        maxAgeMinutes: LIVE_MINUTES,
+        lullGraceMinutes: LULL_GRACE_MINUTES,
+      },
+      {
+        label: 'Station boards',
+        field: 'station_samples',
+        missing: 'not yet received',
+        maxAgeMinutes: LIVE_MINUTES,
+        lullGraceMinutes: LULL_GRACE_MINUTES,
+      },
+      { label: 'Incidents', field: 'incidents', missing: 'never fetched', maxAgeMinutes: LIVE_MINUTES },
+      { label: 'Tube and TfL line status', field: 'tfl', missing: 'never fetched', maxAgeMinutes: LIVE_MINUTES },
+    ],
+  },
+  {
+    heading: 'Timetables',
+    sources: [
+      {
+        label: 'Timetables published',
+        field: 'timetables_published',
+        missing: 'not yet received',
+        maxAgeMinutes: TIMETABLE_MINUTES,
+      },
+      {
+        label: 'Timetable files received',
+        field: 'schedule_feed',
+        missing: 'not yet received',
+        maxAgeMinutes: TIMETABLE_MINUTES,
+      },
+    ],
+  },
+  {
+    heading: 'Reference',
+    sources: [
+      { label: 'Stations', field: 'stations', missing: 'never fetched', maxAgeMinutes: REFERENCE_MINUTES },
+      { label: 'Operators', field: 'tocs', missing: 'never fetched', maxAgeMinutes: REFERENCE_MINUTES },
+    ],
+  },
+];
+
+/** The island-of-Ireland feeds, in display order. Each runs
+ * only where an install turns it on, and the api reports `null` until it
+ * first reports (`undefined` from an older api that predates the fields), so
+ * a missing one is left out rather than shown as "never fetched" for good. */
+const IRELAND_SOURCES: readonly Source[] = [
+  {
+    label: 'Irish Rail timetable',
+    field: 'irish_rail_timetable',
+    missing: 'never fetched',
+    maxAgeMinutes: REFERENCE_MINUTES,
+  },
+  { label: 'Irish Rail live', field: 'irish_rail_live', missing: 'never fetched', maxAgeMinutes: 30 },
+  {
+    label: 'NI Railways stations',
+    field: 'northern_ireland_stations',
+    missing: 'never fetched',
+    maxAgeMinutes: REFERENCE_MINUTES,
+  },
+];
+
+/** `undefined` (an older api that doesn't send the field) reads as missing. */
+function freshnessRow(freshness: DataFreshness, source: Source) {
+  const timestamp = freshness[source.field] ?? null;
+  if (timestamp === null) {
     return (
-      <Text size="xs" c="dimmed" key={label}>
-        {label}: {missing}
+      <Text size="xs" c="dimmed" key={source.label}>
+        {source.label}: {source.missing}
       </Text>
     );
   }
-  return <LastUpdated key={label} timestamp={timestamp} label={`${label}:`} withTooltip={false} />;
+  return (
+    <LastUpdated
+      key={source.label}
+      timestamp={timestamp}
+      label={`${source.label}:`}
+      withTooltip={false}
+      maxAgeMinutes={source.maxAgeMinutes}
+      lullGraceMinutes={source.lullGraceMinutes}
+    />
+  );
 }
-
-/** The island-of-Ireland feeds, in display order. Each runs only where an
- * install turns it on, and the api reports `null` until it first reports
- * (`undefined` from an older api that predates the fields), so a missing
- * one is left out rather than shown as "never fetched" for good. */
-const IRELAND_SOURCES = [
-  ['Irish Rail timetable', 'irish_rail_timetable'],
-  ['Irish Rail live', 'irish_rail_live'],
-  ['NI Railways stations', 'northern_ireland_stations'],
-] as const satisfies readonly (readonly [string, keyof DataFreshness])[];
 
 function groupHeading(label: string) {
   return (
@@ -37,49 +119,58 @@ function groupHeading(label: string) {
 }
 
 /** Nav-bar info icon for the freshness of the data sources behind
- * `/public/freshness` (the polled reference and status feeds, the CIF
- * schedule feed, the Network Rail CORPUS extract and when live train data
- * last arrived, then, under an "Ireland" heading, whichever island-of-Ireland
- * feeds have reported) (as opposed to `LastUpdated` on each line card, which
- * shows when that line's own status was last computed). Same
- * `ActionIcon` + `Tooltip` pattern as `LineDefinitionTooltip`. Each row
- * reuses `LastUpdated` with `withTooltip={false}` — nesting a
- * `Tooltip`-wrapped element inside this outer `Tooltip`'s own `label`
- * wouldn't be hoverable (the outer tooltip closes as the pointer leaves
- * the icon), so only the outer tooltip shows on hover here.
+ * `/public/freshness`, grouped Live (train data, station boards, incidents,
+ * line status), Timetables (published, files received) and Reference
+ * (stations, operators), then Ireland when any of its feeds has reported
+ * (as opposed to `LastUpdated` on each line card, which shows when that
+ * line's own status was last computed). Headings appear only when more
+ * than one group has rows. Same `ActionIcon` + `Tooltip` pattern as
+ * `LineDefinitionTooltip`. Each row reuses `LastUpdated` with
+ * `withTooltip={false}`: nesting a `Tooltip`-wrapped element inside this
+ * outer `Tooltip`'s own `label` wouldn't be hoverable (the outer tooltip
+ * closes as the pointer leaves the icon), so only the outer tooltip shows
+ * on hover here.
  *
- * The "Live train data" row is always shown, however old: the api keeps the
- * last message time, so a stalled feed reads as e.g. "5 hr ago". The api
- * can report a time up to two minutes ahead of the browser's clock, which
- * `LastUpdated`'s relative time clamps to "just now". */
-export function DataFreshnessInfo({ freshness }: { freshness: DataFreshness }) {
-  const irelandRows = IRELAND_SOURCES.flatMap(([label, field]) => {
-    // `?? null`: an older api leaves the field out altogether.
-    const timestamp = freshness[field] ?? null;
-    return timestamp === null ? [] : [freshnessRow(label, timestamp)];
-  });
-  // Headings only when there is a second group to tell apart: an install
-  // without the Irish feeds keeps the single plain list.
-  const grouped = irelandRows.length > 0;
+ * A row is always shown, however old: the api keeps the last time, so a
+ * stalled feed reads as e.g. "Live train data: 5 hr ago, late" (the
+ * expected ages are in `GROUPS`; `LastUpdated` decides after mount). The
+ * api can report a time up to two minutes ahead of the browser's clock,
+ * which `LastUpdated`'s relative time clamps to "just now".
+ *
+ * `freshness` is `null` when the freshness fetch failed (`app/layout.tsx`);
+ * the panel then says so in one line rather than listing every source as
+ * never fetched. */
+export function DataFreshnessInfo({ freshness }: { freshness: DataFreshness | null }) {
+  const groups =
+    freshness === null
+      ? []
+      : [
+          ...GROUPS.map(({ heading, sources }) => ({ heading, rows: sources.map((s) => freshnessRow(freshness, s)) })),
+          {
+            heading: 'Ireland',
+            // `?? null`: an older api leaves the field out altogether.
+            rows: IRELAND_SOURCES.filter((s) => (freshness[s.field] ?? null) !== null).map((s) =>
+              freshnessRow(freshness, s),
+            ),
+          },
+        ].filter((group) => group.rows.length > 0);
+  // Headings only when there is a second group to tell apart.
+  const headed = groups.length > 1;
   return (
     <Tooltip
       label={
-        <Stack gap={2}>
-          {grouped && groupHeading('Great Britain')}
-          {freshnessRow('Stations', freshness.stations)}
-          {freshnessRow('Operators', freshness.tocs)}
-          {freshnessRow('Incidents', freshness.incidents)}
-          {freshnessRow('TfL', freshness.tfl)}
-          {freshnessRow('Schedule feed', freshness.schedule_feed)}
-          {freshnessRow('Network Rail CORPUS', freshness.corpus, 'not yet received')}
-          {freshnessRow('Live train data', freshness.darwin_pushport, 'not yet received')}
-          {grouped && (
-            <Stack gap={2} mt={6} key="ireland">
-              {groupHeading('Ireland')}
-              {irelandRows}
-            </Stack>
-          )}
-        </Stack>
+        freshness === null ? (
+          <Text size="xs">{describeFailure('load', 'data freshness')}</Text>
+        ) : (
+          <Stack gap={6}>
+            {groups.map(({ heading, rows }) => (
+              <Stack gap={2} key={heading}>
+                {headed && groupHeading(heading)}
+                {rows}
+              </Stack>
+            ))}
+          </Stack>
+        )
       }
       multiline
       maw={280}

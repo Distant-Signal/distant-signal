@@ -101,6 +101,12 @@ describe('backend reachability threading', () => {
     expect(source).toMatch(/backendReachable = false/);
   });
 
+  it('hands the nav a null freshness, not an all-never-fetched object, when the fetch fails', () => {
+    const source = readFileSync('app/layout.tsx', 'utf8');
+    expect(source).toMatch(/freshness = null;/);
+    expect(source).not.toMatch(/UNAVAILABLE_FRESHNESS/);
+  });
+
   it('passes the freshness straight into the nav bar rather than streaming it', () => {
     // The load-bearing structural point: a streamed freshness
     // fetch resolves after RootLayout has returned, so its outcome could
