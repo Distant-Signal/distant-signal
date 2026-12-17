@@ -8,9 +8,23 @@ import type { ReliabilityJourney, ReliabilityTrain } from './types';
  * (a cancellation, a missed connection) as a cancellation of its own. A
  * train the caller chose to leave, or missed themselves, isn't in it. */
 
-/** A train in the punctuality figures: a recorded delay, or cancelled. */
+/** Whether a train's `delayMinutes` is a measured final delay. A
+ * provisional delay is the running-delay forecast (a leg not recorded, or
+ * recorded without the evidence of arrival), which can still change, so
+ * no figure counts it. `delayProvisional` is always present from the api
+ * build that added it; an older api's rows lack it, and then only a leg
+ * with a recorded outcome (`recorded`) counts as measured. */
+export function hasMeasuredDelay(train: ReliabilityTrain): boolean {
+  if (train.delayMinutes === null) return false;
+  // Safety net only: ds-deploy requires the deployed api to be at least the
+  // frontend's pin, so the flag is always present in practice.
+  const provisional = (train as { delayProvisional?: boolean }).delayProvisional ?? !train.recorded;
+  return !provisional;
+}
+
+/** A train in the punctuality figures: a measured delay, or cancelled. */
 export function isEligibleForPunctuality(train: ReliabilityTrain): boolean {
-  return train.cancelled || train.delayMinutes !== null;
+  return train.cancelled || hasMeasuredDelay(train);
 }
 
 export interface WorstTrain {
@@ -42,7 +56,7 @@ export interface PunctualitySummary {
 export function computePunctualitySummary(trains: ReliabilityTrain[]): PunctualitySummary {
   const eligible = trains.filter(isEligibleForPunctuality);
   const cancelled = eligible.filter((t) => t.cancelled);
-  const forArithmetic = eligible.filter((t) => !t.cancelled && t.delayMinutes !== null);
+  const forArithmetic = eligible.filter((t) => !t.cancelled && hasMeasuredDelay(t));
   const delays = forArithmetic.map((t) => t.delayMinutes as number);
 
   const onTimePct =
@@ -79,7 +93,9 @@ export function computePunctualitySummary(trains: ReliabilityTrain[]): Punctuali
  * train that never got there (eligibility then depends on how the
  * traveller carried on, so the operator decides). */
 export function mayHaveQualified(journey: ReliabilityJourney): boolean {
-  return journey.estimate !== null || journey.outcome === 'notReached';
+  // A provisional estimate has no evidence of arrival yet (the api settles
+  // it within about two days), so it isn't a claim yet.
+  return (journey.estimate !== null && !journey.provisional) || journey.outcome === 'notReached';
 }
 
 export interface DelayRepayRollup {
@@ -111,7 +127,9 @@ export function computeDelayRepayRollup(journeys: ReliabilityJourney[]): DelayRe
     bandCounts[key] = (bandCounts[key] ?? 0) + 1;
   }
   return {
-    finishedCount: journeys.length,
+    // A provisional estimate can't qualify yet, so it isn't finished here
+    // either: it appears once measured, rather than as a definite "no".
+    finishedCount: journeys.filter((j) => !(j.provisional && j.estimate !== null)).length,
     qualifyingCount: qualifying.length,
     bandCounts,
     qualifying: qualifying.slice(0, 5),

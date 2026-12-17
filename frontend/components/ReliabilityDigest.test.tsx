@@ -107,6 +107,12 @@ describe('ReliabilityDigest', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('shows the empty state, not a "0 may have qualified", while the only estimate is provisional', () => {
+    digest({ journeys: [journey({ delayMinutes: 35, provisional: true })] });
+    expect(screen.getByText(/Once one of your journeys has finished/)).toBeInTheDocument();
+    expect(screen.queryByText(/0 may have qualified/)).toBeNull();
+  });
+
   it('asks for the ticket type only when a 120-minute band depends on it', () => {
     digest({
       journeys: [
