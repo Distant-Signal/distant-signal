@@ -666,3 +666,25 @@ test.describe('the departure picker on the track form', () => {
     expect(violations.map((v) => `${v.scheme}: ${v.id}`)).toEqual([]);
   });
 });
+
+// Midnightfield (seed.sql, "A board whose rows pass midnight at any hour"):
+// fixed clock times, so its rows carry the next date's "+1" at any hour. The
+// reflow and axe sweeps in a11y-environments.spec.ts and a11yRoutes.ts rely on
+// that, and would pass silently on a board without one. Just after London's
+// midnight the api also serves the previous date's rows still inside its 15
+// minute window, ahead of the new date's, so this finds rows by their times
+// and never by position or count.
+test('the midnight board shows its next-day times with a +1', async ({ page }) => {
+  const response = await page.goto('/stations/ZBM');
+  expect(response?.status()).toBe(200);
+  const rows = boardRowsOf(page);
+  const times = page.locator('#board tbody tr td:first-child');
+  // 23:50 is on the board's own date, delayed to a time on the next one.
+  await expect(times.filter({ hasText: /^23:50$/ }).first()).toBeVisible();
+  await expect(rows.filter({ hasText: '23:50' }).first()).toContainText('Exp 00:10+1');
+  // 00:10 and 00:25 are the next date's.
+  for (const time of ['00:10', '00:25']) {
+    await expect(times.filter({ hasText: `${time}+1` }).first()).toContainText('(next day)');
+  }
+  await expect(page.locator('#board').getByText('Exp 00:45+1').first()).toBeVisible();
+});

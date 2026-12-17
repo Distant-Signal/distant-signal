@@ -23,6 +23,22 @@
   }
 }
 
+/* Under 24em (a 320px phone, 400% zoom) the table is tighter again: a train
+   past midnight has "+1" after its time, which widens the Time column, and
+   the column headings ("Destination", "Platform") were already the widest
+   things in theirs. Narrower padding and smaller headings keep the table
+   inside the page then. */
+@media (max-width: 23.99em) {
+  .table th,
+  .table td {
+    padding-inline: 4px;
+  }
+
+  .table th {
+    font-size: var(--mantine-font-size-xs);
+  }
+}
+
 /* Each row is one link to its train, set on the destination (the cell a
    screen reader lands on) and stretched over the whole row by its ::after,
    so the table keeps its semantics and no link nests in another. */

@@ -2070,3 +2070,72 @@ VALUES
   (pg_temp.board_sdate(), 'ZBE', '08:10:00', 'E2EEM02', 'ZQU', 'ZQU', 'LT'),
   (pg_temp.board_sdate(), 'ZBE', '08:20:00', 'E2EEM03', 'ZQB', 'ZQB', 'GW')
 ON CONFLICT DO NOTHING;
+
+-- ---------------------------------------------------------------------
+-- A board whose rows pass midnight at any hour (e2e/a11y-environments.spec.ts,
+-- the "past midnight" reflow check). Boardfield's rows are timed from the
+-- seeding, so only a stack seeded in the last hour or so before London's
+-- midnight has rows with the "+1" a later date's time carries, which is wider
+-- than the same time without it: a 320px page that fitted at noon scrolled
+-- sideways at 23:50. These rows are fixed clock times, so the "+1" is there
+-- whatever the hour.
+--
+-- Midnightfield (ZBM, TIPLOC E2EMIDA) has three departures, each on the
+-- seeding's London date and on the next (the api reads today's, and a suite
+-- can start before midnight and run past it), so one date is always the
+-- board's "today". For the first 15 minutes after midnight the api also
+-- serves the previous date's rows that are still in its window, ahead of the
+-- new date's, so a board can have up to six rows: specs find a row by its
+-- time, never by position or count:
+--   E2EMD01  23:50, expected platform 4, 20 late: "Exp 00:10+1"
+--   E2EMD02  00:10 the next day, expected platform 5, 35 late: "Exp 00:45+1" and "35 min late"
+--   E2EMD03  00:25 the next day, confirmed platform 3, on time
+-- The api's board has no horizon beyond the rows it serves, so they show at
+-- noon as well as at 23:50.
+-- ---------------------------------------------------------------------
+INSERT INTO stations (crs, name, latitude, longitude, station_operator, accessibility, fetched_at)
+VALUES ('ZBM', 'Midnightfield', NULL, NULL, NULL, '{}'::jsonb, NOW())
+ON CONFLICT (crs) DO NOTHING;
+
+INSERT INTO tiploc_crs (tiploc, crs, station_name, stanox, source_sequence)
+VALUES ('E2EMIDA', 'ZBM', 'Midnightfield', 'E2EMD-ZBM', 1)
+ON CONFLICT (tiploc) DO NOTHING;
+
+CREATE TEMP TABLE e2e_midnight_dep AS
+SELECT d AS service_date, v.*
+FROM (VALUES
+  ('E2EMD01', TIME '23:50', 0, 'ZBE', 'SW', '1M01', '4', '4', FALSE, 20),
+  ('E2EMD02', TIME '00:10', 1, 'ZBF', 'SN', '1M02', '5', '5', FALSE, 35),
+  ('E2EMD03', TIME '00:25', 1, 'ZBG', 'SW', '1M03', '3', '3', TRUE,  0)
+) AS v (uid, local_at, day_offset, dest, op, hc, booked_platform, dar_platform, dar_conf, delay)
+CROSS JOIN (SELECT pg_temp.board_sdate() AS d UNION ALL SELECT pg_temp.board_sdate() + 1) AS dates;
+
+INSERT INTO schedule_destination_departures
+  (service_date, destination_crs, scheduled, train_uid, origin_crs, true_origin_crs,
+   day_offset, public_departure, operator_atoc, headcode)
+SELECT service_date, dest, local_at, uid, 'ZBM', 'ZBM', day_offset, local_at, op, hc
+FROM e2e_midnight_dep
+ON CONFLICT DO NOTHING;
+
+INSERT INTO schedule_calling_points_full
+  (service_date, uid, seq, tiploc, kind, booked_departure, public_departure, day_offset, can_board, can_alight, platform)
+SELECT service_date, uid, 1, 'E2EMIDA', 'origin', local_at, local_at, day_offset, TRUE, FALSE, booked_platform
+FROM e2e_midnight_dep
+ON CONFLICT DO NOTHING;
+
+INSERT INTO schedule_services (service_date, uid, mode, operator_atoc, stp)
+SELECT service_date, uid, 'train', op, 'P' FROM e2e_midnight_dep
+ON CONFLICT DO NOTHING;
+
+INSERT INTO darwin_services (rid, uid, ssd, message_ts)
+SELECT service_date::text || '-' || uid, uid, service_date, NOW() FROM e2e_midnight_dep
+ON CONFLICT DO NOTHING;
+
+INSERT INTO darwin_calls
+  (rid, tiploc, wtd, ssd, is_cancelled, platform, platform_confirmed, platform_suppressed,
+   departure_et, departure_delayed)
+SELECT service_date::text || '-' || uid, 'E2EMIDA', to_char(local_at, 'HH24:MI'), service_date,
+       FALSE, dar_platform, dar_conf, FALSE,
+       to_char(local_at + delay * INTERVAL '1 minute', 'HH24:MI'), FALSE
+FROM e2e_midnight_dep
+ON CONFLICT DO NOTHING;
