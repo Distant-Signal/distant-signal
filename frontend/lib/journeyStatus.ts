@@ -117,10 +117,9 @@ export function legStatusGroup(leg: JourneyLegDetail): LegStatusGroup {
   if (legArrived(leg)) {
     const delay = leg.trackedTrainState?.delayMinutes ?? null;
     if (delay !== null) return delay > 0 ? 'delayed' : 'good';
-    // Arrived, but nothing is known of how: a pruned leg with no recorded
-    // outcome keeps reading "No live record" rather than "on time".
-    if (!legArrivalKnown(leg) && legDetailKept(leg)) return 'noRecord';
-    return 'good';
+    // Arrived, but nothing is known of how (an old leg the api calls arrived
+    // because its data is settled): "No live record", never "on time".
+    return legArrivalKnown(leg) ? 'good' : 'noRecord';
   }
   if (!leg.trackedTrainState) {
     return 'unmatched';

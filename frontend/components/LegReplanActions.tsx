@@ -1,5 +1,6 @@
 'use client';
 
+import { legArrived } from '@/lib/journeyStatus';
 import { legRef } from '@/lib/publicId';
 import { useState } from 'react';
 import { Button } from '@mantine/core';
@@ -58,7 +59,8 @@ export function LegReplanActions({
     setMode(next);
     setOpened(true);
   }
-  const cancelled = leg.trackedTrainState?.status === 'cancelled';
+  // A train cancelled after the passenger got off is not a cancelled leg.
+  const cancelled = leg.trackedTrainState?.status === 'cancelled' && !legArrived(leg);
   const offer = useMissedOffer(leg);
   const journeyPast = useJourneyPast();
   const showMissed = offer !== null && !cancelled;

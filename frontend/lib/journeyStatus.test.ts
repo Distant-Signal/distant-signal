@@ -505,6 +505,25 @@ describe('arrived legs (DS-952)', () => {
     expect(legStatusGroup(leg)).toBe('good');
   });
 
+  it('reads an arrived leg that is not pruned, with nothing known, as no record', () => {
+    const leg = arrivedLeg(null, 'en_route', { arrivedAt: null });
+    expect(legArrivalKnown(leg)).toBe(false);
+    expect(legStatusGroup(leg)).toBe('noRecord');
+  });
+
+  it('lets an arrived first leg on a cancelled train leave the connection to leg 2 judged', () => {
+    const first = arrivedLeg(0, 'cancelled', { id: 1 });
+    const second = baseLeg({
+      id: 2,
+      trackedTrainState: baseTrackedTrainState({ id: 2, status: 'awaiting_activation' }),
+      connection: { gapMinutes: 3, minimumChangeMinutes: 5, state: 'atRisk' },
+    });
+    expect(journeyDetailSummary([first, second])?.group).toBe('connectionAtRisk');
+    // The same train not arrived: its cancellation skips the connection.
+    const notArrived = { ...first, arrivedAtDestination: false };
+    expect(journeyDetailSummary([notArrived, second])?.group).not.toBe('connectionAtRisk');
+  });
+
   it('keeps a pruned arrived leg with nothing known reading no record, not on time', () => {
     const leg = arrivedLeg(null, 'completed', { trainDetail: 'snapshot', arrivedAt: null });
     leg.trackedTrainState = baseTrackedTrainState({ status: null, delayMinutes: null });

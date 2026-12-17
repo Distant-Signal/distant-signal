@@ -42,7 +42,7 @@ import {
 import type { JourneyDetail, JourneyLegDetail } from '@/lib/types';
 import { delayLabel } from '@/lib/serviceStatus';
 import { legArrivalLabel } from '@/lib/legArrival';
-import { legArrivalKnown } from '@/lib/journeyStatus';
+import { legArrivalKnown, legArrived } from '@/lib/journeyStatus';
 import { nextTimetabledNote, retimedArrival } from '@/lib/timetabledLeg';
 import { formatTime } from '@/lib/dateFormat';
 import { isUntrackedLeg, UNTRACKED_STATUS_LABEL } from '@/lib/untrackedLeg';
@@ -83,13 +83,15 @@ export function journeyNameInput(journey: JourneyDetail): JourneyNameInput {
  * to one. "on time", not "on track" -- aligned with `JourneyTimeline.tsx`/
  * `TrainJourney.tsx`'s own existing per-stop/per-leg delay badges, the
  * same terminology `JourneyStatusBadge.tsx`'s own label map uses. */
-function legSummaryPhrase(leg: JourneyLegDetail): string {
+export function legSummaryPhrase(leg: JourneyLegDetail): string {
   if (isUntrackedLeg(leg)) return UNTRACKED_STATUS_LABEL[leg.untrackedStatus ?? 'planned'].toLowerCase();
   if (leg.trackedTrainState === null) return 'needs a train picked';
   const state = leg.trackedTrainState;
   // Got off at this leg's own destination: its final delay, not the train's
   // later fate (DS-952).
   if (legArrivalKnown(leg)) return legArrivalLabel({ delayMinutes: state.delayMinutes, arrivedAt: null }).toLowerCase();
+  // Arrived with nothing known: not cancelled, not on time (as `legStatusGroup`).
+  if (legArrived(leg)) return 'no live record';
   if (state.status === 'cancelled') return 'cancelled';
   if (state.trackingPhase === 'noTimetable') return 'not in the timetable';
   if (state.trackingPhase === 'planned') return 'planned';

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
-import { JourneyDetailView } from './JourneyDetailView';
+import { JourneyDetailView, legSummaryPhrase } from './JourneyDetailView';
 import { journeyDetail, trainLeg, untrackedLeg } from '@/test/journeyFixtures';
 import { testLegId } from '@/test/apiDefaults';
 import { openBreakSummary } from '@/test/replanFixtures';
@@ -113,5 +113,31 @@ describe('JourneyDetailView walking legs', () => {
     renderView([first(), second()]);
     expect(screen.getByText(/Change at London Kings Cross/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Walk/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('legSummaryPhrase (DS-952)', () => {
+  const arrived = (delay: number | null, status: 'en_route' | 'cancelled', extra: Partial<JourneyLegDetail> = {}) => ({
+    ...trainLeg(1, ['KGX', 'Kings Cross'], ['YRK', 'York'], '2026-09-17T09:00:00Z', '2026-09-17T11:00:00Z', {
+      status,
+      delayMinutes: delay,
+    }),
+    arrivedAtDestination: true,
+    arrivedAt: null,
+    ...extra,
+  });
+
+  it('says how an arrived leg ended, whatever the train does later', () => {
+    expect(legSummaryPhrase(arrived(-3, 'en_route'))).toBe('arrived 3 min early');
+    expect(legSummaryPhrase(arrived(12, 'cancelled'))).toBe('arrived 12 min late');
+    expect(legSummaryPhrase(arrived(0, 'cancelled'))).toBe('arrived on time');
+  });
+
+  it('does not call an arrived leg with nothing known cancelled', () => {
+    expect(legSummaryPhrase(arrived(null, 'cancelled'))).toBe('no live record');
+  });
+
+  it('still calls an unarrived cancelled train cancelled', () => {
+    expect(legSummaryPhrase(arrived(null, 'cancelled', { arrivedAtDestination: false }))).toBe('cancelled');
   });
 });

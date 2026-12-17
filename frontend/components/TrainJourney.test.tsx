@@ -1441,6 +1441,26 @@ describe('an arrived leg (DS-952)', () => {
     expect(screen.queryByText(/cancelled/i)).not.toBeInTheDocument();
   });
 
+  it('keeps the route line and a custom name on an arrived leg', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={resolved({ customName: 'Evening commute' })}
+        legArrival={{ delayMinutes: 0, arrivedAt: null }}
+        suppressTrainUidHeading
+      />,
+    );
+    expect(screen.getByText('Evening commute')).toBeInTheDocument();
+    expect(screen.getByText('Arrived on time')).toBeInTheDocument();
+  });
+
+  it('says there is no live record, and nothing about cancellation, when the arrival is unknown', () => {
+    renderWithMantine(
+      <TrainJourney state={resolved({ status: 'cancelled' })} trainDetail="snapshot" legArrival="unknown" />,
+    );
+    expect(screen.getByText('No live record')).toBeInTheDocument();
+    expect(screen.queryByText(/cancelled/i)).not.toBeInTheDocument();
+  });
+
   it('replaces the kept outcome for a pruned leg', () => {
     renderWithMantine(
       <TrainJourney

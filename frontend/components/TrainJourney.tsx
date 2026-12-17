@@ -83,8 +83,10 @@ export function TrainJourney({
   /** Set when the api says the passenger has got to this leg's own
    * destination: the leg reads as arrived, with its final delay there,
    * whatever the whole train is doing or did later (cancelled, still
-   * running to a later stop, pruned). `undefined` everywhere else. */
-  legArrival?: LegArrival | undefined;
+   * running to a later stop, pruned). `'unknown'`: the api says arrived but
+   * nothing is known of how, so the leg reads "No live record". `undefined`
+   * everywhere else. */
+  legArrival?: LegArrival | 'unknown' | undefined;
 }) {
   // See `JourneyTimeline.tsx`'s own doc comment on `JourneyEndpointNames`
   // -- the tracked pin's own origin/destination, always known
@@ -135,7 +137,7 @@ export function TrainJourney({
     return (
       <Stack gap="sm" data-train-detail={trainDetail}>
         {legArrival ? (
-          <LegArrivedSummary arrival={legArrival} />
+          <LegArrivedSummary state={state} suppressTrainUidHeading={suppressTrainUidHeading} arrival={legArrival} />
         ) : (
           <KeptOutcome state={state} suppressTrainUidHeading={suppressTrainUidHeading} />
         )}
@@ -163,7 +165,7 @@ export function TrainJourney({
   if (legArrival) {
     return (
       <Stack gap="sm">
-        <LegArrivedSummary arrival={legArrival} />
+        <LegArrivedSummary state={state} suppressTrainUidHeading={suppressTrainUidHeading} arrival={legArrival} />
         {visibleJourneyStops && (
           <JourneyTimeline
             stops={visibleJourneyStops}
@@ -246,11 +248,32 @@ export function TrainJourney({
 
 /** How a leg ended for the passenger: "Arrived 3 min early at 14:02". The
  * delay is the final one at the leg's own destination, so no live badge. */
-function LegArrivedSummary({ arrival }: { arrival: LegArrival }) {
+function LegArrivedSummary({
+  state,
+  suppressTrainUidHeading,
+  arrival,
+}: {
+  state: TrainJourneyState;
+  suppressTrainUidHeading: boolean;
+  arrival: LegArrival | 'unknown';
+}) {
   return (
-    <Text fw={500} data-leg-arrived>
-      {legArrivalLabel(arrival)}
-    </Text>
+    <Stack gap="xs">
+      {showPinSummary(state, suppressTrainUidHeading) && (
+        <Text size="sm" c="dimmed">
+          {trackedTrainDisplayName(state)}
+        </Text>
+      )}
+      {arrival === 'unknown' ? (
+        <Text size="sm" c="dimmed" data-leg-arrived>
+          No live record
+        </Text>
+      ) : (
+        <Text fw={500} data-leg-arrived>
+          {legArrivalLabel(arrival)}
+        </Text>
+      )}
+    </Stack>
   );
 }
 

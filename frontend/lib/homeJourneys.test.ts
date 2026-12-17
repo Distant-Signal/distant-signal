@@ -11,6 +11,7 @@ import {
   TRAVEL_ARRIVAL_GRACE_MINUTES,
   journeyPhase,
   legEndMs,
+  legIsOver,
   MAX_HOME_JOURNEY_DETAILS,
   splitHomeJourneys,
   type HomeEntry,
@@ -187,6 +188,42 @@ describe('journeyPhase', () => {
 
   it('is past for a journey with no legs', () => {
     expect(journeyPhase(journeyDetail(1, []), at('2026-09-17T09:00:00Z'))).toBe('past');
+  });
+});
+
+describe('an arrived leg (DS-952)', () => {
+  const arrived = { arrivedAtDestination: true, arrivedAt: '2026-09-17T10:50:00Z' };
+  const withArrival = (journey: JourneyDetail): JourneyDetail => ({
+    ...journey,
+    legs: journey.legs.map((leg, index) => (index === 0 ? { ...leg, ...arrived } : leg)),
+  });
+
+  it('is over, and the journey in progress, before the train has finished or its time is up', () => {
+    const journey = withArrival(twoLegs(1, { status: 'en_route', delayMinutes: -3 }));
+    // 09:30Z: before the first leg's timetabled end (11:00Z).
+    expect(legIsOver(journey.legs[0]!, at('2026-09-17T09:30:00Z'))).toBe(true);
+    expect(currentLeg(journey, at('2026-09-17T09:30:00Z'))?.id).toBe(2);
+  });
+
+  it('is not over without the api saying so', () => {
+    const journey = twoLegs(1, { status: 'en_route' });
+    expect(legIsOver(journey.legs[0]!, at('2026-09-17T09:30:00Z'))).toBe(false);
+  });
+
+  it('counts as started, so a journey whose only arrival is reported is in progress, not upcoming', () => {
+    const journey = withArrival(twoLegs(1, { status: 'en_route' }));
+    // Before the first departure by the clock.
+    expect(journeyPhase(journey, at('2026-09-17T08:00:00Z'))).toBe('inProgress');
+    expect(journeyPhase(twoLegs(1, { status: 'awaiting_activation' }), at('2026-09-17T08:00:00Z'))).toBe('upcoming');
+  });
+
+  it('ends a one-leg journey whose train is cancelled after the passenger got off', () => {
+    const journey = withArrival(
+      journeyDetail(1, [
+        trainLeg(1, KGX, YRK, '2026-09-17T09:00:00Z', '2026-09-17T11:00:00Z', { status: 'cancelled' }),
+      ]),
+    );
+    expect(journeyPhase(journey, at('2026-09-17T09:30:00Z'))).toBe('past');
   });
 });
 

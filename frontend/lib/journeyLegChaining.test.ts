@@ -9,6 +9,7 @@ import {
   journeyPriorDestinationCrs,
   journeyPriorDestinationName,
   legDepartureInstant,
+  legExpectedArrivalInstant,
   legExpectedDepartureInstant,
   resolvePriorOriginCrs,
 } from './journeyLegChaining';
@@ -547,5 +548,42 @@ describe('connectionText: the connector between two legs', () => {
 
   it("falls back to the page's own gap when the api sent no connection", () => {
     expect(connectionText(train, onward())).toBe('10 min to change');
+  });
+});
+
+describe('legExpectedArrivalInstant on an arrived leg (DS-952)', () => {
+  const noActual = (extra: Partial<JourneyLegDetail> = {}) =>
+    leg({
+      id: 1,
+      originCrs: 'WAT',
+      destinationCrs: 'CLJ',
+      trackedTrainState: trackedState({
+        journeyStops: [
+          stop('WAT', { publicDeparture: '2026-09-22T23:00:00Z' }),
+          stop('CLJ', { publicArrival: '2026-09-22T23:20:00Z', estimatedArrival: '2026-09-22T23:40:00Z' }),
+        ],
+      }),
+      ...extra,
+    });
+
+  it("falls back to the api's arrival time when the stop shows no actual arrival", () => {
+    expect(legExpectedArrivalInstant(noActual({ arrivedAtDestination: true, arrivedAt: '2026-09-22T23:18:00Z' }))).toBe(
+      '2026-09-22T23:18:00Z',
+    );
+  });
+
+  it("keeps the stop's own actual arrival first, and the estimate when not arrived", () => {
+    const reported = noActual({ arrivedAtDestination: true, arrivedAt: '2026-09-22T23:18:00Z' });
+    expect(legExpectedArrivalInstant(noActual())).toBe('2026-09-22T23:40:00Z');
+    const withActual = {
+      ...reported,
+      trackedTrainState: {
+        ...reported.trackedTrainState!,
+        journeyStops: reported.trackedTrainState!.journeyStops!.map((s) =>
+          s.crs === 'CLJ' ? { ...s, actualArrival: '2026-09-22T23:19:00Z' } : s,
+        ),
+      },
+    };
+    expect(legExpectedArrivalInstant(withActual)).toBe('2026-09-22T23:19:00Z');
   });
 });
