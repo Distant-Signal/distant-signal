@@ -26,6 +26,9 @@ output goes to stderr.
 --update rewrites the baselines in frontend/e2e/visual-baselines/ instead
 of comparing against them. Review the new images before committing them.
 
+--pull only pulls the image (needs no node_modules), so CI can fetch its
+2.5 GB before it seeds the stack: the seed's rows are timed from the seeding.
+
 The container runtime is docker, or podman when docker is missing;
 CONTAINER_RUNTIME overrides it. The exit status is Playwright's.
 """
@@ -183,12 +186,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="rewrite the baselines instead of comparing against them",
     )
     parser.add_argument(
+        "--pull",
+        action="store_true",
+        help="only pull the Playwright image (CI does it before seeding the stack)",
+    )
+    parser.add_argument(
         "playwright_args",
         nargs="*",
         help="extra arguments for `playwright test` (after --)",
     )
     args = parser.parse_args(argv)
 
+    if args.pull:
+        lock = json.loads(LOCKFILE.read_text(encoding="utf-8"))
+        pulled = subprocess.run(  # noqa: S603  # argv built here, from the lockfile
+            [runtime(os.environ), "pull", image_for(playwright_version(lock))],
+            check=False,
+        )
+        return pulled.returncode
     if not (FRONTEND / "node_modules" / "@playwright" / "test").is_dir():
         print(
             "frontend/node_modules is missing; run `npm ci` in frontend/ first",

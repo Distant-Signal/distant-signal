@@ -181,6 +181,77 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Install Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: npm ci
+        working-directory: frontend
+        run: npm ci
+
+      # The browsers (~/.cache/ms-playwright) are cached per locked
+      # @playwright/test version. The cache is saved only by runs on main
+      # (the restore/save split), so a pull request reads it but can never
+      # write an entry other runs trust. The system libraries are not part of
+      # it: they are installed on every run, from apt.
+      - name: Read the locked Playwright version
+        if: inputs.mode == 'tests'
+        id: playwright-version
+        run: |
+          set -euo pipefail
+          version="$(jq -er '.packages["node_modules/@playwright/test"].version' frontend/package-lock.json)"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
+      - name: Restore the Playwright browsers cache
+        if: inputs.mode == 'tests'
+        id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}-chromium-firefox
+
+      - name: Install Playwright browsers (chromium, firefox)
+        if: inputs.mode == 'tests' && steps.playwright-cache.outputs.cache-hit != 'true'
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium firefox
+
+      - name: Install Playwright system dependencies (browsers restored from cache)
+        if: inputs.mode == 'tests' && steps.playwright-cache.outputs.cache-hit == 'true'
+        working-directory: frontend
+        run: npx playwright install-deps chromium firefox
+
+      - name: Save the Playwright browsers cache (main only)
+        if: github.ref == 'refs/heads/main' && inputs.save-caches && inputs.mode == 'tests' && steps.playwright-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
+
+      - name: Set up uv
+        if: inputs.mode == 'visual'
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          # renovate: datasource=pypi depName=uv
+          version: "0.13.6"
+          # Nothing to cache: no dependencies are installed.
+          enable-cache: false
+
+      - name: Pull the Playwright image (visual job)
+        if: inputs.mode == 'visual'
+        run: uv run --locked --no-default-groups scripts/visual-tests.py --pull
+
+      # The stack is seeded and started after everything that can stall (the
+      # apt installs of the browsers' system libraries took 19 minutes on one
+      # run, and the visual job pulls a 2.5 GB image), because the seed's rows
+      # are timed from the seeding and the board drops a passed row 15
+      # minutes after its time: a seed that old by the time the suite ran
+      # failed station-states.spec.ts (E2EQD00). Only the build, the
+      # frontend's start and the suite come after it. The api is up for the
+      # build: `next build` prerenders pages that read it (the transit
+      # networks, for the nav), and without it they are built without.
       # The api the frontend is tested against is the image
       # frontend/api-image.txt pins (repo split spec §5.3), the same pin
       # the types and the OpenAPI copy come from: Distant-Signal/ds-api builds
@@ -252,55 +323,6 @@ jobs:
           echo "api did not become healthy in time"
           docker logs api
           exit 1
-
-      - name: Install Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: npm ci
-        working-directory: frontend
-        run: npm ci
-
-      # The browsers (~/.cache/ms-playwright) are cached per locked
-      # @playwright/test version. The cache is saved only by runs on main
-      # (the restore/save split), so a pull request reads it but can never
-      # write an entry other runs trust. The system libraries are not part of
-      # it: they are installed on every run, from apt.
-      - name: Read the locked Playwright version
-        if: inputs.mode == 'tests'
-        id: playwright-version
-        run: |
-          set -euo pipefail
-          version="$(jq -er '.packages["node_modules/@playwright/test"].version' frontend/package-lock.json)"
-          echo "version=${version}" >> "${GITHUB_OUTPUT}"
-
-      - name: Restore the Playwright browsers cache
-        if: inputs.mode == 'tests'
-        id: playwright-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}-chromium-firefox
-
-      - name: Install Playwright browsers (chromium, firefox)
-        if: inputs.mode == 'tests' && steps.playwright-cache.outputs.cache-hit != 'true'
-        working-directory: frontend
-        run: npx playwright install --with-deps chromium firefox
-
-      - name: Install Playwright system dependencies (browsers restored from cache)
-        if: inputs.mode == 'tests' && steps.playwright-cache.outputs.cache-hit == 'true'
-        working-directory: frontend
-        run: npx playwright install-deps chromium firefox
-
-      - name: Save the Playwright browsers cache (main only)
-        if: github.ref == 'refs/heads/main' && inputs.save-caches && inputs.mode == 'tests' && steps.playwright-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
       # Next's build cache (frontend/.next/cache), keyed on the lockfile and
       # the sources, as Next's CI guidance has it; a miss falls back to the
@@ -378,15 +400,6 @@ jobs:
       # (scripts/visual-tests.py), the same one used to make the baselines
       # locally, so fonts and rendering match. docs/style-guide.md,
       # "Visual regression", says how to update the baselines.
-      - name: Set up uv
-        if: inputs.mode == 'visual'
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
-        with:
-          # renovate: datasource=pypi depName=uv
-          version: "0.13.6"
-          # Nothing to cache: no dependencies are installed.
-          enable-cache: false
-
       - name: Visual regression screenshots
         if: inputs.mode == 'visual'
         run: uv run --locked --no-default-groups scripts/visual-tests.py
