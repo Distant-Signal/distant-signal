@@ -207,6 +207,8 @@ export const JOURNEY_LEG_DEFAULTS = {
   legSkip: null,
   trainDetail: null,
   snapshotAt: null,
+  arrivedAtDestination: false,
+  arrivedAt: null,
   transitMode: null,
   lineName: null,
   plannedDeparture: null,

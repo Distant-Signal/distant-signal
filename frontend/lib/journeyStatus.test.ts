@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   journeyDetailSummary,
   journeyListItemStatusGroup,
+  legArrivalKnown,
+  legArrived,
   legStatusGroup,
   legStatusRank,
   worstLegStatus,
@@ -413,5 +415,102 @@ describe('a pruned leg with no recorded outcome (DS-648)', () => {
   it('does not roll a journey of one recorded arrival and one unrecorded leg up as on time', () => {
     const summary = journeyDetailSummary([pruned('snapshot', 'completed'), pruned('unavailable', null)]);
     expect(summary?.group).toBe('noRecord');
+  });
+});
+
+describe('arrived legs (DS-952)', () => {
+  function arrivedLeg(
+    delay: number | null,
+    status: 'en_route' | 'cancelled' | 'completed',
+    overrides: Partial<JourneyLegDetail> = {},
+  ) {
+    return baseLeg({
+      arrivedAtDestination: true,
+      arrivedAt: '2026-08-28T10:00:00Z',
+      trackedTrainState: baseTrackedTrainState({ status, delayMinutes: delay, delayProvisional: false }),
+      ...overrides,
+    });
+  }
+
+  it('reads an alighting leg on a train still en route as finished, with its final delay', () => {
+    const leg = arrivedLeg(-3, 'en_route');
+    expect(legArrived(leg)).toBe(true);
+    expect(legStatusGroup(leg)).toBe('good');
+    const summary = journeyDetailSummary([leg]);
+    expect(summary?.phase).toBe('completed');
+    expect(summary?.finalArrivalDelayMinutes).toBe(-3);
+    expect(summary?.finalArrivalDelayProvisional).toBe(false);
+  });
+
+  it('does not call an arrived leg cancelled because the train was cancelled later', () => {
+    const leg = arrivedLeg(2, 'cancelled');
+    expect(legStatusGroup(leg)).toBe('delayed');
+    const summary = journeyDetailSummary([leg]);
+    expect(summary?.cancelledLegCount).toBe(0);
+    expect(summary?.group).toBe('delayed');
+    expect(summary?.finalArrivalDelayMinutes).toBe(2);
+  });
+
+  it('keeps a leg not yet arrived current, with its provisional forecast', () => {
+    const leg = baseLeg({
+      trackedTrainState: baseTrackedTrainState({ status: 'en_route', delayMinutes: 50, delayProvisional: true }),
+    });
+    expect(legArrived(leg)).toBe(false);
+    expect(legStatusGroup(leg)).toBe('delayed');
+    const summary = journeyDetailSummary([leg]);
+    expect(summary?.phase).toBe('inProgress');
+    expect(summary?.finalArrivalDelayMinutes).toBe(50);
+    expect(summary?.finalArrivalDelayProvisional).toBe(true);
+  });
+
+  it('makes the second leg current when the first has arrived on a train still running', () => {
+    const first = arrivedLeg(-3, 'en_route', { id: 1 });
+    const second = baseLeg({
+      id: 2,
+      trackedTrainState: baseTrackedTrainState({ id: 2, status: 'en_route', delayMinutes: 8, delayProvisional: true }),
+    });
+    const summary = journeyDetailSummary([first, second]);
+    expect(summary?.phase).toBe('inProgress');
+    expect(summary?.group).toBe('delayed');
+    expect(summary?.finalArrivalDelayMinutes).toBe(8);
+    expect(summary?.finalArrivalDelayProvisional).toBe(true);
+  });
+
+  it('takes the final delay from an arrived last leg, not the live pin forecast', () => {
+    const first = arrivedLeg(0, 'completed', { id: 1 });
+    const last = arrivedLeg(-3, 'en_route', { id: 2 });
+    const summary = journeyDetailSummary([first, last]);
+    expect(summary?.phase).toBe('completed');
+    expect(summary?.finalArrivalDelayMinutes).toBe(-3);
+  });
+
+  it('never treats an untracked leg as arrived, and reads an older response as not arrived', () => {
+    const untracked = baseLeg({
+      kind: 'untracked',
+      trackedTrainState: null,
+      untrackedStatus: 'planned',
+      arrivedAtDestination: true,
+    });
+    expect(legArrived(untracked)).toBe(false);
+    expect(legStatusGroup(untracked)).toBe('untrackedPlanned');
+    const older = baseLeg({ trackedTrainState: baseTrackedTrainState({ status: 'cancelled' }) });
+    // @ts-expect-error an api older than the pin omits the field
+    delete older.arrivedAtDestination;
+    expect(legArrived(older)).toBe(false);
+    expect(legStatusGroup(older)).toBe('severe');
+  });
+
+  it('counts a pruned arrived leg with no delay as good, not as no record', () => {
+    const leg = arrivedLeg(null, 'completed', { trainDetail: 'unavailable', arrivedAt: null });
+    expect(legStatusGroup(leg)).toBe('good');
+  });
+
+  it('keeps a pruned arrived leg with nothing known reading no record, not on time', () => {
+    const leg = arrivedLeg(null, 'completed', { trainDetail: 'snapshot', arrivedAt: null });
+    leg.trackedTrainState = baseTrackedTrainState({ status: null, delayMinutes: null });
+    expect(legArrived(leg)).toBe(true);
+    expect(legArrivalKnown(leg)).toBe(false);
+    expect(legStatusGroup(leg)).toBe('noRecord');
+    expect(journeyDetailSummary([leg])?.phase).toBe('completed');
   });
 });

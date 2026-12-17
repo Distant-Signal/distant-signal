@@ -41,6 +41,8 @@ import {
 } from '@/lib/journeyName';
 import type { JourneyDetail, JourneyLegDetail } from '@/lib/types';
 import { delayLabel } from '@/lib/serviceStatus';
+import { legArrivalLabel } from '@/lib/legArrival';
+import { legArrivalKnown } from '@/lib/journeyStatus';
 import { nextTimetabledNote, retimedArrival } from '@/lib/timetabledLeg';
 import { formatTime } from '@/lib/dateFormat';
 import { isUntrackedLeg, UNTRACKED_STATUS_LABEL } from '@/lib/untrackedLeg';
@@ -85,6 +87,9 @@ function legSummaryPhrase(leg: JourneyLegDetail): string {
   if (isUntrackedLeg(leg)) return UNTRACKED_STATUS_LABEL[leg.untrackedStatus ?? 'planned'].toLowerCase();
   if (leg.trackedTrainState === null) return 'needs a train picked';
   const state = leg.trackedTrainState;
+  // Got off at this leg's own destination: its final delay, not the train's
+  // later fate (DS-952).
+  if (legArrivalKnown(leg)) return legArrivalLabel({ delayMinutes: state.delayMinutes, arrivedAt: null }).toLowerCase();
   if (state.status === 'cancelled') return 'cancelled';
   if (state.trackingPhase === 'noTimetable') return 'not in the timetable';
   if (state.trackingPhase === 'planned') return 'planned';

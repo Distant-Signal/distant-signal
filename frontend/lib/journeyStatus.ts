@@ -10,6 +10,8 @@ type LegTrainDetail = JourneyLegDetail['trainDetail'];
  * or timetabled leg, or a replanned one, fills: blank on a leg built from a
  * train's own row (`loneTrainLeg`, the list adapters below). */
 export const TRAIN_LEG_BLANKS = {
+  arrivedAtDestination: false,
+  arrivedAt: null,
   transitMode: null,
   lineName: null,
   plannedDeparture: null,
@@ -109,6 +111,17 @@ export function legStatusGroup(leg: JourneyLegDetail): LegStatusGroup {
     if (leg.untrackedStatus === 'done') return 'untrackedDone';
     return 'untrackedPlanned';
   }
+  // The passenger got off at this leg's own destination (DS-952): the leg
+  // is judged on its final delay there. The whole train's status (still
+  // running, cancelled later, a pruned detail) says nothing more about it.
+  if (legArrived(leg)) {
+    const delay = leg.trackedTrainState?.delayMinutes ?? null;
+    if (delay !== null) return delay > 0 ? 'delayed' : 'good';
+    // Arrived, but nothing is known of how: a pruned leg with no recorded
+    // outcome keeps reading "No live record" rather than "on time".
+    if (!legArrivalKnown(leg) && legDetailKept(leg)) return 'noRecord';
+    return 'good';
+  }
   if (!leg.trackedTrainState) {
     return 'unmatched';
   }
@@ -130,6 +143,23 @@ export function legStatusGroup(leg: JourneyLegDetail): LegStatusGroup {
   if (detailKept && state.status !== 'completed') return 'noRecord';
   if (state.delayMinutes !== null && state.delayMinutes > 0) return 'delayed';
   return 'good'; // 'en_route' with no reported delay, or 'completed'.
+}
+
+/** The api says the passenger has got to this leg's own destination
+ * (`arrivedAtDestination`, DS-952), whatever the whole train is doing. It
+ * wins over the train's `status`. Absent (an older api) reads as not
+ * arrived; an untracked leg never is. */
+export function legArrived(leg: JourneyLegDetail): boolean {
+  return !isUntrackedLeg(leg) && (leg.arrivedAtDestination as boolean | undefined) === true;
+}
+
+/** An arrived leg the page can say something about: a delay, an arrival
+ * time, or a train that completed. An old leg the api calls arrived because
+ * its data is settled, with none of those, is not "arrived on time". */
+export function legArrivalKnown(leg: JourneyLegDetail): boolean {
+  if (!legArrived(leg)) return false;
+  const state = leg.trackedTrainState;
+  return (state?.delayMinutes ?? null) !== null || (leg.arrivedAt ?? null) !== null || state?.status === 'completed';
 }
 
 /** The leg's train was pruned: its detail is a copy or gone (DS-643). */
@@ -400,6 +430,8 @@ export function summariseJourney(input: JourneySummaryInput): JourneySummary {
 /** Whether a train leg's train is cancelled outright, only in part
  * (`lib/cancellation.ts`), or not at all. */
 function legCancellationKind(leg: JourneyLegDetail): 'full' | 'partial' | null {
+  // A train cancelled after the passenger got off is not a cancelled leg.
+  if (legArrived(leg)) return null;
   const state = isUntrackedLeg(leg) ? null : (leg.trackedTrainState ?? null);
   return state ? (trainCancellation(state)?.kind ?? null) : null;
 }
@@ -408,17 +440,25 @@ function trainStatus(leg: JourneyLegDetail): string | null {
   return isUntrackedLeg(leg) ? null : (leg.trackedTrainState?.status ?? null);
 }
 
+/** The leg's train is cancelled and the passenger had not got off first. */
+function legCancelled(leg: JourneyLegDetail): boolean {
+  return trainStatus(leg) === 'cancelled' && !legArrived(leg);
+}
+
 /** Over, for the journey's phase: arrived (a completed train, or an
  * untracked leg that is done), or a train that was pruned, which is long
  * past whatever happened to it. A pruned leg that kept no outcome still
  * reads "No live record" (`legStatusGroup`), never "on time". */
 function legFinished(leg: JourneyLegDetail): boolean {
   if (isUntrackedLeg(leg)) return leg.untrackedStatus === 'done';
-  return trainStatus(leg) === 'completed' || (legDetailKept(leg) && trainStatus(leg) !== 'cancelled');
+  return (
+    legArrived(leg) || trainStatus(leg) === 'completed' || (legDetailKept(leg) && trainStatus(leg) !== 'cancelled')
+  );
 }
 
 function legStarted(leg: JourneyLegDetail): boolean {
   if (isUntrackedLeg(leg)) return leg.untrackedStatus === 'inProgress' || leg.untrackedStatus === 'done';
+  if (legArrived(leg)) return true;
   const status = trainStatus(leg);
   return status === 'en_route' || status === 'completed' || legDetailKept(leg);
 }
@@ -460,7 +500,7 @@ function worstConnection(legs: readonly JourneyLegDetail[]): ConnectionSummary |
   for (const [index, leg] of legs.entries()) {
     const next = legs[index + 1];
     if (next === undefined) break;
-    if (trainStatus(leg) === 'cancelled' || trainStatus(next) === 'cancelled' || legStarted(next)) continue;
+    if (legCancelled(leg) || legCancelled(next) || legStarted(next)) continue;
     const state = connectionState(leg, next);
     if (state === 'missed') return 'missed';
     if (state === 'tight') worst = 'tight';
@@ -478,20 +518,23 @@ export function journeyDetailSummary(legs: readonly JourneyLegDetail[]): Journey
   if (currentLeg === undefined) return null;
   const trainLegs = legs.filter((leg) => !isUntrackedLeg(leg));
   const finalState = trainLegs[trainLegs.length - 1]?.trackedTrainState ?? null;
-  const finalArrives = finalState !== null && finalState.status !== 'cancelled';
+  const finalLeg = trainLegs[trainLegs.length - 1];
+  // An arrived final leg's delay is final, whatever happened to the train.
+  const finalArrived = finalLeg !== undefined && legArrived(finalLeg);
+  const finalArrives = finalState !== null && (finalArrived || finalState.status !== 'cancelled');
   return summariseJourney({
     currentLegGroup: legStatusGroup(currentLeg),
     otherLegGroups: legs.filter((_, index) => index !== currentIndex).map(legStatusGroup),
     legCount: legs.length,
     trainLegCount: trainLegs.length,
-    cancelledLegCount: trainLegs.filter((leg) => trainStatus(leg) === 'cancelled').length,
+    cancelledLegCount: trainLegs.filter(legCancelled).length,
     partCancelledLegCount: trainLegs.filter((leg) => legCancellationKind(leg) === 'partial').length,
     fullyCancelledLegCount: trainLegs.filter((leg) => legCancellationKind(leg) === 'full').length,
     unmatchedLegCount: trainLegs.filter((leg) => leg.trackedTrainState === null).length,
     finishedLegCount: legs.filter(legFinished).length,
     startedLegCount: legs.filter(legStarted).length,
     finalArrivalDelayMinutes: finalArrives ? finalState.delayMinutes : null,
-    finalArrivalDelayProvisional: finalArrives ? finalState.delayProvisional : false,
+    finalArrivalDelayProvisional: finalArrives && !finalArrived ? finalState.delayProvisional : false,
     connection: worstConnection(legs),
   });
 }

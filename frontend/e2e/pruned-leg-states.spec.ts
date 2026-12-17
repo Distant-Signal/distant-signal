@@ -80,8 +80,9 @@ for (const { name, viewport } of VIEWPORTS) {
       const main = page.locator('#main-content');
       await expect(main.getByText(KEPT_NOTE)).toBeVisible();
       await expect(main.getByText(TIMETABLE_NOTE)).toBeVisible();
-      await expect(main.getByText(/This train arrived/)).toBeVisible();
-      await expect(main.getByText('Final delay:')).toBeVisible();
+      // The api says the passenger arrived (DS-952): the leg reads its final delay.
+      await expect(main.getByText('Arrived 7 min late')).toBeVisible();
+      await expect(main.getByText('Final delay:')).toHaveCount(0);
       await expect(main.getByText('Fixture Millbank').first()).toBeVisible();
       await expect(main.getByText(WAITING)).toHaveCount(0);
       // The outcome is recorded, so the leg is not "no record".

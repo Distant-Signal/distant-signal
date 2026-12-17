@@ -13,6 +13,7 @@ import { StateBadge } from './StateBadge';
 import { PredictedStartNotice } from './PredictedStartNotice';
 import { CancellationNotice } from './CancellationNotice';
 import { trainCancellation } from '@/lib/cancellation';
+import { legArrivalLabel, type LegArrival } from '@/lib/legArrival';
 import { legStopRange } from '@/lib/legStopRange';
 import { trainPosition } from '@/lib/trainPosition';
 import { mayStillBeWaiting } from '@/lib/waitingForReport';
@@ -52,6 +53,7 @@ export function TrainJourney({
   skippedCrs,
   legOriginCrs,
   legDestinationCrs,
+  legArrival,
 }: {
   state: TrainJourneyState;
   /** Where the journey leg's train detail comes from (`trainDetail` on a
@@ -78,6 +80,11 @@ export function TrainJourney({
    * `JourneyTimeline`'s `legDestinationCrs`, see that prop's own doc
    * comment. */
   legDestinationCrs?: string | null | undefined;
+  /** Set when the api says the passenger has got to this leg's own
+   * destination: the leg reads as arrived, with its final delay there,
+   * whatever the whole train is doing or did later (cancelled, still
+   * running to a later stop, pruned). `undefined` everywhere else. */
+  legArrival?: LegArrival | undefined;
 }) {
   // See `JourneyTimeline.tsx`'s own doc comment on `JourneyEndpointNames`
   // -- the tracked pin's own origin/destination, always known
@@ -127,11 +134,36 @@ export function TrainJourney({
   ) {
     return (
       <Stack gap="sm" data-train-detail={trainDetail}>
-        <KeptOutcome state={state} suppressTrainUidHeading={suppressTrainUidHeading} />
+        {legArrival ? (
+          <LegArrivedSummary arrival={legArrival} />
+        ) : (
+          <KeptOutcome state={state} suppressTrainUidHeading={suppressTrainUidHeading} />
+        )}
         <Text size="sm" c="dimmed" role="note">
           {KEPT_DETAIL_NOTE}
           {trainDetail === 'snapshot' ? ' The booked timetable is shown.' : ''}
         </Text>
+        {visibleJourneyStops && (
+          <JourneyTimeline
+            stops={visibleJourneyStops}
+            endpointNames={endpointNames}
+            skippedCrs={skippedCrs}
+            legDestinationCrs={legDestinationCrs}
+            legRange={legRange}
+            trainPositionIndex={-1}
+          />
+        )}
+      </Stack>
+    );
+  }
+
+  // The passenger has got off: nothing live about the train (its delay at
+  // a later stop, its cancellation beyond the leg, where it is now) is
+  // about this leg any more, so say how the leg ended and show its stops.
+  if (legArrival) {
+    return (
+      <Stack gap="sm">
+        <LegArrivedSummary arrival={legArrival} />
         {visibleJourneyStops && (
           <JourneyTimeline
             stops={visibleJourneyStops}
@@ -209,6 +241,16 @@ export function TrainJourney({
         />
       )}
     </Stack>
+  );
+}
+
+/** How a leg ended for the passenger: "Arrived 3 min early at 14:02". The
+ * delay is the final one at the leg's own destination, so no live badge. */
+function LegArrivedSummary({ arrival }: { arrival: LegArrival }) {
+  return (
+    <Text fw={500} data-leg-arrived>
+      {legArrivalLabel(arrival)}
+    </Text>
   );
 }
 

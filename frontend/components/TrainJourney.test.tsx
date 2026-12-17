@@ -1402,3 +1402,54 @@ describe('TrainJourney: the waiting copy is gated on not having departed (DS-648
     expect(screen.getByText('Waiting for its first movement report.')).toBeInTheDocument();
   });
 });
+
+describe('an arrived leg (DS-952)', () => {
+  const resolved = (overrides: Partial<TrackedTrainState> = {}) =>
+    baseState({ resolutionStatus: 'resolved', trainUid: 'C21373', ...overrides });
+
+  it('reads "Arrived 3 min early at 10:00" with no live delay, on a train still running', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={resolved({ status: 'en_route', delayMinutes: -3, delayProvisional: false })}
+        legArrival={{ delayMinutes: -3, arrivedAt: '2026-08-28T09:00:00Z' }}
+      />,
+    );
+    expect(screen.getByText('Arrived 3 min early at 10:00')).toBeInTheDocument();
+    expect(screen.queryByText('Delay:')).not.toBeInTheDocument();
+  });
+
+  it('reads late and on time, and omits the time when the arrival was inferred', () => {
+    renderWithMantine(<TrainJourney state={resolved()} legArrival={{ delayMinutes: 12, arrivedAt: null }} />);
+    expect(screen.getByText('Arrived 12 min late')).toBeInTheDocument();
+  });
+
+  it('reads on time with the arrival time', () => {
+    renderWithMantine(
+      <TrainJourney state={resolved()} legArrival={{ delayMinutes: 0, arrivedAt: '2026-08-28T09:30:00Z' }} />,
+    );
+    expect(screen.getByText('Arrived on time at 10:30')).toBeInTheDocument();
+  });
+
+  it('does not show a cancellation for a train cancelled after the passenger got off', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={resolved({ status: 'cancelled', delayMinutes: 1 })}
+        legArrival={{ delayMinutes: 1, arrivedAt: null }}
+      />,
+    );
+    expect(screen.getByText('Arrived 1 min late')).toBeInTheDocument();
+    expect(screen.queryByText(/cancelled/i)).not.toBeInTheDocument();
+  });
+
+  it('replaces the kept outcome for a pruned leg', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={resolved({ status: 'cancelled', delayMinutes: -3 })}
+        trainDetail="unavailable"
+        legArrival={{ delayMinutes: -3, arrivedAt: null }}
+      />,
+    );
+    expect(screen.getByText('Arrived 3 min early')).toBeInTheDocument();
+    expect(screen.queryByText('Final delay:')).not.toBeInTheDocument();
+  });
+});

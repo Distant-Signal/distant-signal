@@ -2,6 +2,7 @@ import { addCalendarDays, londonCalendarDay, londonDayEndIso } from './londonWal
 import { legArrivalInstant, legDepartureInstant, legExpectedDepartureInstant } from './journeyLegChaining';
 import {
   journeyDetailSummary,
+  legArrived,
   journeyListItemSummary,
   TRAIN_LEG_BLANKS,
   type JourneySummaryGroup,
@@ -289,7 +290,9 @@ export function legEndMs(leg: JourneyLegDetail): number | null {
 export function legIsOver(leg: JourneyLegDetail, now: Date, isLast = false): boolean {
   if (isUntrackedLeg(leg)) return leg.untrackedStatus === 'done' || isBefore(leg.plannedArrival ?? null, now);
   const state = leg.trackedTrainState;
-  if (state?.status === 'completed') return true;
+  // The api says the passenger has got to the leg's own destination: over,
+  // whatever the whole train does next (DS-952).
+  if (legArrived(leg) || state?.status === 'completed') return true;
   if (legAlightingStop(leg)?.actualArrival) return true;
   if (state?.status === 'cancelled') {
     return isBefore(isLast ? legDepartureInstant(leg) : legArrivalInstant(leg), now);
@@ -303,6 +306,7 @@ export function legIsOver(leg: JourneyLegDetail, now: Date, isLast = false): boo
  * train or untracked leg says it is moving or done. */
 function legHasStarted(leg: JourneyLegDetail, now: Date): boolean {
   if (isUntrackedLeg(leg) && leg.untrackedStatus && leg.untrackedStatus !== 'planned') return true;
+  if (legArrived(leg)) return true;
   const status = leg.trackedTrainState?.status;
   if (status === 'en_route' || status === 'completed') return true;
   return isBefore(legExpectedDepartureInstant(leg), now);
