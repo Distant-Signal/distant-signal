@@ -137,7 +137,12 @@ export function TrainJourney({
     return (
       <Stack gap="sm" data-train-detail={trainDetail}>
         {legArrival ? (
-          <LegArrivedSummary state={state} suppressTrainUidHeading={suppressTrainUidHeading} arrival={legArrival} />
+          <LegArrivedSummary
+            state={state}
+            suppressTrainUidHeading={suppressTrainUidHeading}
+            arrival={legArrival}
+            kept
+          />
         ) : (
           <KeptOutcome state={state} suppressTrainUidHeading={suppressTrainUidHeading} />
         )}
@@ -252,10 +257,13 @@ function LegArrivedSummary({
   state,
   suppressTrainUidHeading,
   arrival,
+  kept = false,
 }: {
   state: TrainJourneyState;
   suppressTrainUidHeading: boolean;
   arrival: LegArrival | 'unknown';
+  /** A pruned leg: its own "no live record" badge says it already. */
+  kept?: boolean;
 }) {
   return (
     <Stack gap="xs">
@@ -265,9 +273,11 @@ function LegArrivedSummary({
         </Text>
       )}
       {arrival === 'unknown' ? (
-        <Text size="sm" c="dimmed" data-leg-arrived>
-          No live record
-        </Text>
+        kept ? null : (
+          <Text size="sm" c="dimmed" data-leg-arrived>
+            No live record
+          </Text>
+        )
       ) : (
         <Text fw={500} data-leg-arrived>
           {legArrivalLabel(arrival)}

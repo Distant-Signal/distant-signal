@@ -1457,8 +1457,12 @@ describe('an arrived leg (DS-952)', () => {
     renderWithMantine(
       <TrainJourney state={resolved({ status: 'cancelled' })} trainDetail="snapshot" legArrival="unknown" />,
     );
-    expect(screen.getByText('No live record')).toBeInTheDocument();
     expect(screen.queryByText(/cancelled/i)).not.toBeInTheDocument();
+  });
+
+  it('says there is no live record for an unknown arrival on a train that is not pruned', () => {
+    renderWithMantine(<TrainJourney state={resolved({ status: 'en_route' })} legArrival="unknown" />);
+    expect(screen.getByText('No live record')).toBeInTheDocument();
   });
 
   it('replaces the kept outcome for a pruned leg', () => {
