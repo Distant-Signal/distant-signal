@@ -1,5 +1,6 @@
 'use client';
 
+import { legArrivalKnown, legArrived } from '@/lib/journeyStatus';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Card, Group, Stack, Text } from '@mantine/core';
@@ -385,6 +386,13 @@ export function JourneyLegCard({
           skippedCrs={skippedCrs}
           legOriginCrs={leg.originCrs}
           legDestinationCrs={leg.destinationCrs}
+          legArrival={
+            legArrivalKnown(leg)
+              ? { delayMinutes: state.delayMinutes, arrivedAt: leg.arrivedAt ?? null }
+              : legArrived(leg)
+                ? 'unknown'
+                : undefined
+          }
           suppressTrainUidHeading
         />
         {isOwner && state.notificationsEnabled !== undefined && (

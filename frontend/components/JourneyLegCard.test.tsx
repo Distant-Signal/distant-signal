@@ -185,6 +185,44 @@ describe('JourneyLegCard', () => {
     expect(screen.queryByText(/first movement report/i)).not.toBeInTheDocument();
   });
 
+  it('reads an arrived leg on a train cancelled later as arrived, with no live delay or way round', () => {
+    renderWithMantine(
+      <JourneyLegCard
+        journeyId="167"
+        leg={baseLeg({
+          arrivedAtDestination: true,
+          arrivedAt: '2026-09-22T17:05:00Z',
+          trackedTrainState: trackedState({ status: 'cancelled', delayMinutes: 1, customName: 'Evening commute' }),
+        })}
+        isOwner
+        isOnlyLeg={false}
+      />,
+    );
+    expect(screen.getByText('Arrived 1 min late at 18:05')).toBeInTheDocument();
+    expect(screen.getByText('Evening commute')).toBeInTheDocument();
+    expect(screen.queryByText('Delay:')).not.toBeInTheDocument();
+    expect(screen.queryByText(/cancelled/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Find another way' })).not.toBeInTheDocument();
+  });
+
+  it('reads an arrived leg with nothing known as no live record, never cancelled or on time', () => {
+    renderWithMantine(
+      <JourneyLegCard
+        journeyId="167"
+        leg={baseLeg({
+          arrivedAtDestination: true,
+          arrivedAt: null,
+          trackedTrainState: trackedState({ status: 'cancelled', delayMinutes: null }),
+        })}
+        isOwner
+        isOnlyLeg={false}
+      />,
+    );
+    expect(screen.getByText('No live record')).toBeInTheDocument();
+    expect(screen.queryByText(/this train was cancelled/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Arrived/)).not.toBeInTheDocument();
+  });
+
   it("names the leg's operator with its code", () => {
     renderWithMantine(
       <JourneyLegCard

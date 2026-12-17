@@ -119,6 +119,11 @@ describe('LegReplanActions', () => {
     expect(screen.queryByText(/You missed/)).not.toBeInTheDocument();
   });
 
+  it('offers no way round for a train cancelled after the passenger got off', () => {
+    renderActions({ ...leg({ status: 'cancelled', delayMinutes: 1 }), arrivedAtDestination: true, arrivedAt: null });
+    expect(screen.queryByRole('button', { name: 'Find another way' })).not.toBeInTheDocument();
+  });
+
   it('never offers "I missed this train" on a cancelled train', () => {
     renderActions(leg({ status: 'cancelled' }));
     expect(screen.queryByRole('button', { name: 'I missed this train' })).not.toBeInTheDocument();

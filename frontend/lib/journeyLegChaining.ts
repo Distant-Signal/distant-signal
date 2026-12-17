@@ -176,7 +176,10 @@ export function legArrivalInstant(leg: JourneyLegDetail): string | null {
 export function legExpectedArrivalInstant(leg: JourneyLegDetail): string | null {
   if (isUntrackedLeg(leg)) return leg.plannedArrival ?? null;
   const stop = legDestinationStop(leg);
-  return stop ? (stop.actualArrival ?? stop.estimatedArrival ?? stopDisplayArrival(stop)) : null;
+  // The api's own arrival report stands in when the stop shows none.
+  const reported = stop?.actualArrival ?? (leg.arrivedAtDestination ? (leg.arrivedAt ?? null) : null);
+  if (reported) return reported;
+  return stop ? (stop.estimatedArrival ?? stopDisplayArrival(stop)) : null;
 }
 
 /** The stop a train leg gets off at, looked for after the leg's own origin
