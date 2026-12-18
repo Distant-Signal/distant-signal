@@ -1237,6 +1237,41 @@ describe('JourneysPage', () => {
           },
         );
 
+        it('labels a provisional estimate with its own badge, apart from the may-qualify one', async () => {
+          vi.mocked(api.getMyJourneys).mockResolvedValue([
+            journey({ id: 310, serviceDate: '2026-09-20' }),
+            journey({ id: 311, serviceDate: '2026-09-25' }),
+          ]);
+          vi.mocked(api.getMyReliability).mockResolvedValue({
+            trains: [],
+            journeys: [claim(310, '2026-09-20'), claim(311, '2026-09-25', { provisional: true })],
+          });
+
+          renderWithMantine(await JourneysPage());
+
+          // Text, not colour alone, tells the two apart.
+          expect(screen.getAllByText('May qualify for Delay Repay')).toHaveLength(1);
+          expect(screen.getAllByText('Provisional Delay Repay estimate')).toHaveLength(1);
+          const note = screen.getByRole('note');
+          expect(note).toHaveTextContent('1 recent journey may qualify for Delay Repay');
+          expect(note).toHaveTextContent('Also 1 recent journey has a provisional estimate');
+        });
+
+        it('shows a provisional-only journey with its badge and no may-qualify claim', async () => {
+          vi.mocked(api.getMyJourneys).mockResolvedValue([journey({ id: 312, serviceDate: '2026-09-25' })]);
+          vi.mocked(api.getMyReliability).mockResolvedValue({
+            trains: [],
+            journeys: [claim(312, '2026-09-25', { provisional: true })],
+          });
+
+          renderWithMantine(await JourneysPage());
+
+          expect(screen.getByText('Provisional Delay Repay estimate')).toBeInTheDocument();
+          expect(screen.queryByText('May qualify for Delay Repay')).toBeNull();
+          expect(screen.getByRole('note')).toHaveTextContent('1 recent journey has a provisional Delay Repay estimate');
+          expect(screen.getByRole('note')).not.toHaveTextContent('may qualify');
+        });
+
         it('counts 28 days from the service date and stops at 29', async () => {
           vi.mocked(api.getMyJourneys).mockResolvedValue([
             journey({ id: 303, serviceDate: '2026-09-02' }),

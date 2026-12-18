@@ -6,6 +6,7 @@ import {
   computePunctualitySummary,
   type DelayRepayRollup,
   type PunctualitySummary,
+  provisionalFollowUp,
 } from '@/lib/reliabilityDigest';
 import { formatDate } from '@/lib/dateFormat';
 import { publicRef } from '@/lib/publicId';
@@ -122,8 +123,21 @@ function journeyLine(journey: ReliabilityJourney): string {
   return journey.againstBookedPlan ? `${late} against the train you booked` : late;
 }
 
+/** A separate line, never added into the confirmed count. "Also" only when
+ * there is a confirmed count to be in addition to. */
+function ProvisionalLine({ count, finishedCount }: { count: number; finishedCount: number }) {
+  if (count === 0) return null;
+  const subject = count === 1 ? '1 journey with a provisional result' : `${count} journeys with provisional results`;
+  return (
+    <Text size="sm" data-testid="delay-repay-provisional">
+      {finishedCount > 0 && 'Also '}
+      {subject}. {provisionalFollowUp(count, finishedCount > 0)}
+    </Text>
+  );
+}
+
 function DelayRepaySection({ rollup }: { rollup: DelayRepayRollup }) {
-  if (rollup.finishedCount === 0) {
+  if (rollup.finishedCount === 0 && rollup.provisionalCount === 0) {
     return (
       <Text size="sm" c="dimmed">
         Once one of your journeys has finished, you&apos;ll see here whether it may have qualified for Delay Repay. No
@@ -137,13 +151,15 @@ function DelayRepaySection({ rollup }: { rollup: DelayRepayRollup }) {
   return (
     <Stack gap={4} data-testid="delay-repay-rollup">
       <SectionTitle order={3}>Delay Repay</SectionTitle>
-      <Text>
-        {rollup.finishedCount === 1
-          ? 'Of your 1 finished journey, '
-          : `Of your last ${rollup.finishedCount} finished journeys, `}
-        {rollup.qualifyingCount} may have qualified for a partial or full refund under the operator&apos;s Delay Repay
-        scheme.
-      </Text>
+      {rollup.finishedCount > 0 && (
+        <Text>
+          {rollup.finishedCount === 1
+            ? 'Of your 1 finished journey, '
+            : `Of your last ${rollup.finishedCount} finished journeys, `}
+          {rollup.qualifyingCount} may have qualified for a partial or full refund under the operator&apos;s Delay Repay
+          scheme.
+        </Text>
+      )}
       {bandEntries.length > 0 && (
         <Stack gap={2}>
           {bandEntries.map(([key, count]) => (
@@ -167,6 +183,7 @@ function DelayRepaySection({ rollup }: { rollup: DelayRepayRollup }) {
           ))}
         </Stack>
       )}
+      <ProvisionalLine count={rollup.provisionalCount} finishedCount={rollup.finishedCount} />
       {rollup.ticketTypeWouldHelp && (
         <Text size="sm">
           At 120 minutes or more a return pays more than a single. Add your ticket type on the journey to see which

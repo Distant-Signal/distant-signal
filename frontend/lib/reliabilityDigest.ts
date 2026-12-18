@@ -98,6 +98,35 @@ export function mayHaveQualified(journey: ReliabilityJourney): boolean {
   return (journey.estimate !== null && !journey.provisional) || journey.outcome === 'notReached';
 }
 
+/** A journey still awaiting its arrival evidence: its delay, and so its
+ * Delay Repay result, is a forecast that may change (the api settles it
+ * within about two days). It can't be counted as a settled "no" or "yes",
+ * so it stays out of `finishedCount`. A `notReached` journey is decided
+ * regardless, so it is never awaiting. */
+export function isAwaitingArrival(journey: ReliabilityJourney): boolean {
+  return journey.provisional && journey.outcome !== 'notReached';
+}
+
+/** A journey whose Delay Repay estimate (a band) is provisional: the
+ * subset of the awaiting journeys that the Journeys page badges. One with
+ * no band yet (`estimate` null) is awaiting but has nothing to label. */
+export function hasProvisionalEstimate(journey: ReliabilityJourney): boolean {
+  return isAwaitingArrival(journey) && journey.estimate !== null && !mayHaveQualified(journey);
+}
+
+/** The sentence that follows a provisional count, shared by the digest and
+ * the Journeys notice. It says the figure may change, without saying the
+ * traveller can't claim. `alongsideConfirmed` is whether a may-qualify
+ * count is on screen for it to be kept out of: only then does it say so. */
+export function provisionalFollowUp(count: number, alongsideConfirmed: boolean): string {
+  const one = count === 1;
+  const change = one
+    ? "It may change once the train's arrival is confirmed"
+    : "They may change once the trains' arrivals are confirmed";
+  if (!alongsideConfirmed) return `${change}.`;
+  return `${change}, and ${one ? "it's" : "they're"} not in the may-qualify count until then.`;
+}
+
 export interface DelayRepayRollup {
   /** Finished journeys with a known arrival (or a cancellation). */
   finishedCount: number;
@@ -106,6 +135,10 @@ export interface DelayRepayRollup {
   /** `${scheme}-${bandMinutes}` (e.g. "DR15-30"): how many journeys in
    * each band actually observed. */
   bandCounts: Record<string, number>;
+  /** Journeys still awaiting arrival confirmation, with or without a band
+   * yet: not in `finishedCount` or `qualifyingCount`, reported on their
+   * own. */
+  provisionalCount: number;
   /** Up to five qualifying journeys, newest first. */
   qualifying: ReliabilityJourney[];
   /** A qualifying 120-minute band whose ticket isn't known to be a single
@@ -127,10 +160,12 @@ export function computeDelayRepayRollup(journeys: ReliabilityJourney[]): DelayRe
     bandCounts[key] = (bandCounts[key] ?? 0) + 1;
   }
   return {
-    // A provisional estimate can't qualify yet, so it isn't finished here
-    // either: it appears once measured, rather than as a definite "no".
-    finishedCount: journeys.filter((j) => !(j.provisional && j.estimate !== null)).length,
+    // A journey awaiting arrival confirmation isn't finished here, with or
+    // without a band: it is reported on its own (`provisionalCount`),
+    // never as a settled "no".
+    finishedCount: journeys.filter((j) => !isAwaitingArrival(j)).length,
     qualifyingCount: qualifying.length,
+    provisionalCount: journeys.filter(isAwaitingArrival).length,
     bandCounts,
     qualifying: qualifying.slice(0, 5),
     ticketTypeWouldHelp: qualifying.some(
@@ -156,5 +191,14 @@ export function recentPossibleClaims(journeys: ReliabilityJourney[], today: stri
   const now = dayNumber(today);
   return journeys.filter(
     (journey) => mayHaveQualified(journey) && now - dayNumber(journey.serviceDate) <= USUAL_CLAIM_WINDOW_DAYS,
+  );
+}
+
+/** The journeys with a provisional estimate, recent enough that a claim is
+ * usually still possible: what the Journeys page labels "Provisional". */
+export function recentProvisionalEstimates(journeys: ReliabilityJourney[], today: string): ReliabilityJourney[] {
+  const now = dayNumber(today);
+  return journeys.filter(
+    (journey) => hasProvisionalEstimate(journey) && now - dayNumber(journey.serviceDate) <= USUAL_CLAIM_WINDOW_DAYS,
   );
 }
