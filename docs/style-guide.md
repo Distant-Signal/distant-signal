@@ -1473,6 +1473,25 @@ stack (`frontend/e2e/fixtures/seed.sql`), in its own Playwright project
   looks for every dated fixture at London's date a minute, forty minutes and
   three hours on. The e2e Playwright projects run in `Europe/London`; the
   visual project does not, so its baselines stay valid.
+- **Ordered lists need distinct keys (DS-991).** Where the api sorts a list by
+  a key with no unique last column, rows seeded with the same value come back
+  in whatever order the plan gives, and a page's order (and its screenshot)
+  flips without a code change. So the seed gives such rows distinct instants
+  (`pg_temp.e2e_now() - INTERVAL '2 minutes'`, `'1 minute'`, in the order the
+  page should read), and `scripts/check-e2e-seed-clock.py` checks it twice: a
+  text lint of one INSERT's rows for a repeated `group_members.joined_at` or
+  `journey_templates.created_at` (an early warning that reads text, so it can
+  miss a tie written two ways or across statements), and, after each seeding,
+  `TIES_SQL`, which queries the seeded database for rows sharing a key and
+  fails with the tie named. It covers `group_members` on (group, `joined_at`)
+  (ds-api `data/groups.rs:511`), `journey_templates` on (user, last use,
+  `created_at`) (`data/journey_templates.rs:713`; last use is `GREATEST(created_at,
+  the newest journey made from it)`, and a pair card reads `created_at` too) and
+  `groups` on `created_at` per member (`data/groups.rs:163`). To add a table,
+  read the api's `ORDER BY`; if its last key is not unique, add a SELECT to
+  `TIES_SQL` on everything it sorts by, scoped as the list is, and a case in
+  `scripts/tests/test_check_e2e_seed_clock.py`. An `ORDER BY ..., id` list needs
+  nothing: the tie is settled by insert order.
 - **Threshold.** A shot fails when more than 1% of its pixels differ by more
   than Playwright's 0.2 colour tolerance. Font anti-aliasing between runs
   moves a few dozen pixels at most.
