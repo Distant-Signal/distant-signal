@@ -1,4 +1,5 @@
 import { expect, type APIRequestContext, type BrowserContext } from '@playwright/test';
+import { londonDate } from './dates';
 
 // Shared by the screen-reader specs (screen-reader-tree.spec.ts,
 // screen-reader-dynamic.spec.ts, keyboard-journey.spec.ts): the seeded
@@ -34,9 +35,7 @@ export function ownerHeaders(): Record<string, string> {
 
 /** Tomorrow's date in London, the day the fixture trains run. */
 export function londonTomorrow(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(
-    new Date(Date.now() + 24 * 3600 * 1000),
-  );
+  return londonDate(1);
 }
 
 /** A journey of two fixture trains (E2EMJ1 09:00 and E2EMJ3 10:00, ZMA to

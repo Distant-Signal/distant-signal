@@ -10,6 +10,7 @@ import {
   plannedTrainLeg,
 } from '../test/apiDefaults';
 import { SAME_ORIGIN_HEADERS } from './sameOrigin';
+import { londonDate } from './dates';
 
 test.use({ extraHTTPHeaders: SAME_ORIGIN_HEADERS });
 
@@ -397,7 +398,7 @@ test.describe('regular journeys', () => {
         },
         daysOfWeek: 5,
         intervalWeeks: 2,
-        anchorWeek: new Date().toISOString().slice(0, 10),
+        anchorWeek: londonDate(),
         skipBankHolidays: false,
       },
     });
@@ -411,13 +412,13 @@ test.describe('regular journeys', () => {
       // "Add a date" ten days ahead keeps the date for the evening before.
       await page.goto(`/journeys/regular/${templateId}`);
       await page.getByRole('button', { name: 'Add a date' }).click();
-      const later = new Date(Date.now() + 10 * 24 * 3600 * 1000);
-      const shown = later.toLocaleDateString('en-GB', {
+      // London's date ten days on, written out (noon UTC, so no zone moves the day).
+      const shown = new Intl.DateTimeFormat('en-GB', {
         day: 'numeric',
         month: 'short',
         year: 'numeric',
-        timeZone: 'Europe/London',
-      });
+        timeZone: 'UTC',
+      }).format(new Date(`${londonDate(10)}T12:00:00Z`));
       const field = page.getByRole('dialog', { name: 'Add a date' }).getByLabel('Date');
       await field.fill(shown);
       await field.blur();

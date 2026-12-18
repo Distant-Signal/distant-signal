@@ -23,7 +23,7 @@ test.describe('auto-refresh and screen readers', () => {
 
   test('a refresh updates the text in place without moving focus or announcing', async ({ page, context, request }) => {
     await logIn(context);
-    const departs = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+    const departs = new Date(Date.now() + 7 * 24 * 3600 * 1000); // clock-ok: an instant a week ahead, not a date
     const walk = (to: string) => ({
       transitMode: 'walk',
       originName: 'Islington',

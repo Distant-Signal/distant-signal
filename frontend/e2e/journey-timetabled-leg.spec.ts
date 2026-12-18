@@ -1,5 +1,6 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { scanPageBothSchemes } from './a11y-helpers';
+import { londonDate } from './dates';
 
 // Timetabled legs (DS-237), against the seeded backend
 // (e2e/fixtures/seed.sql): the seeded Metrolink feed's Blue Line runs
@@ -41,11 +42,10 @@ function fromNow(minutes: number): string {
 
 /** `HH:MM` London time `days` from London's today, as an instant. */
 function londonInstant(days: number, time: string): string {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
-  const [year = 0, month = 1, day = 1] = today.split('-').map(Number);
+  const [year = 0, month = 1, day = 1] = londonDate(days).split('-').map(Number);
   const [hour = 0, minute = 0] = time.split(':').map(Number);
   // Guess UTC, then correct by London's offset at that moment.
-  const guess = new Date(Date.UTC(year, month - 1, day + days, hour, minute));
+  const guess = new Date(Date.UTC(year, month - 1, day, hour, minute));
   const offset = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', timeZoneName: 'shortOffset' })
     .formatToParts(guess)
     .find((part) => part.type === 'timeZoneName')?.value;

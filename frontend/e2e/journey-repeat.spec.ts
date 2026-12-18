@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, type BrowserContext } from '@playwright/test';
 import { scanPageBothSchemes } from './a11y-helpers';
+import { londonDate } from './dates';
 
 // "Track this journey again" and "Move this journey": the whole route
 // planned again, the same trains preferred, shown before saving. Runs
@@ -9,12 +10,6 @@ import { scanPageBothSchemes } from './a11y-helpers';
 // London's tomorrow and the day after).
 
 const SESSION_COOKIE = process.env.E2E_SESSION_COOKIE;
-
-function londonDate(offsetDays: number): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(
-    new Date(Date.now() + offsetDays * 24 * 3600 * 1000),
-  );
-}
 
 async function logIn(context: BrowserContext, base: URL) {
   await context.addCookies([

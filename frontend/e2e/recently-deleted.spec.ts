@@ -1,4 +1,5 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { londonDate } from './dates';
 
 // Recently deleted journeys (app/journeys/recently-deleted, ds-api's
 // routes::recently_deleted). Needs an api with RECENTLY_DELETED_ENABLED=true,
@@ -13,9 +14,7 @@ import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 const SESSION_COOKIE = process.env.E2E_SESSION_COOKIE;
 const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
 const TRAIN_UID = 'E2EMJ3';
-const TRAIN_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(
-  new Date(Date.now() + 48 * 3600 * 1000),
-);
+const TRAIN_DATE = londonDate(2);
 const ORIGIN = { Origin: new URL(BASE_URL).origin };
 
 async function logIn(context: BrowserContext): Promise<void> {

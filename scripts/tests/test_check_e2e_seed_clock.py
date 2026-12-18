@@ -95,5 +95,238 @@ class ProblemsTest(unittest.TestCase):
         self.assertEqual(parsed.minute_of_leg_date, 1427)
 
 
+class LintSeedTest(unittest.TestCase):
+    """The static lint of the seed: no fixture dated by the database's own clock."""
+
+    def test_the_database_clocks_are_rejected(self) -> None:
+        """CURRENT_DATE and friends are flagged."""
+        for line in (
+            "('tfl', 'e2e-v1', 's1', CURRENT_DATE)",
+            "SELECT CURRENT_TIMESTAMP;",
+            "SELECT LOCALTIMESTAMP;",
+            "SELECT clock_timestamp();",
+            "SELECT statement_timestamp();",
+            "SELECT transaction_timestamp();",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(len(clock.lint_seed(line)), 1, line)
+
+    def test_now_made_a_date_or_zoned_is_rejected(self) -> None:
+        """NOW() cast to a date, zoned or given to a date function is flagged."""
+        for line in (
+            "SELECT NOW()::date;",
+            "SELECT (NOW() AT TIME ZONE 'Europe/London')::date;",
+            "SELECT NOW() AT TIME ZONE 'Europe/Dublin';",
+            "SELECT NOW() AT TIME ZONE 'America/New_York';",
+            "SELECT (NOW() + interval '1 day')::date;",
+            "SELECT (NOW() + interval '5 days') AT TIME ZONE 'UTC';",
+            "SELECT date(NOW());",
+            "SELECT NOW()::timestamp::date;",
+            "SELECT CAST(NOW() AS date);",
+            "SELECT date_trunc('day', NOW());",
+            "SELECT to_char(NOW() + interval '1 day', 'YYYY-MM-DD');",
+            "SELECT EXTRACT(dow FROM NOW());",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(len(clock.lint_seed(line)), 1, line)
+
+    def test_a_statement_across_lines_is_followed(self) -> None:
+        """A to_char( on one line and NOW() on the next is flagged, at NOW()'s line."""
+        text = "SELECT to_char(\n  NOW() + interval '1 day',\n  'YYYY-MM-DD'\n);"
+        found = clock.lint_seed(text)
+        self.assertEqual(len(found), 1)
+        self.assertTrue(found[0].startswith("seed.sql:2:"), found)
+        zoned = "SELECT (NOW()\n  + interval '1 day')\n  AT TIME ZONE 'UTC';"
+        self.assertEqual(len(clock.lint_seed(zoned)), 1)
+
+    def test_instants_and_the_helpers_pass(self) -> None:
+        """Instants, the e2e helpers, strings and comments pass."""
+        for line in (
+            "VALUES (NOW(), NOW() + INTERVAL '14 days', NOW() - INTERVAL '2 days');",
+            "SELECT COALESCE(NULLIF(current_setting('e2e.now', TRUE), ''), NOW());",
+            "SELECT pg_temp.e2e_london_today() + 1;",
+            "SELECT pg_temp.e2e_now() AT TIME ZONE 'UTC';",
+            "SELECT (pg_temp.e2e_now() + interval '1 day')::date;",
+            "-- CURRENT_DATE is UTC",
+            "SELECT 'NOW()::date and CURRENT_DATE';",
+            "SELECT $$ CURRENT_DATE $$;",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(clock.lint_seed(line), [], line)
+
+    def test_a_clock_ok_comment_allows_a_line_with_its_reason(self) -> None:
+        """A `-- clock-ok: reason` comment allows a line."""
+        ok = "SELECT CURRENT_DATE; -- clock-ok: a date no spec reads"
+        self.assertEqual(clock.lint_seed(ok), [])
+
+    def test_an_allowance_needs_a_real_comment_and_a_reason(self) -> None:
+        """A string, an empty or a one-word reason is not an allowance."""
+        for line in (
+            "SELECT CURRENT_DATE, '-- clock-ok: a date no spec reads';",
+            "SELECT CURRENT_DATE; -- clock-ok:",
+            "SELECT CURRENT_DATE; -- clock-ok: x",
+            "SELECT CURRENT_DATE; -- clock-ok: ......",
+            "SELECT CURRENT_DATE; -- clock-ok: 1234567890",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(len(clock.lint_seed(line)), 1, line)
+
+    def test_the_line_number_is_reported(self) -> None:
+        """The report names the line."""
+        found = clock.lint_seed("SELECT 1;\nSELECT CURRENT_DATE;")
+        self.assertTrue(found[0].startswith("seed.sql:2:"))
+
+    def test_the_comment_marker_inside_a_string_is_not_a_comment(self) -> None:
+        """A `--` inside quotes does not hide the rest of the line."""
+        self.assertEqual(len(clock.lint_seed("SELECT '--', CURRENT_DATE;")), 1)
+
+
+class LintSpecTest(unittest.TestCase):
+    """The static lint of the specs: dates come from e2e/dates.ts."""
+
+    def test_hand_rolled_dates_are_rejected(self) -> None:
+        """UTC dates, 24-hour steps, setDate, locales and formatters are flagged."""
+        for line in (
+            "new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 10);",
+            "new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);",
+            "new Date().toISOString().slice(0, 10);",
+            "new Date().toISOString().split('T')[0];",
+            "new Date(Date.now() + offsetDays * 24 * 3600 * 1000);",
+            "new Date(Date.now() + DAY);",
+            "new Date(Date.now() + 3 * DAY_MS);",
+            "new Date(Date.now() + days * ONE_DAY);",
+            "d.setDate(d.getDate() + 1);",
+            "d.toLocaleDateString('en-GB');",
+            "d.toLocaleString('sv-SE');",
+            "new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' });",
+            "new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/London' });",
+        ):
+            with self.subTest(line=line):
+                self.assertTrue(clock.lint_spec("e2e/x.spec.ts", line), line)
+
+    def test_a_statement_across_lines_is_followed(self) -> None:
+        """A chain broken over lines is flagged at the line it starts on."""
+        text = "const d = new Date()\n  .toISOString()\n  .slice(0, 10);"
+        self.assertEqual(len(clock.lint_spec("e2e/x.spec.ts", text)), 1)
+
+    def test_instants_and_the_helpers_pass(self) -> None:
+        """Minute offsets, the shared helper and comments pass."""
+        for line in (
+            "new Date(Date.now() + m * 60_000).toISOString();",
+            "new Date(Date.now() + minutes * 60_000);",
+            "const tomorrow = londonDate(1);",
+            "// new Date(Date.now() + 24 * 3600 * 1000)",
+            "/* new Date().toISOString().slice(0, 10) */",
+            "new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London' });",
+            "new Date(Date.now() + 7 * 24 * 3600 * 1000); // clock-ok: an instant",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(clock.lint_spec("e2e/x.spec.ts", line), [], line)
+
+    def test_a_url_does_not_hide_the_rest_of_the_line(self) -> None:
+        """A `//` inside a string is not a comment."""
+        line = "const u = 'http://x'; new Date().toISOString().slice(0, 10);"
+        self.assertEqual(len(clock.lint_spec("e2e/x.spec.ts", line)), 1)
+        template = "const u = `http://x/${a}`; new Date().toISOString().slice(0, 10);"
+        self.assertEqual(len(clock.lint_spec("e2e/x.spec.ts", template)), 1)
+
+    def test_an_allowance_needs_a_real_comment_and_a_reason(self) -> None:
+        """A string, an empty or a short reason is not an allowance."""
+        bad = "new Date().toISOString().slice(0, 10);"
+        for line in (
+            f"{bad} const s = '// clock-ok: an instant, not a date';",
+            f"{bad} // clock-ok:",
+            f"{bad} // clock-ok: x",
+            f"{bad} // clock-ok: ------",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(len(clock.lint_spec("e2e/x.spec.ts", line)), 1, line)
+
+    def test_the_shared_helper_may_do_the_arithmetic(self) -> None:
+        """e2e/dates.ts is exempt."""
+        line = "new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10)"
+        self.assertEqual(clock.lint_spec("e2e/dates.ts", line), [])
+        self.assertTrue(clock.lint_spec("e2e/other.ts", line))
+
+    def test_the_repository_is_clean(self) -> None:
+        """The checked-in seed and specs pass the lint."""
+        self.assertEqual(clock.lint(), [])
+
+
+def data(**changes: object) -> object:
+    """Facts a correctly seeded database gives at one instant."""
+    base: dict[str, object] = {
+        "london": "2026-12-18",
+        "metrolink_today": True,
+        "tfl_today": True,
+        "metrolink_plus3": False,
+        "disruption_covers_plus3": True,
+        "a102_trains": 1,
+        "a102_calls": 2,
+        "mj": {"1": 3, "2": 3},
+        "rp": {"1": 4, "2": 4},
+        "rp_departures": {"1": 4, "2": 4},
+        "midnightfield": 3,
+        "board_rows": 9,
+        "board_ahead": 9,
+    }
+    return clock.DataFacts(**{**base, **changes})
+
+
+class DataProblemsTest(unittest.TestCase):
+    """The fixtures the specs ask for by date, at a probe instant."""
+
+    def test_a_complete_seed_has_no_problems(self) -> None:
+        """A complete seed passes."""
+        self.assertEqual(clock.data_problems(data(), board=True), [])
+
+    def test_a_missing_service_day_is_reported(self) -> None:
+        """A missing service day is named with the date."""
+        found = clock.data_problems(data(metrolink_today=False), board=False)
+        self.assertEqual(
+            found, ["Metrolink's service day is missing for London's 2026-12-18"]
+        )
+
+    def test_service_three_days_on_is_reported(self) -> None:
+        """The spec expects no service three days on."""
+        found = clock.data_problems(data(metrolink_plus3=True), board=False)
+        self.assertIn("expects none", found[0])
+
+    def test_the_database_json_is_read(self) -> None:
+        """parse_data reads DATA_SQL's JSON."""
+        raw = (
+            '{"london": "2026-12-18", "metrolink_today": true, "tfl_today": true,'
+            ' "metrolink_plus3": false, "disruption_covers_plus3": true,'
+            ' "a102_trains": 1, "a102_calls": 2, "mj": {"1": 3, "2": 3},'
+            ' "rp": {"1": 4, "2": 4}, "rp_departures": {"1": 4, "2": 4},'
+            ' "midnightfield": 3, "boardfield": {"n": 9, "ahead": 9}}'
+        )
+        self.assertEqual(clock.parse_data(raw), data())
+
+    def test_a_missing_a102_day_is_reported(self) -> None:
+        """A102 must exist for Dublin's date."""
+        found = clock.data_problems(data(a102_trains=0, a102_calls=0), board=False)
+        self.assertEqual(len(found), 1)
+        self.assertIn("A102", found[0])
+
+    def test_a_train_day_that_is_missing_is_reported(self) -> None:
+        """E2EMJ and E2ERP must exist two days on."""
+        found = clock.data_problems(
+            data(mj={"1": 3, "2": 0}, rp={"1": 4, "2": 3}), board=False
+        )
+        self.assertEqual(len(found), 2)
+
+    def test_the_board_is_only_checked_when_asked(self) -> None:
+        """Boardfield is only held for a suite's minutes."""
+        late = data(board_ahead=0)
+        self.assertEqual(clock.data_problems(late, board=False), [])
+        self.assertEqual(len(clock.data_problems(late, board=True)), 1)
+
+    def test_the_extra_clocks_straddle_midnight_and_the_bst_hour(self) -> None:
+        """The extra clocks include a seeding seconds before midnight."""
+        self.assertIn("2026-12-17T23:59:52Z", clock.EXTRA_CLOCKS)
+        self.assertIn("2026-07-14T23:20:00Z", clock.EXTRA_CLOCKS)
+
+
 if __name__ == "__main__":
     unittest.main()
