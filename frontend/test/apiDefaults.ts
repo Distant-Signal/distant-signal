@@ -457,6 +457,7 @@ export const RELIABILITY_TRAIN_DEFAULTS = {
   destinationName: 'York',
   cancelled: false,
   recorded: true,
+  delayProvisional: false,
   replacedBecause: null,
 } satisfies Partial<Api.ReliabilityTrain>;
 
