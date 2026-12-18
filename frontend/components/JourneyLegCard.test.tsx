@@ -198,7 +198,7 @@ describe('JourneyLegCard', () => {
         isOnlyLeg={false}
       />,
     );
-    expect(screen.getByText('Arrived 1 min late at 18:05')).toBeInTheDocument();
+    expect(screen.getByText('Arrived 18:05, 1 min late at York')).toBeInTheDocument();
     expect(screen.getByText('Evening commute')).toBeInTheDocument();
     expect(screen.queryByText('Delay:')).not.toBeInTheDocument();
     expect(screen.queryByText(/cancelled/i)).not.toBeInTheDocument();

@@ -47,6 +47,7 @@ export function LegStopsDisclosure({
             <Group gap="xs" wrap="wrap">
               <Button
                 variant="subtle"
+                className="legStopsToggle"
                 size="compact-sm"
                 aria-expanded={open}
                 aria-controls={id}

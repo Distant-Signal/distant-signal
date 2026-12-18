@@ -557,6 +557,26 @@ describe('JourneyTimeline', () => {
   // "The traveller gets off at York, which is a plain-weight row
   // indistinguishable from Peterborough": the leg destination must stand out.
   describe('legDestinationCrs', () => {
+    it('marks the last call, not the origin, for a circular leg ending where it began', () => {
+      renderWithMantine(
+        <JourneyTimeline
+          stops={[
+            stop({ crs: 'LIV', name: 'Liverpool', kind: 'Origin' }),
+            stop({ crs: 'WAR', name: 'Warrington', kind: 'Intermediate' }),
+            stop({ crs: 'LIV', name: 'Liverpool', kind: 'Terminate' }),
+          ]}
+          legDestinationCrs="LIV"
+          legEnded
+          legArrivedAt="2026-08-28T12:40:00Z"
+          legArrivalDelayMinutes={0}
+        />,
+      );
+      const rows = screen.getAllByRole('row');
+      // Header, then the three stops: only the last carries the marker.
+      expect(rows[1]).not.toHaveTextContent('You get off here');
+      expect(rows[3]).toHaveTextContent('You get off here');
+    });
+
     it('bolds the leg destination row and marks it "You get off here", even for a plain intermediate stop', () => {
       renderWithMantine(
         <JourneyTimeline

@@ -20,7 +20,7 @@ import { LegDelayRepay } from './LegDelayRepay';
 import { LegTicketDetails } from './LegTicketDetails';
 import { useRemindPick } from './UsualTrainContext';
 import { isUntrackedLeg, type UntrackedLegNeighbours } from '@/lib/untrackedLeg';
-import { legRouteAndTime } from '@/lib/journeyLegLabel';
+import { legEndpointName, legRouteAndTime } from '@/lib/journeyLegLabel';
 import { formatDate } from '@/lib/dateFormat';
 import { routeLabel, stationLabel } from '@/lib/stationLabel';
 import { legSearchPrefill, remindPickSearch, type LegSearch } from '@/lib/legSearch';
@@ -388,7 +388,14 @@ export function JourneyLegCard({
           legDestinationCrs={leg.destinationCrs}
           legArrival={
             legArrivalKnown(leg)
-              ? { delayMinutes: state.delayMinutes, arrivedAt: leg.arrivedAt ?? null }
+              ? {
+                  delayMinutes: state.delayMinutes,
+                  arrivedAt: leg.arrivedAt ?? null,
+                  delayBasis: state.delayBasis,
+                  placeName:
+                    leg.destinationName ??
+                    legEndpointName(leg.destinationCrs, state.journeyStops, state, 'destination'),
+                }
               : legArrived(leg)
                 ? 'unknown'
                 : undefined
