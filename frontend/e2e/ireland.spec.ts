@@ -1,5 +1,6 @@
 import { test, expect, type BrowserContext } from '@playwright/test';
 import { testPublicId } from '../test/apiDefaults';
+import { dublinDate } from './dates';
 
 // The island of Ireland pages against the live api and the seed's Irish
 // stations, lines and Dublin Connolly's live board
@@ -136,23 +137,13 @@ async function logIn(context: BrowserContext) {
   ]);
 }
 
-/** Dublin's date now, as the seed dates A102. */
-function dublinToday(): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Dublin',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
-}
-
 test.describe('tracking an Iarnród Éireann train', () => {
   test.describe.configure({ mode: 'serial' });
   test.skip(!SESSION_COOKIE, 'needs E2E_SESSION_COOKIE');
 
   test('a train running today is tracked from its page, then untracked', async ({ page, context }) => {
     await logIn(context);
-    const date = dublinToday();
+    const date = dublinDate();
     await page.goto(`/island-of-ireland/iarnrod-eireann/trains/A102/${date}?from=CNLLY`);
     await expect(page.getByRole('heading', { level: 1, name: '09:00 Dublin Connolly to Drogheda' })).toBeVisible();
     await page.getByRole('button', { name: 'Track this train' }).click();

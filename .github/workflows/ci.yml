@@ -243,11 +243,14 @@ jobs:
   # DS-534: frontend/e2e/fixtures/seed.sql seeds the missed-train fixtures
   # relative to the clock, and a seeding hour that put them on the wrong
   # London service date failed journey-missed-train.spec.ts only at some
-  # hours. scripts/check-e2e-seed-clock.py runs the seed at thirteen clocks (UTC
+  # hours. scripts/check-e2e-seed-clock.py runs the seed at eighteen clocks (UTC
   # and BST, 19:10 to 03:30 London) in databases cloned from a migrated
   # template and applies the api's missed-train rules to each. It needs only
   # Postgres and the migrations, so it runs on every PR and push rather than
-  # behind a path filter: the clone-and-seed loop is seconds. The database is
+  # behind a path filter: the clone-and-seed loop is seconds. It also lints
+  # the seed and the specs for dates taken from the database's or the browser
+  # machine's clock, and checks that each dated fixture exists for London's
+  # date a minute, forty minutes and three hours after each seeding (DS-986). The database is
   # migrated as frontend-e2e does (ds-migrate at the pinned api's
   # core-version). Its unit tests run in scripts-lint.
   e2e-seed-clock:

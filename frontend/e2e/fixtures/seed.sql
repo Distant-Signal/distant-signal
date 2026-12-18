@@ -32,6 +32,27 @@
 -- this today".
 -- ===========================================================================
 
+-- ===========================================================================
+-- The clock the dated fixtures read: the database's, unless the session sets
+-- `e2e.now` (PGOPTIONS='-c e2e.now=2026-11-18T23:40:00Z'), which
+-- scripts/check-e2e-seed-clock.py does to seed as if at any hour. The specs
+-- ask for London's (or Dublin's) date when they run, so a fixture dated by
+-- day is keyed to those, never to the database's CURRENT_DATE (UTC), and
+-- scripts/check-e2e-seed-clock.py rejects CURRENT_DATE and the like here
+-- unless the line says `-- clock-ok: <reason>`.
+-- ===========================================================================
+CREATE FUNCTION pg_temp.e2e_now() RETURNS timestamptz LANGUAGE sql STABLE AS $$
+  SELECT COALESCE(NULLIF(current_setting('e2e.now', TRUE), '')::timestamptz, NOW())
+$$;
+
+-- London's and Dublin's date at the seeding clock.
+CREATE FUNCTION pg_temp.e2e_london_today() RETURNS date LANGUAGE sql STABLE AS $$
+  SELECT (pg_temp.e2e_now() AT TIME ZONE 'Europe/London')::date
+$$;
+CREATE FUNCTION pg_temp.e2e_dublin_today() RETURNS date LANGUAGE sql STABLE AS $$
+  SELECT (pg_temp.e2e_now() AT TIME ZONE 'Europe/Dublin')::date
+$$;
+
 -- ---------------------------------------------------------------------
 -- Users
 -- ---------------------------------------------------------------------
@@ -143,7 +164,7 @@ ON CONFLICT (atoc_code) DO NOTHING;
 -- lner-ecml, whose line page is a visual baseline.
 -- ---------------------------------------------------------------------
 INSERT INTO schedule_line_population (line_id, service_date, population)
-SELECT 'c2c', (NOW() AT TIME ZONE 'Europe/London')::date + offset_days, '[]'::jsonb
+SELECT 'c2c', pg_temp.e2e_london_today() + offset_days, '[]'::jsonb
 FROM generate_series(-1, 1) AS offset_days
 ON CONFLICT (line_id, service_date) DO NOTHING;
 
@@ -223,8 +244,8 @@ VALUES (
     '{NT}', '{}',
     2,
     jsonb_build_array(jsonb_build_object(
-        'from_date', to_char((NOW() + interval '5 days') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-        'to_date', to_char((NOW() + interval '6 days') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+        'from_date', to_char((NOW() + interval '5 days') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), -- clock-ok: an instant five days on, shown as a relative upcoming window
+        'to_date', to_char((NOW() + interval '6 days') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), -- clock-ok: an instant six days on, as above
         'is_now', false)),
     TRUE, FALSE, NOW(), '2026-07-01T09:00:00Z', '{}'
 )
@@ -518,8 +539,8 @@ INSERT INTO transit_feed_versions
    horizon_from, horizon_to, source, staged_at, produced_at, activated_at)
 VALUES ('metrolink', 'e2e-v1', 'active',
   '{"name": "Manchester Metrolink", "mode": "tram", "timezone": "Europe/London", "attribution": {"licence": "OGL-UK-3.0", "text": "Contains public sector information licensed under the Open Government Licence v3.0. Timetables and disruptions: Bus Open Data Service (Department for Transport). Stops: NaPTAN (Department for Transport)."}}',
-  '[]', repeat('e', 64), '{"lines": 2, "stops": 6, "patterns": 3, "trips": 5, "service_days": 2}',
-  '2026-09-01', CURRENT_DATE + 60, '{"url_kind": "e2e", "feed_version": null, "published_at": null}',
+  '[]', repeat('e', 64), '{"lines": 2, "stops": 6, "patterns": 3, "trips": 5, "service_days": 4}',
+  '2026-09-01', pg_temp.e2e_london_today() + 60, '{"url_kind": "e2e", "feed_version": null, "published_at": null}',
   NOW(), NOW(), NOW())
 ON CONFLICT (network, feed_version) DO NOTHING;
 
@@ -573,7 +594,9 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO transit_service_days (network, feed_version, service_id, service_date) VALUES
   ('metrolink', 'e2e-v1', 's1', '2026-09-17'),
-  ('metrolink', 'e2e-v1', 's1', CURRENT_DATE)
+  ('metrolink', 'e2e-v1', 's1', pg_temp.e2e_london_today() - 1),
+  ('metrolink', 'e2e-v1', 's1', pg_temp.e2e_london_today()),
+  ('metrolink', 'e2e-v1', 's1', pg_temp.e2e_london_today() + 1)
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------------
@@ -592,8 +615,8 @@ INSERT INTO transit_feed_versions
    horizon_from, horizon_to, source, staged_at, produced_at, activated_at)
 VALUES ('tfl', 'e2e-v1', 'active',
   '{"name": "London (TfL)", "mode": "metro", "timezone": "Europe/London", "attribution": {"licence": "TfL-Open-Data", "text": "Powered by TfL Open Data. Timetables: Transport for London''s journey planner timetables. Stops: NaPTAN (Department for Transport), under the Open Government Licence v3.0."}}',
-  '[]', repeat('f', 64), '{"lines": 2, "stops": 10, "patterns": 2, "trips": 6, "service_days": 2}',
-  '2026-09-01', CURRENT_DATE + 60, '{"url_kind": "e2e", "feed_version": null, "published_at": null}',
+  '[]', repeat('f', 64), '{"lines": 2, "stops": 10, "patterns": 2, "trips": 6, "service_days": 4}',
+  '2026-09-01', pg_temp.e2e_london_today() + 60, '{"url_kind": "e2e", "feed_version": null, "published_at": null}',
   NOW(), NOW(), NOW())
 ON CONFLICT (network, feed_version) DO NOTHING;
 
@@ -661,7 +684,9 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO transit_service_days (network, feed_version, service_id, service_date) VALUES
   ('tfl', 'e2e-v1', 's1', '2026-09-17'),
-  ('tfl', 'e2e-v1', 's1', CURRENT_DATE)
+  ('tfl', 'e2e-v1', 's1', pg_temp.e2e_london_today() - 1),
+  ('tfl', 'e2e-v1', 's1', pg_temp.e2e_london_today()),
+  ('tfl', 'e2e-v1', 's1', pg_temp.e2e_london_today() + 1)
 ON CONFLICT DO NOTHING;
 
 -- Metrolink disruptions (transit plan 4.8): a delay on the Blue Line, a
@@ -693,12 +718,14 @@ VALUES
   ('metrolink', 'E2E-S3', 1, 'open', true, 'miscellaneous:engineeringWorks',
    'No trams to Deansgate-Castlefield', NULL, NULL,
    jsonb_build_array(jsonb_build_object(
-     'start', to_char((CURRENT_DATE + 3)::timestamp + interval '5 hours', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-     'end', to_char((CURRENT_DATE + 4)::timestamp + interval '23 hours', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))),
+     'start', to_char(((pg_temp.e2e_london_today() + 3)::timestamp + interval '5 hours') AT TIME ZONE 'Europe/London' AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+     'end', to_char(((pg_temp.e2e_london_today() + 4)::timestamp + interval '23 hours') AT TIME ZONE 'Europe/London' AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))),
    '[]',
    '[{"condition": "suspended", "severity": "severe", "all_lines": false, "line_ids": ["green"], "unmapped_line_refs": [], "stop_ids": [], "advice": "Use replacement buses."}]',
    '{green}', '{}', 'line', NOW(), NOW())
-ON CONFLICT DO NOTHING;
+-- The window is dated by the seeding, so a database seeded again days later
+-- takes the new one (the others never change).
+ON CONFLICT (network, situation_id) DO UPDATE SET validity = EXCLUDED.validity;
 
 INSERT INTO line_status (line_id, name, mode_name, operators, statuses, upcoming, computed_at, source, source_updated_at)
 VALUES
@@ -708,12 +735,12 @@ VALUES
   ('metrolink:green', 'Green Line', 'metrolink', '{}',
    '[{"severity": 27, "reason": "No disruption has been published for this line.", "validity": {"from_date": "2026-09-01T05:00:00Z", "to_date": null, "is_now": true}, "data_quality": "transit"}]',
    jsonb_build_array(jsonb_build_object(
-     'from', to_char((CURRENT_DATE + 3)::timestamp + interval '5 hours', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-     'to', to_char((CURRENT_DATE + 4)::timestamp + interval '23 hours', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+     'from', to_char(((pg_temp.e2e_london_today() + 3)::timestamp + interval '5 hours') AT TIME ZONE 'Europe/London' AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+     'to', to_char(((pg_temp.e2e_london_today() + 4)::timestamp + interval '23 hours') AT TIME ZONE 'Europe/London' AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
      'summary', 'No trams to Deansgate-Castlefield',
      'incident_id', 'E2E-S3')),
    NOW(), 'transit', NOW())
-ON CONFLICT (line_id) DO NOTHING;
+ON CONFLICT (line_id) DO UPDATE SET upcoming = EXCLUDED.upcoming;
 
 -- Piccadilly's link to National Rail (transit plan 5.1). MAN has no row in
 -- `stations` here, so the stop page names it by its code.
@@ -843,13 +870,14 @@ VALUES
 ON CONFLICT (journey_id, leg_order) DO NOTHING;
 
 -- ---------------------------------------------------------------------
--- Three trains TOMORROW for the mid-journey changes flow
--- (journey-mid-change.spec.ts: "I missed this train", take another, Undo),
--- which needs trains still to run. "Tomorrow" is London's, as the spec
--- computes it: the database's CURRENT_DATE is UTC, a day behind London
--- from 23:00 to midnight UTC while BST is in force. The day after is
--- seeded too, so a run that crosses London midnight after seeding still
--- finds its trains. Made-up codes (ZMA, ZMB) and TIPLOCs in
+-- Three trains on London's tomorrow, the day after and the one after that,
+-- for the mid-journey changes flow (journey-mid-change.spec.ts: "I missed
+-- this train", take another, Undo), which needs trains still to run.
+-- London's date is what the specs ask for (the database's CURRENT_DATE is
+-- UTC, a day behind London from 23:00 to midnight UTC while BST is in
+-- force). The specs use tomorrow and the day after (recently-deleted.spec.ts
+-- and journey-repeat.spec.ts, the day after); a run that crosses London
+-- midnight after seeding has each a day closer, so three days are seeded. Made-up codes (ZMA, ZMB) and TIPLOCs in
 -- `stanox_crs` only, as the /plan fixture above, so no other page changes.
 --   E2EMJ1  ZMA 09:00 -> ZMB 09:40
 --   E2EMJ2  ZMA 09:30 -> ZMB 10:10
@@ -866,8 +894,8 @@ INSERT INTO schedule_calling_points_full
    public_arrival, public_departure, day_offset, can_board, can_alight)
 SELECT d.service_date, uid, seq, tiploc, kind, arr::time, dep::time, arr::time, dep::time, 0,
        TRUE, TRUE
-FROM (SELECT (NOW() AT TIME ZONE 'Europe/London')::date + n AS service_date
-      FROM (VALUES (1), (2)) AS o (n)) AS d
+FROM (SELECT pg_temp.e2e_london_today() + n AS service_date
+      FROM (VALUES (1), (2), (3)) AS o (n)) AS d
 CROSS JOIN (VALUES
   ('E2EMJ1', 0, 'E2EMJA', 'origin', NULL, '09:00'),
   ('E2EMJ1', 1, 'E2EMJB', 'terminate', '09:40', NULL),
@@ -879,7 +907,7 @@ CROSS JOIN (VALUES
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------------
--- A two-leg route on London's tomorrow and the day after, for "Track
+-- A two-leg route on London's tomorrow, the day after and the one after, for "Track
 -- this journey again" and "Move this journey" (journey-repeat.spec.ts),
 -- changing at ZRB. Each day's timetable is published
 -- (`schedule_destination_departures`), which the repeat route checks
@@ -888,7 +916,9 @@ ON CONFLICT DO NOTHING;
 -- tomorrow's become today's, so visual.spec.ts answers the
 -- `trains-searched` shot's search itself rather than rely on this. Just
 -- after midnight, so "track
--- again" starts on tomorrow, whenever the spec runs. Made-up codes (ZRA,
+-- again" starts on tomorrow, whenever the spec runs. A run that crosses
+-- London midnight after seeding has the day after become the third, hence
+-- three days. Made-up codes (ZRA,
 -- ZRB, ZRC) and TIPLOCs in `stanox_crs` only, as the /plan fixture above.
 --   E2ERP1  ZRA 00:05 -> ZRB 00:35  (SW)   E2ERP2  ZRB 00:45 -> ZRC 01:15  (SN)
 --   E2ERP3  ZRA 01:05 -> ZRB 01:35  (SW)   E2ERP4  ZRB 01:45 -> ZRC 02:15  (SN)
@@ -901,8 +931,8 @@ VALUES
 ON CONFLICT (stanox) DO NOTHING;
 
 WITH days AS (
-  SELECT (NOW() AT TIME ZONE 'Europe/London')::date + n AS service_date
-  FROM (VALUES (1), (2)) AS o (n)
+  SELECT pg_temp.e2e_london_today() + n AS service_date
+  FROM (VALUES (1), (2), (3)) AS o (n)
 ), trains (uid, origin_tiploc, origin_crs, destination_tiploc, destination_crs, dep, arr, operator) AS (
   VALUES
     ('E2ERP1', 'E2ERPA', 'ZRA', 'E2ERPB', 'ZRB', '00:05', '00:35', 'SW'),
@@ -1259,26 +1289,30 @@ ON CONFLICT (network, train_code, train_date, station_code) DO UPDATE SET change
 
 -- Tracking Iarnród Éireann trains (2b and 4 of the same design).
 --
--- A102 runs today (Dublin's date), so ireland.spec.ts can track it from
--- its page (`POST /Journeys/irish-train` takes today or yesterday only);
--- the spec stops tracking it again at the end.
+-- A102 runs on Dublin's date at the seeding and the day after, so
+-- ireland.spec.ts can track it from its page whichever of the two is
+-- Dublin's today when it runs (`POST /Journeys/irish-train` takes today or
+-- yesterday only: a run that crosses Dublin's midnight after the seeding
+-- tracks the second date); the spec stops tracking it again at the end.
 INSERT INTO island_of_ireland_trains
   (network, train_code, train_date, origin, destination, origin_time, destination_time, status,
    late_minutes, last_location, first_seen_at, last_seen_at, changed_at)
-VALUES
-  ('republic-of-ireland', 'A102', (NOW() AT TIME ZONE 'Europe/Dublin')::date, 'Dublin Connolly', 'Drogheda',
-   '09:00', '09:45', 'En Route', 2, 'Departed Dublin Connolly', NOW() - INTERVAL '30 minutes', NOW(), NOW())
+SELECT 'republic-of-ireland', 'A102', pg_temp.e2e_dublin_today() + n, 'Dublin Connolly', 'Drogheda',
+   '09:00', '09:45', 'En Route', 2, 'Departed Dublin Connolly', NOW() - INTERVAL '30 minutes', NOW(), NOW()
+FROM generate_series(0, 1) AS d (n)
 ON CONFLICT (network, train_code, train_date) DO UPDATE SET
   last_seen_at = EXCLUDED.last_seen_at, changed_at = EXCLUDED.changed_at;
 
 INSERT INTO island_of_ireland_train_calls
   (network, train_code, train_date, station_code, scheduled_arrival, scheduled_departure, expected_arrival,
    expected_departure, late_minutes, first_seen_at, changed_at)
-VALUES
-  ('republic-of-ireland', 'A102', (NOW() AT TIME ZONE 'Europe/Dublin')::date, 'CNLLY', NULL, '09:00', NULL, '09:02',
-   2, NOW(), NOW()),
-  ('republic-of-ireland', 'A102', (NOW() AT TIME ZONE 'Europe/Dublin')::date, 'DGHDA', '09:45', NULL, '09:47', NULL,
-   2, NOW(), NOW())
+SELECT 'republic-of-ireland', 'A102', pg_temp.e2e_dublin_today() + d.n, c.station_code, c.arr, c.dep, c.exp_arr,
+   c.exp_dep, 2, NOW(), NOW()
+FROM generate_series(0, 1) AS d (n)
+CROSS JOIN (VALUES
+  ('CNLLY', NULL, '09:00', NULL, '09:02'),
+  ('DGHDA', '09:45', NULL, '09:47', NULL)
+) AS c (station_code, arr, dep, exp_arr, exp_dep)
 ON CONFLICT (network, train_code, train_date, station_code) DO UPDATE SET changed_at = EXCLUDED.changed_at;
 
 -- fixture-member tracks A101 (ie:A101, as the track route makes it: the
@@ -1508,13 +1542,6 @@ VALUES
   ('E2EMSA', 'station', 'Fixture Hollow', 'Fixture Hollow', 1),
   ('E2EMSB', 'station', 'Fixture Wharf', 'Fixture Wharf', 1)
 ON CONFLICT DO NOTHING;
-
--- The clock this section reads: the database's, unless the session sets
--- `e2e.now` (PGOPTIONS='-c e2e.now=2026-11-18T23:40:00Z'), which
--- scripts/check-e2e-seed-clock.py does to seed as if at any hour.
-CREATE FUNCTION pg_temp.e2e_now() RETURNS timestamptz LANGUAGE sql STABLE AS $$
-  SELECT COALESCE(NULLIF(current_setting('e2e.now', TRUE), '')::timestamptz, NOW())
-$$;
 
 -- One ZXA to ZXB train leaving at `dep` and arriving at `arr`, run on service
 -- date `sdate`: its timetable (a call after `sdate`'s midnight is day offset

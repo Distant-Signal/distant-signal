@@ -1,5 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// The browser's zone for the e2e projects: London's, as the specs and the seed
+// date their fixtures (e2e/dates.ts, fixtures/seed.sql), so a spec that reads
+// the page's own clock agrees with them whatever zone the runner is in. Not the
+// visual project, whose baselines were made in the container's UTC and whose
+// clock is fixed anyway.
+const LONDON = { timezoneId: 'Europe/London' } as const;
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -13,7 +20,7 @@ export default defineConfig({
     {
       name: 'chromium',
       testIgnore: /visual\.spec\.ts|a11y-(mobile|firefox)\.spec\.ts/,
-      use: { ...devices['Desktop Chrome'] },
+      use: { ...devices['Desktop Chrome'], ...LONDON },
     },
     // Gecko only, and only for the nav spec. Nav layout is the one thing
     // in this suite whose correctness is font-metric dependent: the same
@@ -30,7 +37,7 @@ export default defineConfig({
     {
       name: 'firefox-nav',
       testMatch: /nav\.spec\.ts/,
-      use: { ...devices['Desktop Firefox'] },
+      use: { ...devices['Desktop Firefox'], ...LONDON },
     },
     // axe on a phone (Pixel 7 emulation at 390px wide), where the nav is
     // a drawer and layouts reflow. Only the mobile spec: the desktop project
@@ -39,13 +46,13 @@ export default defineConfig({
     {
       name: 'chromium-mobile',
       testMatch: /a11y-mobile\.spec\.ts/,
-      use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } },
+      use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, ...LONDON },
     },
     // axe in Gecko over the main routes (e2e/a11y-firefox.spec.ts).
     {
       name: 'firefox-a11y',
       testMatch: /a11y-firefox\.spec\.ts/,
-      use: { ...devices['Desktop Firefox'] },
+      use: { ...devices['Desktop Firefox'], ...LONDON },
     },
     // Visual regression screenshots (e2e/visual.spec.ts). Run on its own
     // with `--project=visual`, and only inside the pinned Playwright

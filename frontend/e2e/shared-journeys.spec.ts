@@ -2,6 +2,7 @@ import { test, expect, type APIRequestContext, type BrowserContext, type Page } 
 import { scanPage } from './a11y-helpers';
 import { testPublicId } from '../test/apiDefaults';
 import { SAME_ORIGIN_HEADERS } from './sameOrigin';
+import { londonDate } from './dates';
 
 test.use({ extraHTTPHeaders: SAME_ORIGIN_HEADERS });
 
@@ -164,7 +165,7 @@ test.describe('journeys shared with you', () => {
           originCrs: 'EDB',
           destinationCrs: 'KGX',
           // A week from now: a train can be tracked up to 28 days ahead.
-          serviceDate: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10),
+          serviceDate: londonDate(7),
           departWindow: { after: '09:00:00' },
         },
       },

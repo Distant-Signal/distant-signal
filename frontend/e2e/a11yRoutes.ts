@@ -5,6 +5,7 @@
 // let one spec import another.
 
 import { testPublicId, testTemplateId } from '../test/apiDefaults';
+import { dublinDate } from './dates';
 
 /** The raw token of the unlisted link to journey 900002 (seed.sql). */
 export const SHARED_JOURNEY_TOKEN = 'fixture-leg-progress-token-12345';
@@ -89,12 +90,7 @@ export const PUBLIC_ROUTES: [name: string, path: string][] = [
   // dated Dublin's today).
   [
     '/island-of-ireland/iarnrod-eireann/trains/A102/[today]',
-    `/island-of-ireland/iarnrod-eireann/trains/A102/${new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Europe/Dublin',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date())}?from=CNLLY`,
+    `/island-of-ireland/iarnrod-eireann/trains/A102/${dublinDate()}?from=CNLLY`,
   ],
   ['/incidents', '/incidents'],
   [`/incidents/${REAL_INCIDENT_ID}`, `/incidents/${REAL_INCIDENT_ID}`],

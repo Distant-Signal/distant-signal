@@ -1441,6 +1441,38 @@ stack (`frontend/e2e/fixtures/seed.sql`), in its own Playwright project
   a row timed before the real time (the api keeps one for 15 minutes) is
   gone, which is also why `scripts/check-e2e-seed-clock.py` checks the
   fixtures that must hold at any hour.
+  Limits: `e2e.now` moves only the seed, so a real run is meaningful only when
+  it is within about a day before the real time (a seed dated in July, run in
+  December, fails twelve tests: the api and browser use the real clock). Summer
+  time and clock changes are proved only by `check-e2e-seed-clock.py`'s data
+  check. The seed is meant for a fresh database; seeding a kept one again
+  refreshes the tram disruption's window but leaves other dated rows as they
+  were.
+- **Dates in the seed and the specs.** A fixture the specs ask for by day is
+  dated on London's date (Dublin's for the Irish trains) at the seeding, never
+  on the database's `CURRENT_DATE` (UTC, a day behind London from 23:00 to
+  midnight UTC in summer), and a spec works out its date with `londonDate(n)`
+  or `dublinDate(n)` from `e2e/dates.ts` (calendar days in that zone, not
+  `Date.now() + n * 24h`, not `toISOString().slice(0, 10)`). A run can cross a
+  midnight after the seeding, so the seed covers the day before and after what
+  a spec asks for (E2EMJ and E2ERP three days, A102 two, the tram service days
+  yesterday to tomorrow); Metrolink has no service three days on because
+  `journey-timetabled-leg.spec.ts` expects that. `scripts/check-e2e-seed-clock.py`
+  enforces it: a static lint (CI's `e2e-seed-clock` job, or `--lint-only`
+  without a database) that rejects, in `seed.sql`, `CURRENT_DATE`,
+  `CURRENT_TIMESTAMP`, `clock_timestamp()` and the like, and `NOW()` cast to a
+  date, put `AT TIME ZONE` any zone or given to `date()`, `to_char()`,
+  `date_trunc()` and `EXTRACT` (across lines too; use `pg_temp.e2e_now()`;
+  plain instants such as `NOW() + INTERVAL '14 days'` are fine), and in the
+  specs the hand-rolled date forms (`toISOString().slice(0, 10)`,
+  `Date.now() + n * 24h` or a day constant, `setDate`, `toLocaleDateString`,
+  `en-CA` formatters), unless a real comment on the line says
+  `-- clock-ok: <reason>` (`// clock-ok:` in a spec; a string does not count
+  and the reason must be a few words); and a data-level check
+  that seeds at each clock (including 23:59:52Z and BST's 23:00 hour) and
+  looks for every dated fixture at London's date a minute, forty minutes and
+  three hours on. The e2e Playwright projects run in `Europe/London`; the
+  visual project does not, so its baselines stay valid.
 - **Threshold.** A shot fails when more than 1% of its pixels differ by more
   than Playwright's 0.2 colour tolerance. Font anti-aliasing between runs
   moves a few dozen pixels at most.

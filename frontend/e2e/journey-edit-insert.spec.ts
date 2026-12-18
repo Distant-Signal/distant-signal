@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { londonDate } from './dates';
 
 // Editing an untracked leg in place and adding a leg at the start of a
 // journey (spec docs/superpowers/specs/2026-10-20-untracked-legs-and-tracked-train-states-design.md
@@ -26,8 +27,8 @@ test.describe('edit and insert journey legs', () => {
         sameSite: 'Lax',
       },
     ]);
-    // Tomorrow, 09:05 to 09:20 UTC: well inside the horizon.
-    const tomorrow = new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 10);
+    // London's tomorrow, 09:05 to 09:20 UTC: well inside the horizon.
+    const tomorrow = londonDate(1);
     const created = await request.post('/api/Journeys', {
       headers: {
         cookie: `distant_signal_session=${SESSION_COOKIE}`,

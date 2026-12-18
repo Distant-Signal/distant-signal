@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { londonDate } from './dates';
 
 // DS-239: a walk between a National Rail station and its Tube station,
 // saved before the planner named each end ("Zed Bee to Zed Bee"), says
@@ -33,9 +34,7 @@ test.describe('walk station kinds on the journey page', () => {
       },
     ]);
     const headers = { cookie: `distant_signal_session=${SESSION_COOKIE}`, origin: base.origin };
-    const tomorrow = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(
-      new Date(Date.now() + 24 * 3600 * 1000),
-    );
+    const tomorrow = londonDate(1);
     const untracked = (transitMode: string, originName: string, destinationName: string, from: string, to: string) => ({
       kind: 'untracked',
       transitMode,

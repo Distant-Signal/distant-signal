@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { londonDate } from './dates';
 
 // Mid-journey changes (docs/superpowers/specs/2026-10-22-mid-journey-changes-design.md
 // §8): "I missed this train", taking another train from the suggestions
@@ -26,10 +27,6 @@ test.describe('mid-journey changes', () => {
         sameSite: 'Lax',
       },
     ]);
-    const londonDate = (offsetDays: number) =>
-      new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(
-        new Date(Date.now() + offsetDays * 24 * 3600 * 1000),
-      );
     const tomorrow = londonDate(1);
     const created = await request.post('/api/Journeys/itinerary', {
       headers: {
