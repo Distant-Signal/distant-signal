@@ -388,10 +388,13 @@ INSERT INTO groups (id, name, created_by, created_at)
 VALUES ('fixture-group-1', 'Fixture Family', 'fixture-owner', NOW())
 ON CONFLICT (id) DO NOTHING;
 
+-- The api lists members by `joined_at` alone (ds-api data/groups.rs, `ORDER BY
+-- gm.joined_at`, no tie-break), so each needs its own instant. The owner joined
+-- first, as at group creation, so they list first.
 INSERT INTO group_members (group_id, user_id, role, joined_at)
 VALUES
-  ('fixture-group-1', 'fixture-owner', 'owner', NOW()),
-  ('fixture-group-1', 'fixture-member', 'member', NOW())
+  ('fixture-group-1', 'fixture-owner', 'owner', pg_temp.e2e_now() - INTERVAL '2 minutes'),
+  ('fixture-group-1', 'fixture-member', 'member', pg_temp.e2e_now() - INTERVAL '1 minute')
 ON CONFLICT (group_id, user_id) DO NOTHING;
 
 -- The invite token is stored hashed (`token_hash`, migration
@@ -1365,6 +1368,14 @@ ON CONFLICT DO NOTHING;
 -- named stations), leave after 09:00 on weekdays, back at 17:30, linked as a pair. The visual spec shoots the
 -- Regular journeys list with it (its "Next:" date follows the server's
 -- clock and is masked). Fixed ids, as the seed's journeys have.
+-- A pair is one card, `[outbound, return]`, the outbound being the template
+-- made first by `created_at` (frontend/lib/regularJourneys.ts,
+-- regularJourneyCards); on a tie it is the one the api lists second, and the
+-- api's order (last use, then created_at, no id tie-break) is the plan's to
+-- pick. So each has its own created_at: the Kings Cross outbound at 08:00, the
+-- Euston return a minute later, and the card reads Kings Cross first. Journey
+-- 900203 below (of 900201, dated 08:00) is no newer than 08:00, so it doesn't
+-- change either template's last use.
 INSERT INTO journey_templates
   (id, user_id, custom_name, days_of_week, active, default_match_mode, origin_crs, destination_crs,
    target_kind, target_time, usual_itinerary, created_at, updated_at)
@@ -1374,7 +1385,7 @@ VALUES
    '2026-09-01T08:00:00Z', '2026-09-01T08:00:00Z'),
   (900202, 'fixture-owner', NULL, 31, TRUE, 'manual', 'EUS', 'KGX', 'depart_after', '17:30',
    '{"legs": [{"kind": "train", "trainUid": "W90202", "originCrs": "EUS", "destinationCrs": "KGX", "departs": "17:30:00", "departsDayOffset": 0, "arrives": "19:30:00", "arrivesDayOffset": 0}]}',
-   '2026-09-01T08:00:00Z', '2026-09-01T08:00:00Z')
+   '2026-09-01T08:01:00Z', '2026-09-01T08:01:00Z')
 ON CONFLICT (id) DO NOTHING;
 
 UPDATE journey_templates
@@ -1641,18 +1652,19 @@ JOIN train_subscriptions ts ON ts.trains_id = t.id AND ts.user_id = 'fixture-mis
 WHERE t.train_uid IN ('E2EMS1', 'E2EMS0')
 ON CONFLICT (journey_id, leg_order) DO NOTHING;
 
--- Groups: the owner alone, and the owner with a second member.
+-- Groups: the owner alone, and the owner with a second member. The api lists a
+-- user's groups by `created_at` alone (data/groups.rs), so they differ.
 INSERT INTO groups (id, name, created_by, created_at)
 VALUES
-  ('fixture-solo-group', 'Fixture Solo', 'fixture-miss', NOW()),
-  ('fixture-pair-group', 'Fixture Pair', 'fixture-miss', NOW())
+  ('fixture-solo-group', 'Fixture Solo', 'fixture-miss', pg_temp.e2e_now() - INTERVAL '2 minutes'),
+  ('fixture-pair-group', 'Fixture Pair', 'fixture-miss', pg_temp.e2e_now() - INTERVAL '1 minute')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO group_members (group_id, user_id, role, joined_at)
 VALUES
   ('fixture-solo-group', 'fixture-miss', 'owner', NOW()),
-  ('fixture-pair-group', 'fixture-miss', 'owner', NOW()),
-  ('fixture-pair-group', 'fixture-friend', 'member', NOW())
+  ('fixture-pair-group', 'fixture-miss', 'owner', pg_temp.e2e_now() - INTERVAL '2 minutes'),
+  ('fixture-pair-group', 'fixture-friend', 'member', pg_temp.e2e_now() - INTERVAL '1 minute')
 ON CONFLICT (group_id, user_id) DO NOTHING;
 
 -- A cancelled leg (DS-626, e2e/accessibility.spec.ts): journey 900403 of

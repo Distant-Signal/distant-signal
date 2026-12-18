@@ -328,5 +328,109 @@ class DataProblemsTest(unittest.TestCase):
         self.assertIn("2026-07-14T23:20:00Z", clock.EXTRA_CLOCKS)
 
 
+class TieLintTest(unittest.TestCase):
+    """Rows of one INSERT may not share the value a list is ordered by (DS-991)."""
+
+    MEMBERS = (
+        "INSERT INTO group_members (group_id, user_id, role, joined_at)\nVALUES\n"
+        "  ('g', 'a', 'owner', {first}),\n  ('g', 'b', 'member', {second})\n"
+        "ON CONFLICT DO NOTHING;"
+    )
+
+    def members(self, first: str, second: str) -> str:
+        """Return a group_members insert with the two joined_at expressions."""
+        return self.MEMBERS.format(first=first, second=second)
+
+    def test_repeated_instants_are_flagged(self) -> None:
+        """Identical NOW() or e2e_now() joined_at values are flagged."""
+        for value in ("NOW()", "pg_temp.e2e_now()", "NOW()  -  INTERVAL '1 minute'"):
+            with self.subTest(value=value):
+                found = clock.lint_seed(self.members(value, value))
+                self.assertEqual(len(found), 1, found)
+                self.assertTrue(found[0].startswith("seed.sql:4:"), found)
+
+    def test_the_same_instant_in_different_groups_or_users_passes(self) -> None:
+        """Only rows listed together tie: another group's member is not one."""
+        text = (
+            "INSERT INTO group_members (group_id, user_id, role, joined_at)\nVALUES\n"
+            "  ('g1', 'a', 'owner', NOW()),\n  ('g2', 'b', 'owner', NOW());"
+        )
+        self.assertEqual(clock.lint_seed(text), [])
+
+    def test_distinct_instants_pass(self) -> None:
+        """Different offsets are fine."""
+        text = self.members(
+            "pg_temp.e2e_now() - INTERVAL '1 minute'",
+            "pg_temp.e2e_now() - INTERVAL '2 minutes'",
+        )
+        self.assertEqual(clock.lint_seed(text), [])
+
+    def test_repeated_literals_in_templates_are_flagged(self) -> None:
+        """Two journey_templates rows with the same created_at are flagged."""
+        text = (
+            "INSERT INTO journey_templates (id, user_id, created_at, updated_at)\n"
+            "VALUES\n  (1, 'u', '2026-09-01T08:00:00Z', NOW()),\n"
+            "  (2, 'u', '2026-09-01T08:00:00Z', NOW());"
+        )
+        self.assertEqual(len(clock.lint_seed(text)), 1)
+        later = text.replace("08:00:00Z', NOW());", "08:01:00Z', NOW());")
+        self.assertEqual(clock.lint_seed(later), [])
+
+    def test_other_columns_and_tables_are_not_checked(self) -> None:
+        """Repeated updated_at, or a table nothing orders this way, passes."""
+        same = (
+            "INSERT INTO journey_templates (id, created_at, updated_at)\n"
+            "VALUES (1, '2026-09-01T08:00:00Z', NOW()),\n"
+            "  (2, '2026-09-02T08:00:00Z', NOW());"
+        )
+        self.assertEqual(clock.lint_seed(same), [])
+        other = "INSERT INTO groups (id, created_at) VALUES ('a', NOW()), ('b', NOW());"
+        self.assertEqual(clock.lint_seed(other), [])
+
+    def test_a_clock_ok_comment_allows_a_repeat(self) -> None:
+        """An allowance with a reason on the row's line passes."""
+        text = self.members("NOW()", "NOW()").replace(
+            "'member', NOW())",
+            "'member', NOW()) -- clock-ok: the list is sorted by name",
+        )
+        self.assertEqual(clock.lint_seed(text), [])
+
+    def test_the_seed_itself_is_clean(self) -> None:
+        """The committed seed has no repeated ordering instants."""
+        self.assertEqual(clock.lint_seed(clock.SEED.read_text()), [])
+
+
+class TieDataTest(unittest.TestCase):
+    """The data-level check for ties on the keys the api orders by (DS-991)."""
+
+    def test_no_output_is_no_tie(self) -> None:
+        """Distinct keys leave TIES_SQL with nothing to report."""
+        self.assertEqual(clock.tie_problems(""), [])
+        self.assertEqual(clock.tie_problems("\n  \n"), [])
+
+    def test_each_tie_fails_with_its_description(self) -> None:
+        """A line per tie, each carried into the message."""
+        line = "group_members: group g has 2 members joined at 2026-12-18 10:00:00+00"
+        found = clock.tie_problems(
+            line + "\ngroups: user u is in 2 groups created at x"
+        )
+        self.assertEqual(len(found), 2)
+        self.assertIn(line, found[0])
+        self.assertIn("plan's", found[0])
+
+    def test_the_query_covers_each_ordered_key(self) -> None:
+        """The query reads the keys the api sorts by."""
+        for fragment in (
+            "FROM group_members GROUP BY group_id, joined_at",
+            "journey_templates",
+            "source_template_id",
+            "GREATEST(",
+            "JOIN groups g ON g.id = gm.group_id",
+            "HAVING count(*) > 1",
+        ):
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, clock.TIES_SQL)
+
+
 if __name__ == "__main__":
     unittest.main()

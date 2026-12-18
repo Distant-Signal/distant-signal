@@ -36,6 +36,14 @@ seeding's day while a spec asks for London's (or Dublin's) date when it runs:
     service days, the tram disruption, A102, E2EMJ and E2ERP, Boardfield and
     Midnightfield.
 
+A third lint (DS-991): rows of one INSERT may not share the value a list is
+ordered by with no tie-break, `group_members.joined_at` (per group) and
+`journey_templates.created_at` (per user), or the order is the plan's to pick;
+`-- clock-ok: <reason>` on the row's line allows one. It is the early warning
+and reads text only; the data-level check after each seeding (TIES_SQL) is the
+one that cannot be fooled by how an instant is written: it fails when two rows a
+list orders by one key share that key.
+
 Needs a migrated template database (ds-migrate at the api's core-version) and
 the libpq environment (PGHOST, PGPORT, PGUSER, ...) of a role that can create
 databases. Exit status 1 when any clock leaves the spec unable to pass.
@@ -416,6 +424,74 @@ def now_makes_a_date(code: str, match: re.Match[str]) -> bool:
     return False
 
 
+# Tables whose list the api orders by one column with no tie-break (ds-api's
+# `ORDER BY gm.joined_at`; `ORDER BY <last use> DESC, jt.created_at DESC`): rows
+# inserted together with the same value there come back in whatever order the
+# plan gives (DS-991). Value: the ordered column, and the column whose rows are
+# listed together (a group's members, a user's regular journeys).
+ORDERED_COLUMNS = {
+    "group_members": ("joined_at", "group_id"),
+    "journey_templates": ("created_at", "user_id"),
+}
+INSERT_VALUES = re.compile(r"\bINSERT\s+INTO\s+(\w+)\s*\(([^)]*)\)\s*VALUES\b", ICASE)
+
+
+def value_tuples(code: str, start: int) -> list[tuple[int, list[tuple[int, int]]]]:
+    """Return each `( ... )` row after `start` as (offset, [(field start, end)])."""
+    rows: list[tuple[int, list[tuple[int, int]]]] = []
+    depth, row_start, field_start = 0, 0, 0
+    fields: list[tuple[int, int]] = []
+    for i in range(start, len(code)):
+        ch = code[i]
+        if ch == "(":
+            depth += 1
+            if depth == 1:
+                row_start, field_start, fields = i, i + 1, []
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                fields.append((field_start, i))
+                rows.append((row_start, fields))
+        elif ch == "," and depth == 1:
+            fields.append((field_start, i))
+            field_start = i + 1
+        elif depth == 0 and not (ch.isspace() or ch == ","):
+            break
+    return rows
+
+
+def lint_ties(text: str, scanned: Scanned) -> list[str]:
+    """List rows of one INSERT that share the value a list is ordered by."""
+    code, lines, found = scanned.code, text.splitlines(), []
+    for m in INSERT_VALUES.finditer(code):
+        table = m.group(1).lower()
+        ordered = ORDERED_COLUMNS.get(table)
+        columns = [c.strip().lower() for c in m.group(2).split(",")]
+        if ordered is None or not set(ordered) <= set(columns):
+            continue
+        column, scope = ordered
+        index, scope_index = columns.index(column), columns.index(scope)
+        seen: set[tuple[str, str]] = set()
+        for row_at, fields in value_tuples(code, m.end()):
+            if max(index, scope_index) >= len(fields):
+                continue
+            value, group = (
+                " ".join(text[fields[k][0] : fields[k][1]].split())
+                for k in (index, scope_index)
+            )
+            number = scanned.line_of(row_at)
+            if (group, value) in seen and not allowance(
+                scanned.comments.get(number, "")
+            ):
+                found.append(
+                    f"seed.sql:{number}: {table}.{column} repeats {value}, which the"
+                    " api orders by with no tie-break: give each row its own instant"
+                    f" (or `-- clock-ok: <reason>`): {lines[number - 1].strip()}"
+                )
+            seen.add((group, value))
+    return found
+
+
 def lint_seed(text: str) -> list[str]:
     """List the seed's uses of the database's own clock to date a fixture.
 
@@ -442,7 +518,7 @@ def lint_seed(text: str) -> list[str]:
         if allowance(scanned.comments.get(number, "")):
             continue
         found.append(f"seed.sql:{number}: {why}: {lines[number - 1].strip()}")
-    return found
+    return found + lint_ties(text, scanned)
 
 
 def lint_spec(name: str, text: str) -> list[str]:
@@ -606,6 +682,51 @@ def data_problems(facts: DataFacts, *, board: bool) -> list[str]:
     return found
 
 
+# Ties on the keys the api orders a list by with no id tie-break (DS-991): two
+# rows with the same key come back in whatever order the plan gives. Each
+# SELECT yields one line per tie. Keys, with where the api sorts by them:
+#   group_members (group_id, joined_at)   ds-api data/groups.rs:511
+#     `ORDER BY gm.joined_at`
+#   journey_templates (user_id, last use, created_at)   data/journey_templates.rs:713
+#     `ORDER BY GREATEST(jt.created_at, MAX(a journey of its created_at)) DESC,
+#     jt.created_at DESC`; the frontend's pair card reads the same created_at
+#   groups (created_at), per user that is a member   data/groups.rs:163
+#     `ORDER BY g.created_at` over the user's groups
+# To add one: read the api's ORDER BY, and if it has no unique last key add a
+# SELECT here keyed on everything it sorts by, plus the grouping the list is
+# scoped to (a group's members, a user's templates), and a case in the tests.
+TIES_SQL = """
+SELECT 'group_members: group ' || group_id || ' has ' || count(*)
+       || ' members joined at ' || joined_at
+FROM group_members GROUP BY group_id, joined_at HAVING count(*) > 1
+UNION ALL
+SELECT 'journey_templates: user ' || user_id || ' has ' || count(*)
+       || ' templates last used at ' || last_used || ' created at ' || created_at
+FROM (
+  SELECT jt.user_id, jt.created_at,
+         GREATEST(jt.created_at, (SELECT MAX(j.created_at) FROM journeys j
+                                  WHERE j.source_template_id = jt.id)) AS last_used
+  FROM journey_templates jt
+) t GROUP BY user_id, last_used, created_at HAVING count(*) > 1
+UNION ALL
+SELECT 'groups: user ' || user_id || ' is in ' || count(*)
+       || ' groups created at ' || created_at
+FROM (
+  SELECT DISTINCT gm.user_id, g.id, g.created_at
+  FROM group_members gm JOIN groups g ON g.id = gm.group_id
+) u GROUP BY user_id, created_at HAVING count(*) > 1
+"""
+
+
+def tie_problems(output: str) -> list[str]:
+    """Return the ties TIES_SQL found, one per line of its output."""
+    return [
+        f"the api lists these by a key they share, so their order is the plan's: {line}"
+        for line in output.splitlines()
+        if line.strip()
+    ]
+
+
 def psql(
     args: Sequence[str], *, database: str, env: dict[str, str] | None = None
 ) -> str:
@@ -635,7 +756,10 @@ def check_clock(template: str, clock: str) -> list[str]:
             env={"PGOPTIONS": f"-c e2e.now={clock}"},
         )
         seeded = datetime.fromisoformat(clock)
-        failures: list[str] = []
+        failures: list[str] = [
+            f"{clock}: {item}"
+            for item in tie_problems(psql(["-c", TIES_SQL], database=name))
+        ]
         for minutes in RUN_AFTER_MINUTES:
             at = (seeded + timedelta(minutes=minutes)).isoformat()
             facts = parse_facts(psql(["-c", FACTS_SQL.format(at=at)], database=name))
