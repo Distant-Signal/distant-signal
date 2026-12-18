@@ -23,7 +23,7 @@ import { FollowJourneyButton } from '@/components/FollowJourneyButton';
 import { followedFromLabel } from '@/lib/followedFrom';
 import { ReliabilityDigest } from '@/components/ReliabilityDigest';
 import { DelayRepayNotice } from '@/components/DelayRepayNotice';
-import { recentPossibleClaims } from '@/lib/reliabilityDigest';
+import { recentPossibleClaims, recentProvisionalEstimates } from '@/lib/reliabilityDigest';
 import { StatusRow } from '@/components/StatusRow';
 import { HideWhenDeleted } from '@/components/HideWhenDeleted';
 import { TrackedTrainRowMenu } from '@/components/TrackedTrainRowMenu';
@@ -196,6 +196,11 @@ export default async function JourneysPage() {
   const possibleClaims = new Set(
     recentPossibleClaims(reliability?.journeys ?? [], today).map((j) => publicRef(j.journeyPublicId, j.journeyId)),
   );
+  const provisionalClaims = new Set(
+    recentProvisionalEstimates(reliability?.journeys ?? [], today).map((j) =>
+      publicRef(j.journeyPublicId, j.journeyId),
+    ),
+  );
   const upcomingCount = sections.upcoming.length;
   const pastCount = sections.past.length;
   const renderEntry = (entry: JourneysPageEntry) => {
@@ -207,6 +212,7 @@ export default async function JourneysPage() {
               journey={entry.journey}
               status={entry.status}
               mayQualify={possibleClaims.has(journeyRef(entry.journey))}
+              provisionalEstimate={provisionalClaims.has(journeyRef(entry.journey))}
             />
           </HideWhenDeleted>
         );
@@ -253,7 +259,7 @@ export default async function JourneysPage() {
             // cancelled one keeps its red badge here.
             <Stack component="section" aria-labelledby="past-heading" gap="xs">
               <SectionTitle id="past-heading">Past</SectionTitle>
-              <DelayRepayNotice count={possibleClaims.size} />
+              <DelayRepayNotice count={possibleClaims.size} provisionalCount={provisionalClaims.size} />
               <Stack component="ul" className="ds-plain-list" gap="xs" aria-label="Past journeys">
                 {sections.past.map(renderEntry)}
               </Stack>
@@ -324,10 +330,12 @@ function JourneyListRow({
   journey,
   status,
   mayQualify = false,
+  provisionalEstimate = false,
 }: {
   journey: JourneyListItem;
   status: TrackedRowStatus;
   mayQualify?: boolean;
+  provisionalEstimate?: boolean;
 }) {
   const name = journeyListItemNameInput(journey);
   const preview = journeyPreviewLine(name);
@@ -353,9 +361,10 @@ function JourneyListRow({
             {preview}
           </Text>
         )}
-        {mayQualify && (
+        {(mayQualify || provisionalEstimate) && (
           <Group gap="xs">
-            <StateBadge tone="action">May qualify for Delay Repay</StateBadge>
+            {mayQualify && <StateBadge tone="action">May qualify for Delay Repay</StateBadge>}
+            {provisionalEstimate && <StateBadge tone="neutral">Provisional Delay Repay estimate</StateBadge>}
           </Group>
         )}
         {/* A journey shared into one or more of the caller's groups

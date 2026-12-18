@@ -5,7 +5,10 @@ import {
   hasMeasuredDelay,
   isEligibleForPunctuality,
   mayHaveQualified,
+  hasProvisionalEstimate,
+  provisionalFollowUp,
   recentPossibleClaims,
+  recentProvisionalEstimates,
   USUAL_CLAIM_WINDOW_DAYS,
 } from './reliabilityDigest';
 import type { DelayRepayEstimate, ReliabilityJourney, ReliabilityTrain } from './types';
@@ -186,6 +189,52 @@ describe('computeDelayRepayRollup', () => {
     // Not finished yet either, so the rollup shows its empty state rather
     // than "0 may have qualified".
     expect(computeDelayRepayRollup([projected]).finishedCount).toBe(0);
+  });
+
+  it('reports a provisional estimate on its own, apart from the confirmed counts', () => {
+    const projected = journey({ estimate: band30, delayMinutes: 35, provisional: true });
+    const confirmed = journey({ estimate: band30, delayMinutes: 35 });
+    const none = journey({ estimate: null, delayMinutes: 1 });
+    expect(hasProvisionalEstimate(projected)).toBe(true);
+    expect(hasProvisionalEstimate(confirmed)).toBe(false);
+    // No band yet: awaiting arrival (so not finished), but nothing to badge.
+    expect(hasProvisionalEstimate(journey({ estimate: null, provisional: true }))).toBe(false);
+    const rollup = computeDelayRepayRollup([projected, confirmed, none]);
+    expect(rollup).toMatchObject({ finishedCount: 2, qualifyingCount: 1, provisionalCount: 1 });
+    expect(rollup.bandCounts).toEqual({ 'DR30-30': 1 });
+    expect(computeDelayRepayRollup([confirmed]).provisionalCount).toBe(0);
+    expect(computeDelayRepayRollup([projected])).toMatchObject({
+      finishedCount: 0,
+      qualifyingCount: 0,
+      provisionalCount: 1,
+    });
+  });
+
+  it('keeps every journey awaiting arrival out of finishedCount, band or not, but a notReached one in', () => {
+    const noBand = journey({ estimate: null, delayMinutes: 10, provisional: true });
+    const notReached = journey({ estimate: null, delayMinutes: null, outcome: 'notReached', provisional: true });
+    expect(computeDelayRepayRollup([noBand])).toMatchObject({ finishedCount: 0, provisionalCount: 1 });
+    expect(computeDelayRepayRollup([noBand, notReached])).toMatchObject({
+      finishedCount: 1,
+      qualifyingCount: 1,
+      provisionalCount: 1,
+    });
+    expect(hasProvisionalEstimate(notReached)).toBe(false);
+  });
+
+  it('words the follow-up for one or several, and mentions the count only beside one', () => {
+    expect(provisionalFollowUp(1, false)).toBe("It may change once the train's arrival is confirmed.");
+    expect(provisionalFollowUp(2, false)).toBe("They may change once the trains' arrivals are confirmed.");
+    expect(provisionalFollowUp(1, true)).toBe(
+      "It may change once the train's arrival is confirmed, and it's not in the may-qualify count until then.",
+    );
+    expect(provisionalFollowUp(3, true)).toContain("they're not in the may-qualify count until then.");
+  });
+
+  it('lists recent provisional estimates only within the usual claim window', () => {
+    const projected = journey({ estimate: band30, delayMinutes: 35, provisional: true, serviceDate: '2026-09-01' });
+    expect(recentProvisionalEstimates([projected], '2026-09-12')).toEqual([projected]);
+    expect(recentProvisionalEstimates([projected], '2026-10-30')).toEqual([]);
   });
 
   it('says a ticket type would help only for a 120-minute band with an unknown ticket', () => {

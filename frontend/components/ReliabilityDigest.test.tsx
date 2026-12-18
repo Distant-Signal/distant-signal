@@ -107,10 +107,53 @@ describe('ReliabilityDigest', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('shows the empty state, not a "0 may have qualified", while the only estimate is provisional', () => {
+  it('shows only a provisional line, with no confirmed claim text, while the only estimate is provisional', () => {
     digest({ journeys: [journey({ delayMinutes: 35, provisional: true })] });
-    expect(screen.getByText(/Once one of your journeys has finished/)).toBeInTheDocument();
-    expect(screen.queryByText(/0 may have qualified/)).toBeNull();
+    expect(screen.queryByText(/Once one of your journeys has finished/)).toBeNull();
+    expect(screen.queryByText(/may have qualified/)).toBeNull();
+    expect(screen.queryByText(/Of your/)).toBeNull();
+    expect(screen.queryByText(/minutes late \(/)).toBeNull();
+    expect(screen.getByTestId('delay-repay-provisional')).toHaveTextContent(
+      "1 journey with a provisional result. It may change once the train's arrival is confirmed.",
+    );
+    expect(screen.getByTestId('delay-repay-provisional')).not.toHaveTextContent(/^Also/);
+    expect(screen.getByRole('heading', { name: 'Delay Repay' })).toBeInTheDocument();
+  });
+
+  it('keeps provisional journeys out of the confirmed count and names them on their own line', () => {
+    digest({
+      journeys: [
+        journey({ journeyId: 1, delayMinutes: 35 }),
+        journey({ journeyId: 2, delayMinutes: 40, provisional: true }),
+        journey({ journeyId: 3, delayMinutes: 45, provisional: true }),
+      ],
+    });
+    expect(screen.getByText(/Of your 1 finished journey, 1 may have qualified/)).toBeInTheDocument();
+    expect(screen.getByTestId('delay-repay-provisional')).toHaveTextContent(
+      "Also 2 journeys with provisional results. They may change once the trains' arrivals are confirmed, and they're not in the may-qualify count until then.",
+    );
+    // One band entry and one link: the provisional journeys aren't listed as claims.
+    expect(screen.getAllByText(/1 journey: /)).toHaveLength(1);
+    expect(within(screen.getByTestId('delay-repay-rollup')).getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('keeps a provisional journey with no band yet out of the finished count, and a notReached one in it', () => {
+    digest({
+      journeys: [
+        journey({ journeyId: 1, delayMinutes: 10, estimate: null, provisional: true }),
+        journey({ journeyId: 2, delayMinutes: null, estimate: null, outcome: 'notReached', provisional: true }),
+      ],
+    });
+    expect(screen.getByText(/Of your 1 finished journey, 1 may have qualified/)).toBeInTheDocument();
+    expect(screen.getByTestId('delay-repay-provisional')).toHaveTextContent(
+      /^Also 1 journey with a provisional result/,
+    );
+  });
+
+  it('has no provisional line when nothing is provisional', () => {
+    digest({ journeys: [journey({ delayMinutes: 35 })] });
+    expect(screen.queryByTestId('delay-repay-provisional')).toBeNull();
+    expect(screen.queryByText(/provisional/i)).toBeNull();
   });
 
   it('asks for the ticket type only when a 120-minute band depends on it', () => {
