@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import ModuleType
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parent.parent
 
@@ -76,6 +77,34 @@ class ContainerEnvTest(unittest.TestCase):
     def test_runtime_override(self) -> None:
         """CONTAINER_RUNTIME picks the runtime outright."""
         self.assertEqual(vt.runtime({"CONTAINER_RUNTIME": "nerdctl"}), "nerdctl")
+
+
+class PullTest(unittest.TestCase):
+    """`--pull` fetches the locked version's image and runs nothing else."""
+
+    def test_pull_runs_the_runtime_pull_for_the_locked_image(self) -> None:
+        """The runtime is asked to pull the image of the locked Playwright."""
+        calls: list[list[str]] = []
+
+        class Done:
+            returncode = 0
+
+        def fake_run(argv: list[str], **_: object) -> Done:
+            calls.append(argv)
+            return Done()
+
+        lock = {"packages": {"node_modules/@playwright/test": {"version": "1.62.1"}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            lockfile = Path(tmp) / "package-lock.json"
+            lockfile.write_text(json.dumps(lock), encoding="utf-8")
+            with (
+                mock.patch.object(vt, "LOCKFILE", lockfile),
+                mock.patch.object(vt.subprocess, "run", fake_run),
+                mock.patch.dict("os.environ", {"CONTAINER_RUNTIME": "docker"}),
+            ):
+                status = vt.main(["--pull"])
+        self.assertEqual(status, 0)
+        self.assertEqual(calls, [["docker", "pull", vt.image_for("1.62.1")]])
 
 
 class CommandTest(unittest.TestCase):

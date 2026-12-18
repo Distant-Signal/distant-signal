@@ -274,11 +274,22 @@ function volatile(page: Page) {
 
 /** Disable Mantine's transitions and every CSS animation, on top of the
  * screenshot's own `animations: 'disabled'`, which only finishes animations
- * already running at capture time. */
+ * already running at capture time.
+ *
+ * It also hides the station board's "+1" (a time on the next date), which
+ * the board has on the rows past London's midnight: a stack seeded in the last
+ * hour or so of the day has some, and each is a few pixels of width the
+ * masked time and status cells then take from their columns, so the shot
+ * differed from the baseline's by the whole table's layout. The board's own
+ * "+1" is covered by station-board.spec.ts and the 320px reflow check on the
+ * seed's Midnightfield. */
 const NO_MOTION_CSS = `*, *::before, *::after {
   transition: none !important;
   animation: none !important;
   caret-color: transparent !important;
+}
+#board [class*="nextDay"] {
+  display: none !important;
 }`;
 
 function sessionCookie(value: string) {

@@ -1430,6 +1430,17 @@ stack (`frontend/e2e/fixtures/seed.sql`), in its own Playwright project
   to load. Text tied to the server's own clock (freshness lines, "4 min
   ago", date-and-time stamps, date and time inputs, the trains date hint)
   is masked.
+- **Seeding at another hour.** The seed's board rows are timed from the
+  seeding, so some failures only show when the stack was seeded at a certain
+  hour (a row past London's midnight carries "+1", wider than the same time
+  without it). To reproduce one, seed the migrated database as if at that
+  moment: `PGOPTIONS='-c e2e.now=2026-12-17T22:50:00Z' psql -v ON_ERROR_STOP=1
+  "$DATABASE_URL" -f frontend/e2e/fixtures/seed.sql` (an ISO instant; unset,
+  it is the database's `NOW()`), then start the api and run the specs. Only
+  the seed's clock moves: the api and the browser still use the real one, so
+  a row timed before the real time (the api keeps one for 15 minutes) is
+  gone, which is also why `scripts/check-e2e-seed-clock.py` checks the
+  fixtures that must hold at any hour.
 - **Threshold.** A shot fails when more than 1% of its pixels differ by more
   than Playwright's 0.2 colour tolerance. Font anti-aliasing between runs
   moves a few dozen pixels at most.

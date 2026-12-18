@@ -20,6 +20,9 @@ export const BOARD_STATION_CRS = process.env.E2E_BOARD_STATION_CRS ?? 'ZBD';
 /** The seed's platform group and one of its members (see a11yRoutes.ts). */
 export const GROUP_BOARD_CRS = 'ZQP';
 export const MEMBER_BOARD_CRS = 'ZQX';
+/** The seed's Midnightfield: a board whose rows carry "+1" at any hour (see
+ * a11yRoutes.ts). */
+export const MIDNIGHT_BOARD_CRS = 'ZBM';
 export const SESSION_COOKIE = process.env.E2E_SESSION_COOKIE;
 
 /** Core anonymous routes: the main pages and their common variants. */
@@ -33,6 +36,7 @@ export const CORE_ROUTES: [name: string, path: string][] = [
   ['a station', `/stations/${REAL_STATION_CRS}`],
   ['a station board', `/stations/${BOARD_STATION_CRS}`],
   ['a station arrivals board', `/stations/${BOARD_STATION_CRS}?board=arrivals`],
+  ['a station board past midnight', `/stations/${MIDNIGHT_BOARD_CRS}`],
   ['a group station board', `/stations/${GROUP_BOARD_CRS}`],
   ['a group member board', `/stations/${MEMBER_BOARD_CRS}`],
   ['an incident', `/incidents/${REAL_INCIDENT_ID}`],

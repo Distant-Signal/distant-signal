@@ -21,6 +21,12 @@ export const BOARD_STATION_CRS = process.env.E2E_BOARD_STATION_CRS ?? 'ZBD';
  * Crossrail (seed.sql, "Station board and search states"). */
 export const GROUP_BOARD_CRS = 'ZQP';
 export const MEMBER_BOARD_CRS = 'ZQX';
+/** The seed's Midnightfield (seed.sql, "A board whose rows pass midnight at
+ * any hour"): fixed clock times, so every row after the first carries the
+ * next date's "+1" whatever the hour the stack was seeded. Just after
+ * midnight it also lists the previous date's rows still in the api's window,
+ * so its row count varies. */
+export const MIDNIGHT_BOARD_CRS = 'ZBM';
 
 /** Every route that renders the same thing to an anonymous visitor on any
  * deployment with data in it. Kept as data rather than 20 hand-written
@@ -39,6 +45,8 @@ export const PUBLIC_ROUTES: [name: string, path: string][] = [
   [`/stations/${BOARD_STATION_CRS} (the board)`, `/stations/${BOARD_STATION_CRS}`],
   [`/stations/${BOARD_STATION_CRS} (arrivals)`, `/stations/${BOARD_STATION_CRS}?board=arrivals`],
   [`/stations/${BOARD_STATION_CRS} (one operator)`, `/stations/${BOARD_STATION_CRS}?operator=SN`],
+  // A board whose rows pass midnight at any hour.
+  [`/stations/${MIDNIGHT_BOARD_CRS} (rows past midnight)`, `/stations/${MIDNIGHT_BOARD_CRS}`],
   // A platform group's board (member labels, a row with no live information
   // and one with no operator, "more trains") and a member's, with its link
   // to the group's (seed.sql, "Station board and search states").
