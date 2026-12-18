@@ -1477,3 +1477,393 @@ describe('an arrived leg (DS-952)', () => {
     expect(screen.queryByText('Final delay:')).not.toBeInTheDocument();
   });
 });
+
+describe('a leg that ends before the train does', () => {
+  // Milton Keynes: due 13:56, arrived 13:53 (3 early), left 1 min late.
+  const stops = [
+    journeyStop({ crs: 'EUS', name: 'London Euston', kind: 'Origin', actualDeparture: '2026-08-28T12:00:00Z' }),
+    journeyStop({
+      crs: 'MKC',
+      name: 'Milton Keynes Central',
+      publicArrival: '2026-08-28T12:56:00Z',
+      publicDeparture: '2026-08-28T12:58:00Z',
+      // The api serves the stop's last event for its delay, the departure's, and
+      // keeps the visit's arrival actual too (DS-638); the leg's own arrival comes
+      // from the leg, so these tests leave it out.
+      actualArrival: null,
+      actualDeparture: '2026-08-28T12:59:00Z',
+      delayMinutes: 1,
+      delayBasis: 'public',
+    }),
+    journeyStop({ crs: 'STA', name: 'Stafford', delayMinutes: 29, actualArrival: '2026-08-28T14:40:00Z' }),
+  ];
+  const onward = (overrides: Partial<TrackedTrainState> = {}) =>
+    baseState({
+      resolutionStatus: 'resolved',
+      trainUid: 'C00090',
+      status: 'completed',
+      pinOriginCrs: 'EUS',
+      pinOriginName: 'London Euston',
+      pinDestinationCrs: 'STA',
+      pinDestinationName: 'Stafford',
+      delayMinutes: -3,
+      journeyStops: stops,
+      ...overrides,
+    });
+  const arrival = {
+    delayMinutes: -3,
+    arrivedAt: '2026-08-28T12:53:00Z',
+    placeName: 'Milton Keynes Central',
+    delayBasis: 'public' as const,
+  };
+
+  it('says which time the arrival is, what it was due, and the leg early or late', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={onward()}
+        legOriginCrs="EUS"
+        legDestinationCrs="MKC"
+        legArrival={arrival}
+        suppressTrainUidHeading
+      />,
+    );
+    expect(screen.getByText('Arrived 13:53, due 13:56, 3 min early at Milton Keynes Central')).toBeInTheDocument();
+    expect(screen.queryByText(/Euston to Stafford/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Delay:')).not.toBeInTheDocument();
+    expect(screen.queryByText(/has arrived at Stafford/)).not.toBeInTheDocument();
+  });
+
+  it('says the train left later, as muted context under the arrival line', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={onward()}
+        legOriginCrs="EUS"
+        legDestinationCrs="MKC"
+        legArrival={arrival}
+        suppressTrainUidHeading
+      />,
+    );
+    const arrived = screen.getByText('Arrived 13:53, due 13:56, 3 min early at Milton Keynes Central');
+    const left = screen.getByText('The train left Milton Keynes Central at 13:59, 1 min late.');
+    expect(left).toHaveAttribute('data-leg-departure-note');
+    expect(arrived.compareDocumentPosition(left) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows the destination row by its arrival and the leg delay, not the departure', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={onward()}
+        legOriginCrs="EUS"
+        legDestinationCrs="MKC"
+        legArrival={arrival}
+        suppressTrainUidHeading
+      />,
+    );
+    const table = screen.getByRole('table', { name: 'Journey timeline' });
+    expect(within(table).getByText('13:56')).toBeInTheDocument();
+    expect(within(table).getByText('13:53')).toBeInTheDocument();
+    expect(within(table).queryByText('13:59')).not.toBeInTheDocument();
+    expect(within(table).queryByText('13:58')).not.toBeInTheDocument();
+    expect(within(table).getByText('You get off here. Arrival times shown.')).toBeInTheDocument();
+    expect(within(table).queryByText('1 min late')).not.toBeInTheDocument();
+  });
+
+  it('gives the arrival line alone when the leg ends at the end of the train', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={onward()}
+        legOriginCrs="EUS"
+        legDestinationCrs="STA"
+        legArrival={{ delayMinutes: 29, arrivedAt: '2026-08-28T14:40:00Z', placeName: 'Stafford' }}
+      />,
+    );
+    expect(screen.getByText('Arrived 15:40, 29 min late at Stafford')).toBeInTheDocument();
+    expect(screen.queryByText(/The train left/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/The train then/)).not.toBeInTheDocument();
+  });
+
+  it('adds what the train then did as muted context, and labels the later stops', () => {
+    renderWithMantine(
+      <TrainJourney state={onward()} legOriginCrs="EUS" legDestinationCrs="MKC" legArrival={arrival} />,
+    );
+    expect(screen.getByText('The train then reached Stafford 29 min late.')).toHaveAttribute('data-leg-ran-on');
+    expect(screen.getByRole('button', { name: /Train went on after you got off, to Stafford/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Later stops to/ })).not.toBeInTheDocument();
+  });
+
+  it('says nothing of the train when it has not reported its last stop, or ended at the leg', () => {
+    const forecast = stops.map((stop) => (stop.crs === 'STA' ? { ...stop, actualArrival: null } : stop));
+    const { unmount } = renderWithMantine(
+      <TrainJourney state={onward({ journeyStops: forecast })} legDestinationCrs="MKC" legArrival={arrival} />,
+    );
+    expect(screen.queryByText(/The train then/)).not.toBeInTheDocument();
+    unmount();
+    renderWithMantine(
+      <TrainJourney
+        state={onward({ pinDestinationCrs: 'MKC' })}
+        legDestinationCrs="STA"
+        legArrival={{ ...arrival, placeName: 'Stafford' }}
+      />,
+    );
+    expect(screen.queryByText(/The train then/)).not.toBeInTheDocument();
+  });
+
+  it('leaves out the due time when it is not known, not public, or does not agree with the delay', () => {
+    const noPublic = stops.map((stop) => (stop.crs === 'MKC' ? { ...stop, publicArrival: null } : stop));
+    const { unmount } = renderWithMantine(
+      <TrainJourney state={onward({ journeyStops: noPublic })} legDestinationCrs="MKC" legArrival={arrival} />,
+    );
+    expect(screen.getByText('Arrived 13:53, 3 min early at Milton Keynes Central')).toBeInTheDocument();
+    unmount();
+    const working = renderWithMantine(
+      <TrainJourney state={onward()} legDestinationCrs="MKC" legArrival={{ ...arrival, delayBasis: 'working' }} />,
+    );
+    expect(screen.getByText('Arrived 13:53, 3 min early at Milton Keynes Central')).toBeInTheDocument();
+    working.unmount();
+    renderWithMantine(
+      <TrainJourney state={onward()} legDestinationCrs="MKC" legArrival={{ ...arrival, delayMinutes: -1 }} />,
+    );
+    expect(screen.getByText('Arrived 13:53, 1 min early at Milton Keynes Central')).toBeInTheDocument();
+  });
+
+  it('keeps the generic wording, naming no stop, when no arrival was reported', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={onward()}
+        legOriginCrs="EUS"
+        legDestinationCrs="MKC"
+        legArrival={{ ...arrival, arrivedAt: null }}
+      />,
+    );
+    expect(screen.getByText('Arrived 3 min early')).toBeInTheDocument();
+    const table = screen.getByRole('table', { name: 'Journey timeline' });
+    // The row stays the departure it always was, with its own delay.
+    expect(within(table).getByText('13:58')).toBeInTheDocument();
+    expect(within(table).queryByText('You get off here. Arrival times shown.')).not.toBeInTheDocument();
+  });
+
+  it('does not pair arrival times with the departure delay when the arrival delay is unknown', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={onward()}
+        legOriginCrs="EUS"
+        legDestinationCrs="MKC"
+        legArrival={{ ...arrival, delayMinutes: null }}
+      />,
+    );
+    const table = screen.getByRole('table', { name: 'Journey timeline' });
+    expect(within(table).getByText('You get off here. Arrival times shown.')).toBeInTheDocument();
+    expect(within(table).queryByText(/1 min late/)).not.toBeInTheDocument();
+  });
+
+  it('shows the departure row and delay together for an unknown arrival', () => {
+    renderWithMantine(
+      <TrainJourney state={onward()} legOriginCrs="EUS" legDestinationCrs="MKC" legArrival="unknown" />,
+    );
+    const table = screen.getByRole('table', { name: 'Journey timeline' });
+    expect(within(table).queryByText('You get off here. Arrival times shown.')).not.toBeInTheDocument();
+    expect(within(table).getByText('13:58')).toBeInTheDocument();
+  });
+
+  it('skips the departure note when its delay is against the working timetable', () => {
+    const working = stops.map((stop) => (stop.crs === 'MKC' ? { ...stop, delayBasis: 'working' as const } : stop));
+    renderWithMantine(
+      <TrainJourney state={onward({ journeyStops: working })} legDestinationCrs="MKC" legArrival={arrival} />,
+    );
+    expect(screen.queryByText(/The train left/)).not.toBeInTheDocument();
+  });
+
+  it('takes the due time from the visit the leg ends at when the train calls twice', () => {
+    const loop = [
+      stops[0]!,
+      stops[1]!,
+      journeyStop({ crs: 'NMP', name: 'Northampton' }),
+      journeyStop({
+        crs: 'MKC',
+        name: 'Milton Keynes Central',
+        publicArrival: '2026-08-28T14:30:00Z',
+        kind: 'Terminate',
+      }),
+    ];
+    renderWithMantine(
+      <TrainJourney
+        state={onward({ journeyStops: loop })}
+        legOriginCrs="EUS"
+        legDestinationCrs="MKC"
+        legArrival={arrival}
+      />,
+    );
+    expect(screen.getByText('Arrived 13:53, due 13:56, 3 min early at Milton Keynes Central')).toBeInTheDocument();
+  });
+
+  describe('the later-stops label needs a report that the train went on', () => {
+    const legWith = (journeyStops: JourneyStop[], extra: Partial<TrackedTrainState> = {}) =>
+      renderWithMantine(
+        <TrainJourney
+          state={onward({ journeyStops, ...extra })}
+          legOriginCrs="EUS"
+          legDestinationCrs="MKC"
+          legArrival={arrival}
+        />,
+      );
+    const mkc = stops[1]!;
+    const forecastSta = { ...stops[2]!, actualArrival: null, delayMinutes: null };
+    const standing = { ...mkc, actualDeparture: null };
+
+    it('says Later stops while the train is still standing at the passenger stop', () => {
+      legWith([stops[0]!, standing, forecastSta]);
+      expect(screen.getByRole('button', { name: 'Later stops to Stafford (1)' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Train went on/ })).not.toBeInTheDocument();
+    });
+
+    it('says Later stops for a train that terminated short with nothing marked cancelled', () => {
+      legWith([stops[0]!, standing, forecastSta], { status: 'completed' });
+      expect(screen.getByRole('button', { name: 'Later stops to Stafford (1)' })).toBeInTheDocument();
+      expect(screen.queryByText(/The train then/)).not.toBeInTheDocument();
+    });
+
+    it('says the train went on once it has left the passenger stop', () => {
+      legWith([stops[0]!, mkc, forecastSta]);
+      expect(
+        screen.getByRole('button', { name: 'Train went on after you got off, to Stafford (1)' }),
+      ).toBeInTheDocument();
+    });
+
+    it('says the train went on when a later stop has a report', () => {
+      legWith([stops[0]!, standing, { ...forecastSta, actualArrival: '2026-08-28T14:40:00Z' }]);
+      expect(screen.getByRole('button', { name: /Train went on after you got off, to Stafford/ })).toBeInTheDocument();
+    });
+
+    it('says Later stops, not a run on, for a train pruned and not called arrived', () => {
+      renderWithMantine(
+        <TrainJourney
+          state={onward({ status: 'cancelled' })}
+          trainDetail="snapshot"
+          legOriginCrs="EUS"
+          legDestinationCrs="MKC"
+        />,
+      );
+      expect(screen.getByRole('button', { name: 'Later stops to Stafford (1)' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Train went on/ })).not.toBeInTheDocument();
+    });
+
+    it('says nothing of a run on when the train ends at the passenger stop', () => {
+      legWith([stops[0]!, { ...mkc, kind: 'Terminate' as const }], { pinDestinationCrs: 'MKC' });
+      expect(screen.queryByRole('button', { name: /Train went on|Later stops/ })).not.toBeInTheDocument();
+      expect(screen.queryByText(/The train then/)).not.toBeInTheDocument();
+    });
+  });
+
+  it('shows no scheduled time on the arrival row when the stop has no public arrival', () => {
+    const pickUp = stops.map((stop) =>
+      stop.crs === 'MKC' ? { ...stop, publicArrival: null, scheduledArrival: null } : stop,
+    );
+    renderWithMantine(
+      <TrainJourney
+        state={onward({ journeyStops: pickUp })}
+        legOriginCrs="EUS"
+        legDestinationCrs="MKC"
+        legArrival={arrival}
+      />,
+    );
+    const table = screen.getByRole('table', { name: 'Journey timeline' });
+    expect(within(table).getByText('You get off here. Arrival times shown.')).toBeInTheDocument();
+    expect(within(table).queryByText('13:58')).not.toBeInTheDocument();
+    expect(within(table).getByText('13:53')).toBeInTheDocument();
+  });
+
+  it('reads a circular leg by its last call, not the origin departure', () => {
+    const circle = [
+      journeyStop({
+        crs: 'LIV',
+        name: 'Liverpool',
+        kind: 'Origin',
+        publicDeparture: '2026-08-28T12:01:00Z',
+        actualDeparture: '2026-08-28T12:02:00Z',
+        delayMinutes: 1,
+        delayBasis: 'public',
+      }),
+      journeyStop({ crs: 'WAR', name: 'Warrington' }),
+      journeyStop({
+        crs: 'LIV',
+        name: 'Liverpool',
+        kind: 'Terminate',
+        publicArrival: '2026-08-28T12:40:00Z',
+        actualArrival: '2026-08-28T12:40:00Z',
+      }),
+    ];
+    renderWithMantine(
+      <TrainJourney
+        state={onward({ journeyStops: circle, pinOriginCrs: 'LIV', pinDestinationCrs: 'LIV' })}
+        legOriginCrs="LIV"
+        legDestinationCrs="LIV"
+        legArrival={{
+          delayMinutes: 0,
+          arrivedAt: '2026-08-28T12:40:00Z',
+          placeName: 'Liverpool',
+          delayBasis: 'public',
+        }}
+      />,
+    );
+    expect(screen.getByText('Arrived 13:40, due 13:40, on time at Liverpool')).toBeInTheDocument();
+    expect(screen.queryByText(/The train left/)).not.toBeInTheDocument();
+    const rows = within(screen.getByRole('table', { name: 'Journey timeline' })).getAllByRole('row');
+    expect(rows[1]).not.toHaveTextContent('You get off here');
+    expect(rows[3]).toHaveTextContent('You get off here. Arrival times shown.');
+  });
+
+  it('keeps a leg ending at the pin, still running, as it was', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={onward({ pinDestinationCrs: 'MKC', status: 'en_route', delayMinutes: 1 })}
+        legOriginCrs="EUS"
+        legDestinationCrs="MKC"
+        suppressTrainUidHeading
+      />,
+    );
+    expect(screen.getByText('Delay:')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Later stops to Stafford (1)' })).toBeInTheDocument();
+    expect(screen.queryByText('You get off here. Arrival times shown.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/The train left/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the live status of a leg still in progress', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={onward({ status: 'en_route', lastReportedLocation: 'Watford Junction', delayMinutes: 2 })}
+        legOriginCrs="EUS"
+        legDestinationCrs="MKC"
+        suppressTrainUidHeading
+      />,
+    );
+    expect(screen.getByText(/Last reported: Watford Junction/)).toBeInTheDocument();
+    expect(screen.getByText('Delay:')).toBeInTheDocument();
+    expect(document.querySelector('[data-leg-arrived]')).toBeNull();
+    expect(screen.queryByText(/The train then/)).not.toBeInTheDocument();
+  });
+
+  it('keeps a chosen name on the finished leg', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={onward({ customName: 'Home' })}
+        legDestinationCrs="MKC"
+        legArrival={arrival}
+        suppressTrainUidHeading
+      />,
+    );
+    expect(screen.getByText('Home')).toBeInTheDocument();
+  });
+
+  it('still shows a cancelled train as cancelled when the leg has not ended', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={onward({ status: 'cancelled' })}
+        legOriginCrs="EUS"
+        legDestinationCrs="MKC"
+        suppressTrainUidHeading
+      />,
+    );
+    expect(document.querySelector('[data-leg-arrived]')).toBeNull();
+    expect(screen.queryByText(/The train then/)).not.toBeInTheDocument();
+  });
+});

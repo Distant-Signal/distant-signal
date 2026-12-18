@@ -20,6 +20,7 @@ import {
   isRoadOrWaterStop,
   isWorkingOnlyCall,
   stopDirectionLabels,
+  stopDisplayArrival,
   stopDisplayTime,
 } from '@/lib/stopTimes';
 import type { JourneyStop } from '@/lib/types';
@@ -74,6 +75,9 @@ export function JourneyTimeline({
   legDestinationCrs,
   legRange,
   trainPositionIndex = -1,
+  legEnded = false,
+  legArrivalDelayMinutes = null,
+  legArrivedAt = null,
 }: {
   stops: JourneyStop[];
   endpointNames?: JourneyEndpointNames | undefined;
@@ -108,6 +112,16 @@ export function JourneyTimeline({
    * `-1`. Only read with `legRange`: when it falls in a collapsed part,
    * that part's control says where the train was last reported. */
   trainPositionIndex?: number | undefined;
+  /** The passenger has got off at the leg's destination: the stops after it
+   * are the train's own onward run, labelled so. */
+  legEnded?: boolean | undefined;
+  /** With `legEnded`: the leg's own delay at its destination, measured on the
+   * arrival. The stop's own delay follows its latest report, a departure once
+   * the train has left, so on that row it would be a different figure. */
+  legArrivalDelayMinutes?: number | null | undefined;
+  /** With `legEnded`: when the train arrived at the leg's destination. The
+   * stop's own actuals follow its last report, the departure. */
+  legArrivedAt?: string | null | undefined;
 }) {
   const total = stops.length;
   // Genuinely degenerate case: every stop -- including
@@ -135,7 +149,9 @@ export function JourneyTimeline({
   // as "broken" and cost real width on a 390px card -- hide either column
   // outright when NO row in this stop list has anything to show in it, rather
   // than rendering an always-empty header cell down every row.
-  const showDelayColumn = stops.some((stop) => stop.delayMinutes !== null);
+  const showDelayColumn =
+    stops.some((stop) => stop.delayMinutes !== null) ||
+    (legEnded && legArrivedAt !== null && legArrivalDelayMinutes !== null);
   // `displayPlatform` (DS-127) includes a booked, not yet confirmed
   // platform, so the column shows from the start; an older response has
   // only the live `platform`.
@@ -152,7 +168,10 @@ export function JourneyTimeline({
   const legDestinationIndex = legDestinationCrs
     ? legRange && rangeEnd?.crs?.toUpperCase() === legDestinationCrs.toUpperCase()
       ? legRange.end
-      : stops.findIndex((stop) => stop.crs?.toUpperCase() === legDestinationCrs.toUpperCase())
+      : legRange
+        ? stops.findIndex((stop) => stop.crs?.toUpperCase() === legDestinationCrs.toUpperCase())
+        : // No range: the whole run, so a circular leg ends at the last call there.
+          stops.findLastIndex((stop) => stop.crs?.toUpperCase() === legDestinationCrs.toUpperCase())
     : -1;
 
   const row = (stop: JourneyStop, index: number) => (
@@ -167,6 +186,9 @@ export function JourneyTimeline({
       showPlatformColumn={showPlatformColumn}
       isLegDestination={legDestinationIndex !== -1 && index === legDestinationIndex}
       isPastLegDestination={legDestinationIndex !== -1 && index > legDestinationIndex}
+      legEnded={legEnded}
+      legArrivalDelayMinutes={legArrivalDelayMinutes}
+      legArrivedAt={legArrivedAt}
     />
   );
   const rows = (from: number, to: number) => stops.slice(from, to + 1).map((stop, offset) => row(stop, from + offset));
@@ -176,6 +198,14 @@ export function JourneyTimeline({
     const at = stops[trainPositionIndex];
     return at ? `Train last reported at ${journeyStopLabel(at, trainPositionIndex, total, endpointNames)}` : null;
   };
+  // The train ran on past the passenger's stop: it has been reported leaving
+  // it, or reporting at a later stop. A later stop that is merely forecast, or
+  // not yet marked cancelled on a train that ended short, is not a run on.
+  const trainWentOn =
+    legEnded &&
+    !!legRange &&
+    (stops[legRange.end]?.actualDeparture != null ||
+      stops.slice(legRange.end + 1).some((stop) => stop.actualArrival !== null || stop.actualDeparture !== null));
   const first = stops[0];
   const last = stops[total - 1];
 
@@ -222,7 +252,7 @@ export function JourneyTimeline({
         {legRange && legRange.end < total - 1 && last && (
           <LegStopsDisclosure
             part="later"
-            label={`Later stops to ${journeyStopLabel(last, total - 1, total, endpointNames)} (${total - 1 - legRange.end})`}
+            label={`${trainWentOn ? 'Train went on after you got off, to' : 'Later stops to'} ${journeyStopLabel(last, total - 1, total, endpointNames)} (${total - 1 - legRange.end})`}
             colSpan={colSpan}
             hint={positionHint(legRange.end + 1, total - 1)}
           >
@@ -370,6 +400,9 @@ function JourneyStopRow({
   showPlatformColumn,
   isLegDestination,
   isPastLegDestination,
+  legEnded,
+  legArrivalDelayMinutes,
+  legArrivedAt,
 }: {
   stop: JourneyStop;
   index: number;
@@ -380,6 +413,9 @@ function JourneyStopRow({
   showPlatformColumn: boolean;
   isLegDestination: boolean;
   isPastLegDestination: boolean;
+  legEnded: boolean;
+  legArrivalDelayMinutes: number | null;
+  legArrivedAt: string | null;
 }) {
   const label = journeyStopLabel(stop, index, total, endpointNames);
   // Leg-scoped, live-Darwin-sample-derived signal (§5.2) -- distinct from
@@ -390,9 +426,19 @@ function JourneyStopRow({
     stop.crs !== null && (skippedCrs ?? []).some((crs) => crs.toUpperCase() === stop.crs?.toUpperCase());
   // The PUBLIC time first (what the station screens show), falling back to
   // the working time only for a schedule stored before public times were.
-  const scheduled = stopDisplayTime(stop);
+  // The leg's own destination, once the passenger got off: its ARRIVAL, not
+  // the departure the rest of the list shows (a station screen lists a
+  // through stop by its departure, so the two can differ by minutes).
+  // Only the arrival the leg itself reports: a stop's own actuals follow its
+  // last report, the departure, and must not be paired with arrival wording.
+  const arrivedAt = legEnded ? legArrivedAt : null;
+  const arrivalRow = isLegDestination && arrivedAt !== null;
+  // No arrival time to show (a pick-up-only stop): none, not the departure's.
+  const scheduled = arrivalRow ? stopDisplayArrival(stop) : stopDisplayTime(stop);
   const directionLabels = stopDirectionLabels(stop);
-  const actual = stop.actualDeparture ?? stop.actualArrival;
+  const actual = arrivalRow ? arrivedAt : (stop.actualDeparture ?? stop.actualArrival);
+  // On the arrival row, the leg's own delay or none: the stop's is a departure's.
+  const shownDelay = arrivalRow ? legArrivalDelayMinutes : stop.delayMinutes;
   // A booked calling point the train did NOT call at today -- computed
   // server-side (`crates/api/src/data/journey.rs`'s `apply_stop_status`)
   // from either signal: a reported TRUST `PASS` at this booked stop, or
@@ -469,7 +515,7 @@ function JourneyStopRow({
         </Group>
         {isLegDestination && (
           <Text size="sm" c="grape" fw={500}>
-            You get off here
+            {arrivalRow ? 'You get off here. Arrival times shown.' : 'You get off here'}
           </Text>
         )}
         {caption && (
@@ -516,8 +562,8 @@ function JourneyStopRow({
         )}
         {/* Below `sm` the delay sits here, under the time, and the Delay
             column is hidden (`.journeyTimeline__stackedDelay`). */}
-        {showDelayColumn && stop.delayMinutes !== null && (
-          <div className="journeyTimeline__stackedDelay">{delayBadge(stop.delayMinutes)}</div>
+        {showDelayColumn && shownDelay !== null && (
+          <div className="journeyTimeline__stackedDelay">{delayBadge(shownDelay)}</div>
         )}
       </TableTd>
       {/* `stop.delayMinutes` is already `null` for a skipped stop
@@ -528,7 +574,7 @@ function JourneyStopRow({
           omitted entirely (`showDelayColumn`) when no row in the whole
           list has a delay figure at all (2.10/M21) -- an always-empty
           column reads as broken, not as "nothing to report". */}
-      {showDelayColumn && <TableTd className="journeyTimeline__delayColumn">{delayBadge(stop.delayMinutes)}</TableTd>}
+      {showDelayColumn && <TableTd className="journeyTimeline__delayColumn">{delayBadge(shownDelay)}</TableTd>}
       {/* `null` for every stop except (today) the ORIGIN -- see
           `JourneyStop.platform`'s own doc comment in `lib/types.ts` for
           why Darwin genuinely has no platform signal for the rest of the

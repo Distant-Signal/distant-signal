@@ -7,13 +7,14 @@ import { formatDate, formatDateTime, formatTime, londonDayKey } from '@/lib/date
 import { trackedTrainDisplayName } from '@/lib/trackingName';
 import { ServiceModeBadge } from './ServiceModeBadge';
 import { isTimetableOnly, serviceNoun, TIMETABLE_ONLY_MESSAGE } from '@/lib/serviceMode';
-import type { TrainJourneyState } from '@/lib/types';
+import type { JourneyStop, TrainJourneyState } from '@/lib/types';
 import type { TrainDetail } from '@/lib/api-types';
 import { StateBadge } from './StateBadge';
 import { PredictedStartNotice } from './PredictedStartNotice';
 import { CancellationNotice } from './CancellationNotice';
 import { trainCancellation } from '@/lib/cancellation';
-import { legArrivalLabel, type LegArrival } from '@/lib/legArrival';
+import { consistentDueAt, legArrivalLabel, trainLeftNote, trainRanOnNote, type LegArrival } from '@/lib/legArrival';
+import { stopDisplayArrival } from '@/lib/stopTimes';
 import { legStopRange } from '@/lib/legStopRange';
 import { trainPosition } from '@/lib/trainPosition';
 import { mayStillBeWaiting } from '@/lib/waitingForReport';
@@ -130,17 +131,38 @@ export function TrainJourney({
   // waiting, planned or running states below can be true of it.
   // `schedule_matched` too: the api reports a pruned detail for either, and
   // a train it never reported on is not one that "got no report" (DS-638).
+  // The arrival the leg ended with, against the public arrival at its own
+  // destination: the stop list shows a stop's departure, so the label says
+  // which time it is.
+  // A circular leg, boarding and alighting at the train's origin, has no range
+  // (it is the whole run): its destination is the last call there, not the
+  // origin's departure.
+  const sameCrs = (stop: JourneyStop) => stop.crs?.toUpperCase() === legDestinationCrs?.toUpperCase();
+  const destinationStop =
+    visibleJourneyStops && legDestinationCrs
+      ? legRange
+        ? (visibleJourneyStops.find((stop, index) => sameCrs(stop) && index === legRange.end) ?? null)
+        : (visibleJourneyStops.findLast(sameCrs) ?? null)
+      : null;
+  const arrival: LegArrival | 'unknown' | undefined =
+    legArrival && legArrival !== 'unknown' && destinationStop
+      ? { ...legArrival, dueAt: consistentDueAt(legArrival, stopDisplayArrival(destinationStop)) }
+      : legArrival;
+
   if (
     (state.resolutionStatus === 'resolved' || state.resolutionStatus === 'schedule_matched') &&
     (trainDetail === 'snapshot' || trainDetail === 'unavailable')
   ) {
     return (
       <Stack gap="sm" data-train-detail={trainDetail}>
-        {legArrival ? (
+        {arrival ? (
           <LegArrivedSummary
             state={state}
             suppressTrainUidHeading={suppressTrainUidHeading}
-            arrival={legArrival}
+            arrival={arrival}
+            legDestinationCrs={legDestinationCrs}
+            visibleStops={visibleJourneyStops}
+            destinationStop={destinationStop}
             kept
           />
         ) : (
@@ -158,6 +180,9 @@ export function TrainJourney({
             legDestinationCrs={legDestinationCrs}
             legRange={legRange}
             trainPositionIndex={-1}
+            legEnded={arrival !== undefined}
+            legArrivedAt={legArrival && legArrival !== 'unknown' ? legArrival.arrivedAt : null}
+            legArrivalDelayMinutes={legArrival && legArrival !== 'unknown' ? legArrival.delayMinutes : null}
           />
         )}
       </Stack>
@@ -167,10 +192,17 @@ export function TrainJourney({
   // The passenger has got off: nothing live about the train (its delay at
   // a later stop, its cancellation beyond the leg, where it is now) is
   // about this leg any more, so say how the leg ended and show its stops.
-  if (legArrival) {
+  if (arrival) {
     return (
       <Stack gap="sm">
-        <LegArrivedSummary state={state} suppressTrainUidHeading={suppressTrainUidHeading} arrival={legArrival} />
+        <LegArrivedSummary
+          state={state}
+          suppressTrainUidHeading={suppressTrainUidHeading}
+          arrival={arrival}
+          legDestinationCrs={legDestinationCrs}
+          visibleStops={visibleJourneyStops}
+          destinationStop={destinationStop}
+        />
         {visibleJourneyStops && (
           <JourneyTimeline
             stops={visibleJourneyStops}
@@ -179,6 +211,9 @@ export function TrainJourney({
             legDestinationCrs={legDestinationCrs}
             legRange={legRange}
             trainPositionIndex={-1}
+            legEnded
+            legArrivedAt={legArrival && legArrival !== 'unknown' ? legArrival.arrivedAt : null}
+            legArrivalDelayMinutes={legArrival && legArrival !== 'unknown' ? legArrival.delayMinutes : null}
           />
         )}
       </Stack>
@@ -257,17 +292,33 @@ function LegArrivedSummary({
   state,
   suppressTrainUidHeading,
   arrival,
+  legDestinationCrs,
+  visibleStops,
+  destinationStop,
   kept = false,
 }: {
   state: TrainJourneyState;
   suppressTrainUidHeading: boolean;
   arrival: LegArrival | 'unknown';
+  legDestinationCrs?: string | null | undefined;
+  visibleStops: JourneyStop[] | null;
+  destinationStop: JourneyStop | null;
   /** A pruned leg: its own "no live record" badge says it already. */
   kept?: boolean;
 }) {
+  // The pinned route ends where the subscription does, which can be further
+  // on than the leg: beside "Arrived 3 min early" it would read as the
+  // train's own end. A name the traveller chose stays.
+  const pinEndsElsewhere =
+    !state.customName &&
+    !!legDestinationCrs &&
+    !!state.pinDestinationCrs &&
+    legDestinationCrs.toUpperCase() !== state.pinDestinationCrs.toUpperCase();
+  const ranOn = arrival === 'unknown' ? null : trainRanOnNote(visibleStops, legDestinationCrs);
+  const left = arrival === 'unknown' ? null : trainLeftNote(destinationStop);
   return (
     <Stack gap="xs">
-      {showPinSummary(state, suppressTrainUidHeading) && (
+      {showPinSummary(state, suppressTrainUidHeading) && !pinEndsElsewhere && (
         <Text size="sm" c="dimmed">
           {trackedTrainDisplayName(state)}
         </Text>
@@ -281,6 +332,16 @@ function LegArrivedSummary({
       ) : (
         <Text fw={500} data-leg-arrived>
           {legArrivalLabel(arrival)}
+        </Text>
+      )}
+      {left && (
+        <Text size="sm" c="dimmed" data-leg-departure-note>
+          {left}
+        </Text>
+      )}
+      {ranOn && (
+        <Text size="sm" c="dimmed" data-leg-ran-on>
+          {ranOn}
         </Text>
       )}
     </Stack>
