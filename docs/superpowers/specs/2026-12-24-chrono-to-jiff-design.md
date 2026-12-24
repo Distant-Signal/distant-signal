@@ -1,6 +1,6 @@
 # Move the Rust services from chrono to jiff
 
-Design, 2026-12-24. Status: **scope accepted 2026-12-24: all five repositories** (section 8). Reviewed twice and revised the same day. Tracking issue: [#448](https://github.com/Distant-Signal/distant-signal/issues/448), following [#424](https://github.com/Distant-Signal/distant-signal/issues/424). Worklog: DS-1013.
+Design, 2026-12-24. Status: **scope accepted 2026-12-24: all five repositories** (section 8). Reviewed twice and revised the same day; the conversion rule and the step 4 checks were added after the review of `ds-time`. Tracking issue: [#448](https://github.com/Distant-Signal/distant-signal/issues/448), following [#424](https://github.com/Distant-Signal/distant-signal/issues/424). Worklog: DS-1013.
 
 chrono is marked unmaintained (RUSTSEC-2026-0543, no fixed version) and its maintainer recommends jiff. It is an informational notice, not a vulnerability. The decision of 2026-12-24 is to start moving off it. This document says what the move takes and what it does and does not achieve.
 
@@ -87,7 +87,7 @@ Loosening it has not been decided, so notices keep covering every dependency, an
 | `HH:MM` parsing | `24:00` is refused; `NaiveTime`'s own parser allows missing seconds and some whitespace | accepted input must be compared, not assumed |
 | Postgres `TIMESTAMPTZ` | microseconds; finer digits are cut towards 2000-01-01 | the same in `jiff-sqlx` |
 | Postgres `TIME` | a stored `24:00:00` reads as `00:00:00` | `jiff-sqlx` returns an error |
-| Range | about plus or minus 262,000 years; `MIN`/`MAX` values are used as sentinels and in the TRUST overflow guards | years -9999 to 9999; a feed value outside that must stay a refusal and never panic |
+| Range | about plus or minus 262,000 years; `MIN`/`MAX` values are used as sentinels and in the TRUST overflow guards | years -9999 to 9999 for dates; an instant goes from -9999-01-02T01:59:59Z to 9999-12-30T22:00:00.999999999Z, so `9999-12-31T23:59:59Z` is outside it. A feed value outside the range must stay a refusal and never panic |
 | JSON times | 0, 3, 6 or 9 fractional digits, then `Z` | jiff drops trailing zeros, so `.120Z` becomes `.12Z` and `.123450Z` becomes `.12345Z`: about one microsecond value in ten would change |
 | `to_rfc3339()` | writes `+00:00`, not `Z` (119 calls) | a jiff `Timestamp` writes `Z` |
 | Local times with an offset | `zone::local` and its London and Dublin forms give an instant plus offset. Boards send `+01:00` in summer (ds-store `transit/read.rs`, ds-api `island_of_ireland_board.rs`). In winter `to_rfc3339()` ends in `+00:00`, but the JSON form ends in `Z` | jiff's `Timestamp` drops the offset and its `Zoned` text adds `[Europe/London]` |
@@ -124,7 +124,7 @@ Rules for all five:
 - **Parsing keeps chrono's rules.** `FromStr` and serde accept what chrono accepts today and refuse what it refuses, including the forms the equivalence tests list: `2026-1-2`, `8:30` and surrounding spaces. No parser is built on jiff's `FromStr`, which refuses those and reads a date out of a full date and time. Two-digit years keep chrono's rule. The one exception is a leap second: jiff cannot hold `:60`, so it reads as `:59`. Tightening any of this is a change in behaviour, so it is a pull request of its own.
 - **sqlx** has `Type`, `Encode`, `Decode` and array support. A value outside jiff's range, `infinity` included, is a decode error and never a panic. `24:00:00` still reads as midnight.
 - **Schema and TypeScript names** equal those chrono gives today, so the generated files do not change.
-- **`chrono-compat`** gives `From` both ways, and is temporary.
+- **`chrono-compat`** converts both ways, and is temporary. Going to these types it has checked functions and a `From` that clamps; section 4.2 says which to use.
 
 Orphan rules stop us adding methods or traits to jiff's or std's types, so `ds-time` also has named helpers for what the services do with them:
 
@@ -151,11 +151,11 @@ Rejected: `jiff-sqlx` (the sqlx 0.9 upgrade, and the `24:00:00` change); staying
 | 1 | ds-core | Equivalence tests, a pinned schedule digest, and `ds-runtime`'s log timestamps on jiff |
 | 2 | ds-core | jiff 0.2 to 1, inside `common::zone` and `ds-runtime` only |
 | 3 | ds-core | The `ds-time` crate, and `ds-time` versions of the `common::zone` and `rail_day` functions beside the chrono ones. An additive release: no public type changes |
-| 4 | all consumers | Every consumer bumps to that release. The comparison run of section 5.2 exists and reports no difference |
+| 4 | all consumers | Every consumer bumps to that release. The comparison run of section 5.2 exists and reports no difference, and its production checks have been run |
 | 5 | ds-core | First flip: `trust-schema` and `ds-lines` only |
 | 6 | all consumers | Every consumer merges its bump before the next flip. This repeats after each one |
-| 7 | ds-core | Further flips, one per release: `ingest-stream`; `schedule-query`; `common`; then `ds-store` one domain at a time (schedule, trains, transit, Darwin, samples, the rest) |
-| 8 | consumers | What no flip touched: each repository's internal code. Sizes are in section 2 |
+| 7 | ds-core | Further flips, one per release: `ingest-stream`; `schedule-query`; `common`; then `ds-store` one domain at a time (schedule, trains, transit, Darwin, samples, the rest). Darwin includes `darwin_samples.rs`, about 1,580 lines, from [ds-core #172](https://github.com/Distant-Signal/ds-core/pull/172), which is later than the counts in section 2 |
+| 8 | consumers | What no flip touched: each repository's internal code. Sizes are in section 2. In ds-api this includes the history range parameters, which keep today's answer for a far `from` or `to` (below) |
 | 9 | all | Remove `chrono-compat`, the chrono dependencies, and the ignores that section 1 allows |
 
 **A consumer that lags is cut off from every ds-core fix.** Releases go forward only and there are no backports, so once a flip is out, a consumer that has not taken it can get neither a bug fix nor a line catalogue change without converting first. Three rules follow:
@@ -167,6 +167,23 @@ Rejected: `jiff-sqlx` (the sqlx 0.9 upgrade, and the `24:00:00` change); staying
 An urgent ds-core fix that arrives between a flip and its bumps ships on top of the flip. That is the reason to keep flips small.
 
 **A bump finishes what it starts.** A consumer's bump fully converts the modules that use the flipped crate or domain. It does not scatter `.into()`, which would leave two time types in one function and work nobody returns to. A conversion is allowed only at the seam with a domain that has not flipped.
+
+**Conversions at a seam are checked.** The new range is smaller than chrono's, so a value can be valid before a conversion and not after it.
+
+- A value from a feed, a request or the database uses a checked conversion (`compat::try_instant` and its siblings, `DayTime::checked_and_utc`), and one outside the range is refused as any other bad value is there.
+- The clamping conversions (`From`, `and_utc`) are for sentinels such as `MIN` and `MAX`, and for comparisons. Clamping a real value would store or show a time nobody sent.
+- `local_time::london_to_utc` clamps too when a time has no instant. For a date nothing has checked, use `london_to_utc_gap_shifted`, which gives `None`.
+- The collection helpers (`compat::vec`, `slice`, `option`, `map`) always clamp. At a database seam, collect the `try_` results instead.
+
+A flip's review lists its seams and which kind each one uses, and looks for the collection helpers at database seams.
+
+**History ranges keep their answer.** The `{from}/to/{to}` routes in ds-api's `routes/line_status.rs` and `routes/operator_history.rs` take any date or instant chrono can read and cut the range to what is kept, so `to=9999-12-31T23:59:59Z` means "until now". The plain parsers of the new types would refuse it with a 400. When ds-api converts these routes (step 8), their parameters get a parser of their own:
+
+- a well-formed `to` too late for the type, or a `from` too early, becomes the end of the type's range and is then cut as today;
+- malformed text is still a 400;
+- a test covers instants and dates, at both ends and with years past 9999.
+
+This is the one place where a request value is clamped, and it is safe because the range is cut straight afterwards. `ds-time` cannot yet tell a value outside its range from malformed text, so an additive ds-core release provides that first. Two values past the same end become equal, so the order of `from` and `to` is checked on what was sent, to keep today's 400 for a reversed range.
 
 **The `common` flip is prepared in advance.** 124 files in ds-api name `common::`, so changing its functions in one release would mean one very large ds-api pull request. Step 3 therefore adds the `ds-time` versions of the zone and rail day functions beside the chrono ones. ds-api moves to them module by module, and the flip then only deletes the old ones.
 
@@ -207,6 +224,18 @@ The ranges are small enough to test completely, so no property-testing dependenc
   - **The clock.** The api's pinned clock exists only in its own tests, and it does not get a clock setting. `libfaketime` is preloaded in the test stack only, in both the api and Postgres containers (queries use `now()`), with the same frozen absolute time and `FAKETIME_DONT_FAKE_MONOTONIC=1` so that timers still run.
   - **Known risks.** With time frozen, Postgres's `statement_timeout` may never fire, so the harness has its own time limit. Rows written at one frozen instant tie when sorted by time, so an order that differs between runs may be a tie and not a regression.
   - **Proof.** None of this has been tried. The first run, in step 4, compares an image with itself and must report no difference. No flip starts before it does.
+  - **Malformed dates.** The requests include malformed dates and times on every route that puts the parser's wording in a 400 response: `routes/journey_irish_train.rs`, `routes/journey_itinerary.rs`, and axum's own `Query`, `Path` and `Json` refusals. That wording is the only difference allowed. The status must be the same, and the rest of the body too.
+  - **Malformed and extreme history ranges.** Both lists include the `{from}/to/{to}` routes of `routes/line_status.rs` and `routes/operator_history.rs`, with dates and with instants: `9999-12-31T23:59:59Z` and a year past 9999 as `to`, `-9999-01-01T00:00:00Z` as `from`, and a reversed range past the end. The answers must be the same (section 4.2).
+  - **Extreme dates.** The requests include 9999-12-31 and -9999-01-01 wherever a route takes a date it does not limit first:
+    - `date` in `routes/lines.rs`, `routes/transit.rs`, `routes/trips.rs` and `routes/journey_repeat.rs`;
+    - the date in the path of `/Train/by-uid/{train_uid}/{date}` (`routes/train.rs`) and of `trains/{train_code}/{date}` (`routes/island_of_ireland.rs`);
+    - `serviceDate` in the leg search of `routes/journeys.rs`.
+  - **What to expect of them.** Both sides must answer the same. For -9999-01-01 that may be a 500 on both, because Postgres dates start in 4713 BC and the query fails. A panic is also a 500, so the run reads `api_handler_panics_total` before and after on each side, and it must not rise. Outside the history ranges, a year past 9999 is left out: chrono takes it, the new types do not, so it becomes a 400.
+- **Production values, read only, before any flip.** Anything found is settled before the domain that reads it flips. These are queries, not changes:
+  - `infinity` and `-infinity` in every `timestamptz`, `timestamp` and `date` column. `-infinity` is the only value that can be before the new range, since Postgres starts in 4713 BC;
+  - a `timestamptz` past 9999-12-30T22:00Z, and a `timestamp` or `date` past the year 9999;
+  - `24:00:00` in every `time` column;
+  - in `jsonb` columns that hold times: an instant past 9999-12-30T22:00Z, and a date past the year 9999.
 - **The OpenAPI document and generated TypeScript** are checked for no difference on every ds-core bump in ds-api, where they are generated.
 
 ## 6. Mixed versions and rollback
@@ -229,7 +258,7 @@ Rolling back:
 ## 7. Risks
 
 - **A quiet format change** in JSON, a cursor, a signed token, an ETag or a Redis key. Covered by sections 5 and 6, and by searching `Display` uses crate by crate.
-- **A new panic.** jiff's operators panic on overflow, as chrono's do, but at a much nearer limit. Feed values must use checked arithmetic.
+- **A new panic.** jiff's operators panic on overflow, as chrono's do, but at a much nearer limit. Feed values must use checked arithmetic and checked conversions.
 - **Days and hours confused.** chrono's `Duration::days(1)` is 24 hours on an instant and one day on a date. Each of the roughly 1,160 duration mentions has to be read, not replaced by script.
 - **Memory.** An `Option<Timestamp>` may be larger than chrono's equivalent. ds-api keeps a day's connections and the timetable index in memory, so measure both (`schedule-query` has an `index_memory` example) before `schedule-query` flips.
 - **Long-running conflict** with other ds-store and api work. Small pull requests, one crate or domain each, and no reformatting.
