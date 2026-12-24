@@ -130,6 +130,23 @@ describe('LegTicketDetails', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 
+  it('suggests trying again when a pass upload gets a 429', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('please retry in a moment', { status: 429, headers: { 'Retry-After': '2' } })),
+    );
+    const { container } = renderWithMantine(
+      <LegTicketDetails journeyId="5" legId="9" ticket={null} operatorName="LNER" />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add ticket details' }));
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(['x'], 'ticket.pkpass')] } });
+    expect(
+      await screen.findByText("Couldn't read this pass. Too many requests. Wait a minute and try again."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+  });
+
   it('removes saved details with a DELETE', async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetchMock);

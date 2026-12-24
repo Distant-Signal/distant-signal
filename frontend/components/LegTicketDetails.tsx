@@ -19,13 +19,15 @@ function isTicketType(value: string | null): value is LegTicketType {
   return value !== null && value in LEG_TICKET_TYPE_LABELS;
 }
 
-/** What a failed Wallet read says (the api's 413/415/422/503/504). */
+/** What a failed Wallet read says (the api's 413/415/422/429/503/504). */
 function walletFailure(status: number): string {
   switch (status) {
     case 413:
       return 'That file is too large to be a Wallet pass (8 MB limit). Fill in the details yourself.';
     case 415:
       return "That isn't an Apple Wallet pass. Fill in the details yourself.";
+    case 429:
+      return describeFailure('read', 'this pass', status);
     case 503:
       return 'Too many passes are being read right now. Try again in a minute.';
     case 504:
