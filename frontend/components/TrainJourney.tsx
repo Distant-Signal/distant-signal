@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Alert, Group, Loader, Stack, Text, Tooltip } from '@mantine/core';
 import { DelayBadge } from './DelayBadge';
 import { EtaBadge } from './EtaBadge';
@@ -55,6 +56,7 @@ export function TrainJourney({
   legOriginCrs,
   legDestinationCrs,
   legArrival,
+  notes,
 }: {
   state: TrainJourneyState;
   /** Where the journey leg's train detail comes from (`trainDetail` on a
@@ -88,6 +90,10 @@ export function TrainJourney({
    * nothing is known of how, so the leg reads "No live record". `undefined`
    * everywhere else. */
   legArrival?: LegArrival | 'unknown' | undefined;
+  /** The page's own lesser notices about the train ("Timetable may
+   * change"), shown under its status, so a cancellation always comes first.
+   * Not shown once the leg has arrived or the train was pruned. */
+  notes?: ReactNode;
 }) {
   // See `JourneyTimeline.tsx`'s own doc comment on `JourneyEndpointNames`
   // -- the tracked pin's own origin/destination, always known
@@ -226,6 +232,7 @@ export function TrainJourney({
     return (
       <Stack gap="sm">
         <TimetableOnlyMessage state={state} suppressTrainUidHeading={suppressTrainUidHeading} />
+        {notes}
         {visibleJourneyStops && (
           <JourneyTimeline
             stops={visibleJourneyStops}
@@ -254,6 +261,7 @@ export function TrainJourney({
       {/* A predicted late start from the incoming train (DS-127): the api
           sends one only before Network Rail reports this train. */}
       <PredictedStartNotice prediction={state.predictedStart} />
+      {notes}
       {/* A planned train (activated, not yet due to leave) has no movement
           to summarise: "No movement data reported yet" would only restate
           the waiting the planned copy deliberately holds back. */}
@@ -674,9 +682,16 @@ function expectedReportTime(expected: string, serviceDate: string): string {
  * now-redundant "no movement data" early return duplicating what
  * `TrainJourney` above already gates on via `resolutionStatus === 'resolved'`. */
 function JourneyDetails({ state }: { state: TrainJourneyState }) {
+  // "On time" under "Cancelled" is no news, and a cancelled train's delay of 0
+  // may only be the cancellation's own. Any other delay is the last one
+  // measured before the train was cancelled ("full" can also mean one that
+  // ran and has no stop list), so it stays, as does a part-cancelled train's.
+  const cancelled = state.status === 'cancelled';
+  const delayMinutes =
+    cancelled && state.delayMinutes === 0 && trainCancellation(state)?.kind === 'full' ? null : state.delayMinutes;
   const hasMovementData =
     state.lastReportedLocation !== null ||
-    state.delayMinutes !== null ||
+    delayMinutes !== null ||
     state.nextCallingPoint !== null ||
     state.etaNext !== null;
 
@@ -684,7 +699,7 @@ function JourneyDetails({ state }: { state: TrainJourneyState }) {
     return (
       <Stack gap={4}>
         <Text size="sm" c="dimmed">
-          No movement data reported yet.
+          {cancelled ? 'No movement data reported.' : 'No movement data reported yet.'}
         </Text>
       </Stack>
     );
@@ -698,7 +713,7 @@ function JourneyDetails({ state }: { state: TrainJourneyState }) {
           {state.lastEventType ? ` (${state.lastEventType.toLowerCase()})` : ''}
         </Text>
       )}
-      {state.delayMinutes !== null && (
+      {delayMinutes !== null && (
         <Group gap={6}>
           <Text size="sm">Delay:</Text>
           {/* `tt="none"`: Mantine's default Badge text is uppercase at 11px, and this
@@ -706,7 +721,7 @@ function JourneyDetails({ state }: { state: TrainJourneyState }) {
               text" 3:1 threshold only applies at 18.66px bold or larger. Dropping the
               transform doesn't change the hex contrast ratio but removes uppercase's own
               legibility cost. */}
-          <DelayBadge delayMinutes={state.delayMinutes} />
+          <DelayBadge delayMinutes={delayMinutes} />
         </Group>
       )}
       {state.nextCallingPoint && <Text size="sm">Next calling point: {state.nextCallingPoint}</Text>}

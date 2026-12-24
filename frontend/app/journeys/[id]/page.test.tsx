@@ -850,6 +850,15 @@ describe('JourneyDetailPage break deep link', () => {
     });
   });
 
+  it('puts the break above the note that suggestions are off', async () => {
+    vi.mocked(api.getJourney).mockResolvedValue(baseJourney({ isOwner: true, openBreak, suggestionsMuted: true }));
+    const { container } = await renderWithQuery({});
+    const banner = container.querySelector('[data-journey-break]');
+    const muted = screen.getByText('Suggestion notifications are off for this journey.');
+    expect(banner).not.toBeNull();
+    expect(banner!.compareDocumentPosition(muted) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("opens it from the break link's b_ id too", async () => {
     vi.mocked(api.getJourney).mockResolvedValue(baseJourney({ isOwner: true, openBreak }));
     await renderWithQuery({ break: testBreakId(5), src: 'push' });

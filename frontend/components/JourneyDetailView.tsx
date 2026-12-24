@@ -397,12 +397,6 @@ export function JourneyDetailView({
         </Text>
       )}
       <LastUpdated timestamp={fetchedAt} label="Data as of" />
-      {journey.isOwner && journey.suggestionsMuted === true && (
-        <JourneySuggestionsUnmute journeyId={journey.publicId} />
-      )}
-      {journey.isOwner && journey.operatorFilter && (
-        <JourneyOperatorFilter journeyId={journey.publicId} filter={journey.operatorFilter} />
-      )}
       {/* A share-link visitor gets no break (its cause and the owner's
           alternatives are the owner's), only that the journey has one. */}
       {!openBreak && journey.disrupted && (
@@ -420,6 +414,12 @@ export function JourneyDetailView({
           initialOpen={openBreakOnLoad}
           fromPush={fromPush}
         />
+      )}
+      {journey.isOwner && journey.suggestionsMuted === true && (
+        <JourneySuggestionsUnmute journeyId={journey.publicId} />
+      )}
+      {journey.isOwner && journey.operatorFilter && (
+        <JourneyOperatorFilter journeyId={journey.publicId} filter={journey.operatorFilter} />
       )}
       {groups.map((group, groupIndex) => {
         if (group.kind === 'collapsed') {

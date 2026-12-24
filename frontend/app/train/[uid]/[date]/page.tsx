@@ -393,8 +393,9 @@ export async function renderTrainPage(uid: string, date: string, shareToken: str
           on that prop. `by-id`'s own `<h1>` reads "Tracking
           Train {trackingId}" instead (a different identifier), so it
           omits this prop and keeps its own "Train {trainUid}" line. */}
-      {/* Far-ahead service dates only (`provisional`, see
-          `ProvisionalTimetableNote`): late timetable changes may still land. */}
+      {/* `notes` go under the train's status, so neither ever sits above a
+          cancellation. `ProvisionalTimetableNote`: far-ahead service dates only
+          (`provisional`), when late timetable changes may still land. */}
       {snapshot ? (
         // A pruned train, from a journey leg's own copy (DS-638): its
         // booked timetable and recorded outcome, with the same note the
@@ -403,11 +404,18 @@ export async function renderTrainPage(uid: string, date: string, shareToken: str
         <TrainJourney state={journeyState} trainDetail="snapshot" suppressTrainUidHeading />
       ) : (
         <>
-          <ProvisionalTimetableNote provisional={train.provisional} />
-          {/* A live train with no stops (added at short notice): says why only
-              its position and delay show. */}
-          <TimetableStopsNote train={train} />
-          <TrainJourneyPanel state={journeyState} suppressTrainUidHeading />
+          <TrainJourneyPanel
+            state={journeyState}
+            suppressTrainUidHeading
+            notes={
+              <>
+                <ProvisionalTimetableNote provisional={train.provisional} />
+                {/* A live train with no stops (added at short notice): says why only
+                    its position and delay show. */}
+                <TimetableStopsNote train={train} />
+              </>
+            }
+          />
           <Group gap={4}>
             <LastUpdated timestamp={renderedAt} />
             <Text size="xs" c="dimmed">

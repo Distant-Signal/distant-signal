@@ -127,15 +127,12 @@ export default async function IncidentDetailPage({ params }: { params: Promise<{
         Back to incidents
       </TextLink>
 
-      {/* A ten-word Knowledgebase summary would wrap to four lines at full
-          `h1` size before the badges even appeared, consuming ~40% of the
-          first mobile viewport. `size="h2"` plus a 3-line clamp
-          shrinks that footprint; `title` keeps the full text one hover (or
-          screen-reader "title" exposure) away for the rare case a summary
-          is clamped. The badges/share row is intentionally its own `Group`
-          below the title rather than sharing the title's -- see that
+      {/* `size="h2"`: a Knowledgebase summary can run to ten words or more,
+          and at full `h1` size it would push the badges off a phone's first
+          screen. Never clamped: this page is where the whole title is
+          read. The badges/share row is its own `Group` below, see that
           `Group`'s own comment for why. */}
-      <Title order={1} size="h2" lineClamp={3} title={incident.summary}>
+      <Title order={1} size="h2">
         {incident.summary}
       </Title>
 

@@ -668,6 +668,10 @@ used, rather than as a literal in a component.
 - **Alerts** (light variant): red for errors (title "Couldn't …" or "…
   failed", `role="alert"`), yellow for partial data, green for success,
   grape for product notices and information. No blue alerts.
+- **The most urgent notice comes first.** On a train or journey page a
+  cancellation or a broken journey sits above every lesser note ("Timetable
+  may change", suggestions being off). A wholly cancelled train never reads
+  "On time", but keeps a delay it had before it was cancelled.
 - **LastUpdated / DataFreshnessInfo**: relative time re-rendered every 30s,
   exact London time in a tooltip; SSR shows the absolute time until mounted.
   A row past its expected age (`DataFreshnessInfo`'s `GROUPS`) ends ", late"

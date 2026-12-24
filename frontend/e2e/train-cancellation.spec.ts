@@ -17,6 +17,12 @@ test('a train cut short says where it terminates, why, and which calls are cance
   await expect(notice).toContainText('Reason: points failure (including no fault found).');
   await expect(notice).toContainText('Reason recorded by Network Rail');
 
+  // Its date is far ahead, so the timetable note shows too, under it.
+  const provisional = page.locator('[data-provisional-timetable]');
+  await expect(provisional).toBeVisible();
+  const tops = [await notice.boundingBox(), await provisional.boundingBox()].map((box) => box?.y ?? NaN);
+  expect(tops[0]).toBeLessThan(tops[1]!);
+
   const table = page.getByRole('table', { name: 'Journey timeline' });
   const edinburgh = table.getByRole('row').filter({ hasText: 'Edinburgh' });
   await expect(edinburgh).toContainText('Cancelled');

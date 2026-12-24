@@ -258,6 +258,78 @@ describe('TrainJourney', () => {
     expect(screen.getByText(/Surbiton/)).toBeInTheDocument();
   });
 
+  it('does not say "On time" for a wholly cancelled train with a delay of 0', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={baseState({
+          resolutionStatus: 'resolved',
+          trainUid: 'C21373',
+          status: 'cancelled',
+          lastReportedLocation: 'Surbiton',
+          delayMinutes: 0,
+        })}
+      />,
+    );
+    expect(screen.getByText('Cancelled')).toBeInTheDocument();
+    expect(screen.queryByText('Delay:')).not.toBeInTheDocument();
+    expect(screen.queryByText('On time')).not.toBeInTheDocument();
+  });
+
+  it('keeps the delay a train had before it was cancelled, with no word of where it was cut short', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={baseState({
+          resolutionStatus: 'resolved',
+          trainUid: 'C21373',
+          status: 'cancelled',
+          lastReportedLocation: 'York',
+          delayMinutes: 12,
+          cancellation: null,
+        })}
+      />,
+    );
+    expect(screen.getByText('Cancelled')).toBeInTheDocument();
+    expect(screen.getByText('Last reported: York')).toBeInTheDocument();
+    expect(screen.getByText('12 min late')).toBeInTheDocument();
+  });
+
+  it('does not wait for more about a cancelled train that never reported', () => {
+    renderWithMantine(
+      <TrainJourney
+        state={baseState({ resolutionStatus: 'resolved', trainUid: 'C21373', status: 'cancelled', delayMinutes: 0 })}
+      />,
+    );
+    expect(screen.getByText('No movement data reported.')).toBeInTheDocument();
+  });
+
+  it('keeps the delay of a train cancelled part of the way, where it last reported', () => {
+    const york = { crs: 'YRK', name: 'York', stopIndex: 1 };
+    const edinburgh = { crs: 'EDB', name: 'Edinburgh', stopIndex: 2 };
+    renderWithMantine(
+      <TrainJourney
+        state={baseState({
+          resolutionStatus: 'resolved',
+          trainUid: 'C21373',
+          status: 'cancelled',
+          lastReportedLocation: 'York',
+          delayMinutes: 3,
+          cancellation: {
+            kind: 'partial',
+            startsFrom: null,
+            terminatesAt: york,
+            from: york,
+            to: edinburgh,
+            sections: [{ from: york, to: edinburgh }],
+            reason: null,
+            at: null,
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText('Terminates at York')).toBeInTheDocument();
+    expect(screen.getByText('3 min late')).toBeInTheDocument();
+  });
+
   it('resolved + en_route with no movement fields at all: shows a "no movement data" fallback', () => {
     renderWithMantine(
       <TrainJourney
