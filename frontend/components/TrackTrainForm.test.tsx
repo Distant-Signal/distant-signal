@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ReactElement } from 'react';
 import { screen, fireEvent, waitFor, act } from '@testing-library/react';
@@ -152,6 +153,7 @@ vi.mock('@mantine/dates', async (importOriginal) => {
       description,
       maxDate,
       valueFormat,
+      error,
     }: {
       label: string;
       value: string | null;
@@ -159,6 +161,7 @@ vi.mock('@mantine/dates', async (importOriginal) => {
       description?: string;
       maxDate?: string;
       valueFormat?: string;
+      error?: ReactNode;
     }) => (
       <div>
         <label htmlFor="test-scheduled-departure">{label}</label>
@@ -167,9 +170,11 @@ vi.mock('@mantine/dates', async (importOriginal) => {
           data-max-date={maxDate}
           data-value-format={valueFormat}
           value={value ?? ''}
+          aria-invalid={error ? true : undefined}
           onChange={(event) => onChange(event.target.value || null)}
         />
         {description && <p>{description}</p>}
+        {error && <p>{error}</p>}
       </div>
     ),
   };
@@ -275,9 +280,13 @@ describe('TrackTrainForm', () => {
     const button = screen.getByRole('button', { name: /Track this train/ });
     expect(button).not.toBeDisabled();
     fireEvent.click(button);
-    expect(
-      screen.getByText('Pick an origin station from the suggestions, or enter its 3-letter code.'),
-    ).toBeInTheDocument();
+    const origin = screen.getByRole('combobox', { name: 'Origin station' });
+    expect(origin).toHaveAccessibleDescription(
+      'Pick an origin station from the suggestions, or enter its 3-letter code.',
+    );
+    expect(origin).toHaveFocus();
+    // The field says it, so there is no alert at the foot of the form too.
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalledWith('/api/Journeys', expect.anything());
   });
 
@@ -450,6 +459,7 @@ describe('TrackTrainForm', () => {
     expect(
       screen.getByText('That departure is too far ahead. Trains can be tracked up to 28 days before they run.'),
     ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Scheduled departure/)).toHaveFocus();
     expect(fetchMock).not.toHaveBeenCalledWith('/api/Journeys', expect.anything());
   });
 
@@ -935,9 +945,9 @@ describe('TrackTrainForm', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /Search for a train/ }));
 
-      expect(
-        screen.getByText('Enter at least one earliest/latest departure or arrival time to search a window.'),
-      ).toBeInTheDocument();
+      const earliest = screen.getByLabelText('Earliest departure (optional)');
+      expect(earliest).toHaveAccessibleDescription(/Enter at least one of these four times\./);
+      expect(earliest).toHaveFocus();
       expect(fetchMock).not.toHaveBeenCalledWith('/api/Journeys', expect.anything());
     });
 
@@ -950,7 +960,13 @@ describe('TrackTrainForm', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /Search for a train/ }));
 
-      expect(screen.getByText('Enter a valid origin and destination station before searching.')).toBeInTheDocument();
+      // Each field has its own message, and focus goes to the first.
+      const origin = screen.getByRole('combobox', { name: 'Origin station' });
+      expect(origin).toHaveAccessibleDescription(/^Pick an origin station/);
+      expect(origin).toHaveFocus();
+      expect(screen.getByRole('combobox', { name: /^Destination station$/ })).toHaveAccessibleDescription(
+        /^Pick a destination station/,
+      );
       expect(fetchMock).not.toHaveBeenCalledWith('/api/Journeys', expect.anything());
     });
 
@@ -1046,9 +1062,7 @@ describe('TrackTrainForm', () => {
       // either (`handleSubmit` already cleared it before deferring to
       // `submitWindow`).
       expect(fetchMock).not.toHaveBeenCalledWith('/api/Journeys', expect.anything());
-      expect(
-        screen.queryByText('Enter at least one earliest/latest departure or arrival time to search a window.'),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText('Enter at least one of these four times.')).not.toBeInTheDocument();
     });
 
     it('on a 401 in window mode, shows the login prompt and preserves the typed window fields', async () => {
@@ -1098,7 +1112,9 @@ describe('TrackTrainForm', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /Search for a train/ }));
 
-      expect(screen.getByText('Latest departure must be after earliest departure.')).toBeInTheDocument();
+      const latest = screen.getByLabelText('Latest departure (optional)');
+      expect(latest).toHaveAccessibleDescription(/Latest departure must be after earliest departure\./);
+      expect(latest).toHaveFocus();
       expect(fetchMock).not.toHaveBeenCalledWith('/api/Journeys', expect.anything());
     });
 
@@ -1115,7 +1131,9 @@ describe('TrackTrainForm', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /Search for a train/ }));
 
-      expect(screen.getByText('Latest arrival must be after earliest arrival.')).toBeInTheDocument();
+      const latest = screen.getByLabelText('Latest arrival (optional)');
+      expect(latest).toHaveAccessibleDescription(/Latest arrival must be after earliest arrival\./);
+      expect(latest).toHaveFocus();
       expect(fetchMock).not.toHaveBeenCalledWith('/api/Journeys', expect.anything());
     });
 

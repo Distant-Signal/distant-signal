@@ -8,6 +8,7 @@ import { Alert, Button, Group, SegmentedControl, SimpleGrid, Stack, Text, Visual
 import { DateTimePicker, DatePickerInput } from '@/components/LazyDateFields';
 import { PICKER_DATE_FORMAT, PICKER_DATE_TIME_FORMAT } from '@/lib/dateFormat';
 import dayjs from 'dayjs';
+import { useFocusFirstInvalid } from './useFocusFirstInvalid';
 import { useNeedsLogin } from './useNeedsLogin';
 import { LoginPromptModal } from './LoginPromptModal';
 import { DeparturePicker, useDeparturePicker } from './DeparturePicker';
@@ -238,6 +239,45 @@ export function TrackTrainForm({
   const windowHasABound =
     departFrom.trim() !== '' || departTo.trim() !== '' || arriveFrom.trim() !== '' || arriveTo.trim() !== '';
   const canSubmitWindow = originValid && destinationValid && windowTimesComplete && windowHasABound && !submitting;
+
+  // What each field needs before a submit, shown under it from the first
+  // refused submit until it is put right.
+  const [refused, setRefused] = useState(false);
+  const { formRef, focusFirstInvalid } = useFocusFirstInvalid<HTMLDivElement>();
+  const windowMode = mode === 'window';
+  const invalid = {
+    origin: originValid ? null : 'Pick an origin station from the suggestions, or enter its 3-letter code.',
+    destination:
+      !windowMode || destinationValid
+        ? null
+        : 'Pick a destination station from the suggestions, or enter its 3-letter code.',
+    // The pickers' `maxDate` stops a far pick; this catches a typed or
+    // prefilled one before the round trip. `scheduledDeparture` is a London
+    // wall-clock string, so its first 10 characters are the service date
+    // the backend checks.
+    departure: windowMode
+      ? null
+      : scheduledDeparture === null
+        ? 'Pick a scheduled departure.'
+        : scheduledDeparture.slice(0, 10) > lastPinDate()
+          ? pinTooFarMessage
+          : null,
+    date: windowMode && windowServiceDate !== null && windowServiceDate > lastPinDate() ? pinTooFarMessage : null,
+    // A half-entered time says so itself (`TimeFilterInput`).
+    times: windowMode && windowTimesComplete && !windowHasABound ? 'Enter at least one of these four times.' : null,
+    // Plain string comparison is safe: both are always "HH:MM"
+    // (`TimeFilterInput`'s value contract), which sorts like time in a day.
+    departTo:
+      windowMode && departFrom && departTo && departFrom > departTo
+        ? 'Latest departure must be after earliest departure.'
+        : null,
+    arriveTo:
+      windowMode && arriveFrom && arriveTo && arriveFrom > arriveTo
+        ? 'Latest arrival must be after earliest arrival.'
+        : null,
+  };
+  const hasInvalidField =
+    (windowMode && !windowTimesComplete) || Object.values(invalid).some((message) => message !== null);
 
   /** Fills Destination/Operator/Scheduled-departure from a picked, real
    * live departure -- without submitting, so the user can still review/
@@ -521,60 +561,17 @@ export function TrackTrainForm({
    * (`submitting`, which has its own "Tracking" label). It stays enabled for an
    * invalid form because Mantine's disabled style is under 2:1 contrast in dark
    * mode and unfixable by a `variant` change alone (`@mantine/core/styles.css`'s
-   * `[data-disabled]` rule overrides every variant). An invalid press falls
-   * through to here and surfaces the same `fieldError` `Alert` a failed backend
-   * validation renders, so a click always gets a visible result. */
+   * `[data-disabled]` rule overrides every variant). An invalid press
+   * shows each problem under its own field and moves focus to the first
+   * (`invalid`), so a click always gets a visible result; the `fieldError`
+   * `Alert` above the button is for a failed request. */
   function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
     if (submitting) return;
-    if (mode === 'window') {
-      if (!originValid || !destinationValid || !windowHasABound) {
-        setFieldError(
-          !originValid || !destinationValid
-            ? 'Enter a valid origin and destination station before searching.'
-            : 'Enter at least one earliest/latest departure or arrival time to search a window.',
-        );
-        return;
-      }
-      // Presence alone isn't enough: "earliest 18:00, latest 09:00" would reach the
-      // backend unexamined. Plain string comparison is safe: both are always "HH:MM"
-      // (`TimeFilterInput`'s value contract), which sorts like time within one day.
-      if (departFrom && departTo && departFrom > departTo) {
-        setFieldError('Latest departure must be after earliest departure.');
-        return;
-      }
-      if (arriveFrom && arriveTo && arriveFrom > arriveTo) {
-        setFieldError('Latest arrival must be after earliest arrival.');
-        return;
-      }
-      // The picker's `maxDate` stops a far pick; this catches a prefilled
-      // one (`?date=`) before the round trip.
-      if (windowServiceDate !== null && windowServiceDate > lastPinDate()) {
-        setFieldError(pinTooFarMessage);
-        return;
-      }
+    if (hasInvalidField) {
       setFieldError(null);
-      if (groups.length > 0) {
-        setDestinationPromptOpened(true);
-        return;
-      }
-      void submitWindow(null);
-      return;
-    }
-    if (!originValid || scheduledDeparture === null) {
-      setFieldError(
-        !originValid
-          ? 'Pick an origin station from the suggestions, or enter its 3-letter code.'
-          : 'Pick a scheduled departure before tracking.',
-      );
-      return;
-    }
-    // The picker's `maxDate` already stops a far pick; this catches a typed
-    // or prefilled one before the round trip. `scheduledDeparture` is a
-    // London wall-clock string, so its first 10 characters are the
-    // service date the backend checks.
-    if (scheduledDeparture.slice(0, 10) > lastPinDate()) {
-      setFieldError(pinTooFarMessage);
+      setRefused(true);
+      focusFirstInvalid();
       return;
     }
     setFieldError(null);
@@ -582,7 +579,7 @@ export function TrackTrainForm({
       setDestinationPromptOpened(true);
       return;
     }
-    void submitTrack(null);
+    void (mode === 'window' ? submitWindow(null) : submitTrack(null));
   }
 
   return (
@@ -594,7 +591,7 @@ export function TrackTrainForm({
           ? "Not sure which train yet? Tell us roughly when you're travelling (Origin, Destination and at least one of the times below) and we'll show you the matches to choose from. You can change your pick later."
           : 'Track a specific train to see its live position, delay and next stop.'}
       </Text>
-      <Stack gap="md" component="form" onSubmit={handleSubmit} maw={640}>
+      <Stack gap="md" component="form" ref={formRef} onSubmit={handleSubmit} maw={640}>
         <RouteShortcutPicker
           shortcuts={routeShortcuts}
           onPick={(origin, destination) => {
@@ -608,10 +605,15 @@ export function TrackTrainForm({
           value={originCrs}
           onChange={changeOrigin}
           onBlur={() => setOriginTouched(true)}
-          error={originTouched && originCrs.length > 0 && !originValid ? 'Must be a 3-letter station code' : null}
-          // NOT the native `required` attribute: an empty origin is validated by
-          // `handleSubmit` itself, which sets `fieldError` and returns before calling
-          // `submitTrack`. A native `required` would let the browser's constraint
+          error={
+            refused
+              ? invalid.origin
+              : originTouched && originCrs.length > 0 && !originValid
+                ? 'Must be a 3-letter station code'
+                : null
+          }
+          // NOT the native `required` attribute: `invalid` (above) covers an
+          // empty origin. A native `required` would let the browser's constraint
           // validation intercept the submit first and replace that message with a
           // native validation bubble.
         />
@@ -635,7 +637,10 @@ export function TrackTrainForm({
           data-options="2"
           aria-labelledby={modeLabelId}
           value={mode}
-          onChange={(value) => setMode(value)}
+          onChange={(value) => {
+            setMode(value);
+            setRefused(false);
+          }}
           data={[
             { label: 'I know the train', value: 'pick' },
             { label: 'Search a time window', value: 'window' },
@@ -659,16 +664,20 @@ export function TrackTrainForm({
               // switching back to "I know the train" mode, and vice versa.
               value={destinationCrs}
               onChange={setDestinationCrs}
-              error={destinationCrs.length > 0 && !destinationValid ? 'Must be a 3-letter station code' : null}
+              error={
+                refused
+                  ? invalid.destination
+                  : destinationCrs.length > 0 && !destinationValid
+                    ? 'Must be a 3-letter station code'
+                    : null
+              }
               // NOT the native `required` attribute -- same reasoning as the
               // Origin field's own comment above: a native `required` field
               // would let the browser's own constraint validation intercept
               // the submit event before `handleSubmit` ever runs (confirmed
               // live -- jsdom enforces this too), silently replacing this
-              // form's own explanatory `fieldError` message with (at best) a
-              // native validation bubble instead. `handleSubmit`'s own
-              // `!destinationValid` check already owns this
-              // validation.
+              // form's own message with (at best) a native validation
+              // bubble instead.
             />
             <DatePickerInput
               valueFormat={PICKER_DATE_FORMAT}
@@ -680,6 +689,7 @@ export function TrackTrainForm({
               value={windowServiceDate}
               onChange={setWindowServiceDate}
               clearable
+              error={refused && invalid.date}
               // Bug: this `clearable` field was the one place in the app
               // missing the `clearButtonProps` aria-label every other
               // `clearable` field already carries (see e.g.
@@ -707,7 +717,7 @@ export function TrackTrainForm({
                 value={departFrom}
                 onChange={setDepartFrom}
                 onIncompleteChange={(v) => setWindowIncompleteTimes((c) => ({ ...c, departFrom: v }))}
-                error={null}
+                error={refused ? invalid.times : null}
               />
               <TimeFilterInput
                 clockHint
@@ -716,7 +726,7 @@ export function TrackTrainForm({
                 value={departTo}
                 onChange={setDepartTo}
                 onIncompleteChange={(v) => setWindowIncompleteTimes((c) => ({ ...c, departTo: v }))}
-                error={null}
+                error={refused ? invalid.departTo : null}
               />
             </SimpleGrid>
             <SimpleGrid cols={{ base: 1, sm: 2 }}>
@@ -734,7 +744,7 @@ export function TrackTrainForm({
                 value={arriveTo}
                 onChange={setArriveTo}
                 onIncompleteChange={(v) => setWindowIncompleteTimes((c) => ({ ...c, arriveTo: v }))}
-                error={null}
+                error={refused ? invalid.arriveTo : null}
               />
             </SimpleGrid>
           </>
@@ -749,6 +759,9 @@ export function TrackTrainForm({
                 valueFormat={PICKER_DATE_TIME_FORMAT}
                 value={scheduledDeparture}
                 onChange={setScheduledDeparture}
+                error={refused && invalid.departure}
+                // Above the input, so "Now" stays level with it.
+                inputWrapperOrder={['label', 'description', 'error', 'input']}
                 // The backend rejects a departure more than 6 hours in the past
                 // (`crates/api/src/data/train_tracking.rs`'s `MAX_PIN_AGE`) --
                 // this hint is here so a rejection is rare rather than the
