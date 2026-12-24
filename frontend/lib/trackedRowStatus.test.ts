@@ -67,6 +67,8 @@ function journey(overrides: Partial<JourneyListItem> = {}): JourneyListItem {
         : 0,
     finalArrivalDelayMinutes: row.delayMinutes,
     finalArrivalDelayProvisional: row.delayProvisional,
+    // As the api has it for a leg that was due by the end of its day.
+    travelled: row.serviceDate < TODAY,
     ...overrides,
   };
 }
@@ -170,10 +172,79 @@ describe('tracked row status: a lone train and a journey read the same', () => {
   });
 
   it('a past day whose reports stopped short of arriving reads "no report", without its stale forecast', () => {
-    const stuck = { status: 'en_route' as const, delayMinutes: 4, delayProvisional: true, serviceDate: PAST };
+    const running = { status: 'en_route' as const, delayMinutes: 4, delayProvisional: true };
     const expected = { kind: 'noReport', finished: true, delayMinutes: null, delayProvisional: false };
-    expect(trackedTrainRowStatus(train(stuck), TODAY)).toMatchObject(expected);
-    expect(journeyRowStatus(journey(stuck), TODAY)).toMatchObject(expected);
+    // Yesterday's, due by now; and an older one, whatever else it says.
+    for (const stuck of [
+      { ...running, serviceDate: PAST, travelled: true },
+      { ...running, serviceDate: '2026-10-19', travelled: false },
+    ]) {
+      expect(trackedTrainRowStatus(train(stuck), TODAY)).toMatchObject(expected);
+      expect(journeyRowStatus(journey(stuck), TODAY)).toMatchObject(expected);
+    }
+  });
+
+  // DS-989: a 23:40 train is still yesterday's at 00:10.
+  it('a train still running past midnight is not a past day', () => {
+    const overnight = {
+      status: 'en_route' as const,
+      delayMinutes: 6,
+      delayProvisional: true,
+      serviceDate: PAST,
+      travelled: false,
+    };
+    const expected = { kind: 'delayed', finished: false, delayMinutes: 6, delayProvisional: true };
+    const rows = allThree(overnight);
+    expect(rows.lone).toMatchObject(expected);
+    expect(rows.oneLeg).toMatchObject(expected);
+    expect(rows.multiLeg).toMatchObject(expected);
+    // A train shared into a group has no `travelled`.
+    const { travelled: _travelled, ...sharedTrain } = overnight;
+    expect(trackedTrainRowStatus(train(sharedTrain), TODAY)).toMatchObject(expected);
+  });
+
+  it('a 23:55 train not away yet at 00:05 still waits, on the own rows the api calls not travelled', () => {
+    const late = {
+      status: null,
+      delayMinutes: null,
+      trackingPhase: 'awaitingReport' as const,
+      serviceDate: PAST,
+      travelled: false,
+    };
+    const rows = allThree(late);
+    expect(rows.lone).toMatchObject({ kind: 'awaiting', finished: false });
+    expect(rows.oneLeg).toMatchObject({ kind: 'awaiting', finished: false });
+    expect(rows.multiLeg).toMatchObject({ kind: 'awaiting', finished: false });
+    // It can't stay open: a day later it is over whatever the api says.
+    const older = { ...late, serviceDate: '2026-10-19' };
+    expect(trackedTrainRowStatus(train(older), TODAY)).toMatchObject({ kind: 'noReport', finished: true });
+    expect(journeyRowStatus(journey(older), TODAY)).toMatchObject({ kind: 'noReport', finished: true });
+    // A shared row has no `travelled`, so it is over with its day.
+    const { travelled: _travelled, ...sharedTrain } = late;
+    expect(trackedTrainRowStatus(train(sharedTrain), TODAY)).toMatchObject({ kind: 'noReport', finished: true });
+    // A cancelled one is over with its day too.
+    const cancelled = { ...late, status: 'cancelled' as const };
+    expect(trackedTrainRowStatus(train(cancelled), TODAY)).toMatchObject({ kind: 'severe', finished: true });
+  });
+
+  it('a first leg whose reports stopped does not close a journey with a train still to come', () => {
+    // The final arrival is the last train's, today; the first leg's own
+    // stale forecast is never the row's.
+    const stuckFirst = {
+      status: 'en_route' as const,
+      delayMinutes: 9,
+      delayProvisional: true,
+      serviceDate: PAST,
+      legCount: 2,
+      finalArrivalDelayMinutes: 0,
+      finalArrivalDelayProvisional: true,
+    };
+    const open = { kind: 'good', finished: false, delayMinutes: 0 };
+    expect(journeyRowStatus(journey({ ...stuckFirst, travelled: false }), TODAY)).toMatchObject(open);
+    // Still so two days on, until the api says the last leg is over.
+    const older = { ...stuckFirst, serviceDate: '2026-10-19' };
+    expect(journeyRowStatus(journey({ ...older, travelled: false }), TODAY)).toMatchObject(open);
+    expect(journeyRowStatus(journey({ ...older, travelled: true }), TODAY).finished).toBe(true);
   });
 });
 
@@ -200,6 +271,8 @@ describe('groupJourneyRowStatus: a group row says what the owner sees', () => {
       addedByIsMe: false,
       addedByName: null,
       addedByTag: null,
+      // A one-day journey unless a test says otherwise.
+      legServiceDate: overrides.serviceDate ?? TODAY,
       ...overrides,
     };
   }
@@ -208,6 +281,42 @@ describe('groupJourneyRowStatus: a group row says what the owner sees', () => {
     expect(groupJourneyRowStatus(shared(), TODAY)).toEqual(
       trackedTrainRowStatus(train({ status: 'en_route', delayMinutes: 6, trackingPhase: null }), TODAY),
     );
+  });
+
+  // DS-989: the journey's first leg can be a walk the evening before.
+  it("judges the day by the summarised leg's date, not the journey's first leg's", () => {
+    const eveningWalk = { serviceDate: PAST, legServiceDate: TODAY };
+    expect(groupJourneyRowStatus(shared(eveningWalk), TODAY)).toMatchObject({
+      kind: 'delayed',
+      finished: false,
+      delayMinutes: 6,
+    });
+    const planned = { ...eveningWalk, status: null, delayMinutes: null, trackingPhase: 'planned' as const };
+    expect(groupJourneyRowStatus(shared(planned), TODAY)).toMatchObject({ kind: 'planned', finished: false });
+    const open = { ...eveningWalk, resolutionStatus: null, status: null, following: true };
+    expect(groupJourneyRowStatus(shared(open), TODAY)).toMatchObject({ kind: 'unmatched', finished: false });
+    // The day after, it is over like any other.
+    expect(groupJourneyRowStatus(shared({ ...planned, legServiceDate: PAST }), TODAY)).toMatchObject({
+      kind: 'noReport',
+      finished: true,
+    });
+  });
+
+  it('a train still running past midnight is not a past day, until its passenger has arrived', () => {
+    const overnight = { serviceDate: PAST, legServiceDate: PAST };
+    expect(groupJourneyRowStatus(shared(overnight), TODAY)).toMatchObject({
+      kind: 'delayed',
+      finished: false,
+      delayMinutes: 6,
+    });
+    const arrived = { ...overnight, arrivedAtDestination: true };
+    expect(groupJourneyRowStatus(shared(arrived), TODAY)).toMatchObject({
+      kind: 'completed',
+      finished: true,
+      delayMinutes: 6,
+    });
+    const older = { serviceDate: '2026-10-19', legServiceDate: '2026-10-19' };
+    expect(groupJourneyRowStatus(shared(older), TODAY)).toMatchObject({ kind: 'noReport', finished: true });
   });
 
   // DS-199's rule, as on the Journeys and home lists.

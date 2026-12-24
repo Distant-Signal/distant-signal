@@ -494,6 +494,8 @@ export const GROUP_JOURNEY_DEFAULTS = {
   irishTrain: null,
   trainDetail: null,
   snapshotAt: null,
+  arrivedAtDestination: false,
+  arrivedAt: null,
 } satisfies Partial<Api.GroupJourney>;
 
 /** An earlier plan's leg's untracked stops and network ride. */
