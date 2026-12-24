@@ -1,4 +1,4 @@
-import { Box, Group, List, ListItem, Stack, Text } from '@mantine/core';
+import { Box, Container, Group, List, ListItem, Stack, Text } from '@mantine/core';
 import { SectionTitle } from './SectionTitle';
 import type { ReactNode } from 'react';
 import { TextLink } from './TextLink';
@@ -164,37 +164,44 @@ export const NON_AFFILIATION_STATEMENT =
 export function OpenDataAttribution() {
   const legalLinks = legalPagesVisible() ? LEGAL_LINKS : [];
   return (
-    <Box component="footer" p="md" className="siteFooter">
-      {/* No credit lines: each source is credited beside its data
-          (`DataCredits`), with the full credits on `/attribution`, the
-          first link below. The non-affiliation note stays (LEG-25). */}
-      <Text size="xs" c="dimmed">
-        Independent and unofficial.
-      </Text>
-      <Group component="nav" aria-label="Site information" gap="md" mt={4}>
-        <TextLink href="/attribution" size="sm" underline="always">
-          Data sources and licences
-        </TextLink>
-        {/* AGPL-3.0 §13: the source of what this site runs, on every
-            page: the README's repository index (lib/sourceCode.ts). */}
-        <TextLink href={SOURCE_CODE_URL} external size="sm" underline="always">
-          Source code
-        </TextLink>
-        {/* The personal API's guide and reference (docs/personal-api-tokens.md). */}
-        <TextLink href={DEVELOPERS_PATH} size="sm" underline="always">
-          Developers
-        </TextLink>
-        {/* Preferences for everyone, wherever they scroll to: the bar's
-            gear, account menu and drawer each cover only some visitors. */}
-        <TextLink href={PREFERENCES_DESTINATION.href} size="sm" underline="always">
-          {PREFERENCES_DESTINATION.label}
-        </TextLink>
-        {legalLinks.map((link) => (
-          <TextLink key={link.href} href={link.href} size="sm" underline="always">
-            {link.label}
-          </TextLink>
-        ))}
-      </Group>
+    <Box component="footer" className="siteFooter">
+      {/* The nav's and `<main>`'s Container and side padding, inside a
+          full-width Box, so the links line up with the page's content and
+          the top border still spans the window. */}
+      <Container size="lg" px={0}>
+        <Box px="lg" py="md">
+          {/* No credit lines: each source is credited beside its data
+              (`DataCredits`), with the full credits on `/attribution`, the
+              first link below. The non-affiliation note stays (LEG-25). */}
+          <Text size="xs" c="dimmed">
+            Independent and unofficial.
+          </Text>
+          <Group component="nav" aria-label="Site information" gap="md" mt={4}>
+            <TextLink href="/attribution" size="sm" underline="always">
+              Data sources and licences
+            </TextLink>
+            {/* AGPL-3.0 §13: the source of what this site runs, on every
+                page: the README's repository index (lib/sourceCode.ts). */}
+            <TextLink href={SOURCE_CODE_URL} external size="sm" underline="always">
+              Source code
+            </TextLink>
+            {/* The personal API's guide and reference (docs/personal-api-tokens.md). */}
+            <TextLink href={DEVELOPERS_PATH} size="sm" underline="always">
+              Developers
+            </TextLink>
+            {/* Preferences for everyone, wherever they scroll to: the bar's
+                gear, account menu and drawer each cover only some visitors. */}
+            <TextLink href={PREFERENCES_DESTINATION.href} size="sm" underline="always">
+              {PREFERENCES_DESTINATION.label}
+            </TextLink>
+            {legalLinks.map((link) => (
+              <TextLink key={link.href} href={link.href} size="sm" underline="always">
+                {link.label}
+              </TextLink>
+            ))}
+          </Group>
+        </Box>
+      </Container>
     </Box>
   );
 }
