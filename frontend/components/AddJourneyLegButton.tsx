@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Alert, Button, Group, Modal, SegmentedControl, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Button, Modal, SegmentedControl, Stack, Text, TextInput } from '@mantine/core';
 import { GatedButton } from '@/components/GatedButton';
 import { missingFieldsReason } from '@/lib/missingFields';
 import { useDisclosure } from '@mantine/hooks';
@@ -12,6 +12,7 @@ import { nowInLondon } from '@/lib/londonWallClock';
 import { resolvePriorOriginCrs, type LondonDateTime } from '@/lib/journeyLegChaining';
 import { useNeedsLogin } from './useNeedsLogin';
 import { LoginControl } from './LoginControl';
+import { FieldPair } from './FieldPair';
 import { TimeFilterInput } from './TimeFilterInput';
 import {
   newUntrackedLegDraft,
@@ -456,7 +457,7 @@ export function AddJourneyLegButton({
               {/* States the at-least-one-of-four rule up front, as `TrackTrainForm`'s window fields do,
                   rather than leaving it to a disabled button with no explanation. */}
               <Text size="sm">At least one of the four times below is required.</Text>
-              <Group grow align="flex-start">
+              <FieldPair>
                 <TimeFilterInput
                   clockHint
                   label="Earliest departure (optional)"
@@ -476,8 +477,8 @@ export function AddJourneyLegButton({
                   onIncompleteChange={(v) => setIncompleteTimes((c) => ({ ...c, departTo: v }))}
                   error={null}
                 />
-              </Group>
-              <Group grow align="flex-start">
+              </FieldPair>
+              <FieldPair>
                 <TimeFilterInput
                   label="Earliest arrival (optional)"
                   name="earliest arrival"
@@ -499,7 +500,7 @@ export function AddJourneyLegButton({
                   onIncompleteChange={(v) => setIncompleteTimes((c) => ({ ...c, arriveTo: v }))}
                   error={null}
                 />
-              </Group>
+              </FieldPair>
               <LegFilterFields
                 filters={legFilters}
                 onChange={setLegFilters}

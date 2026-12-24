@@ -7,13 +7,14 @@ import { expect } from 'vitest';
  * `flex: "none"`) so a long title can't squeeze it down to nothing or off
  * -screen instead of the title itself truncating.
  *
- * `data-wrap="nowrap"` is this codebase's own DOM marker for such a row
- * (Mantine itself only ever turns the `wrap` prop into a `--group-wrap`
- * CSS var, never a plain attribute) — see `LineStatusCard.tsx` and
+ * `data-wrap` is this codebase's own DOM marker for such a row (Mantine
+ * itself only ever turns the `wrap` prop into a `--group-wrap` CSS var,
+ * never a plain attribute): "nowrap", or "wrap" for a `StatusRow` whose
+ * trailing content may drop under the title but still must not shrink. See `LineStatusCard.tsx` and
  * `components/StatusRow.tsx`, which both set it. Any row that wants this
  * assertion to see it has to carry the same marker.
  */
-const NOWRAP_GROUP_SELECTOR = '[data-wrap="nowrap"]';
+const ROW_SELECTOR = '[data-wrap]';
 
 function hasShrinkGuard(node: HTMLElement): boolean {
   return node.style.flexShrink === '0' || node.style.flex === 'none';
@@ -30,10 +31,10 @@ function hasShrinkGuard(node: HTMLElement): boolean {
  * than `StatusRow`.
  */
 export function expectShrinkGuarded(element: HTMLElement): void {
-  const group = element.closest(NOWRAP_GROUP_SELECTOR);
+  const group = element.closest(ROW_SELECTOR);
   if (!(group instanceof HTMLElement)) {
     expect.fail(
-      `expected element to be inside a wrap="nowrap" row (an ancestor carrying data-wrap="nowrap"), but none was found. Element: ${element.outerHTML.slice(0, 200)}`,
+      `expected element to be inside a guarded row (an ancestor carrying data-wrap), but none was found. Element: ${element.outerHTML.slice(0, 200)}`,
     );
     return;
   }
@@ -45,7 +46,7 @@ export function expectShrinkGuarded(element: HTMLElement): void {
   }
 
   expect.fail(
-    `element has no shrink-guarded ancestor (flexShrink: 0 / flex: none) before reaching its wrap="nowrap" row — a long sibling title could squeeze it to nothing or off-screen (WCAG 2.5.3). Element: ${element.outerHTML.slice(0, 200)}`,
+    `element has no shrink-guarded ancestor (flexShrink: 0 / flex: none) before reaching its row: a long sibling title could squeeze it to nothing or off-screen (WCAG 2.5.3). Element: ${element.outerHTML.slice(0, 200)}`,
   );
 }
 
@@ -68,7 +69,7 @@ export function expectShrinkGuarded(element: HTMLElement): void {
  * `RemoveCustomLineGrantButton` / `RenameTrainButton`).
  */
 export function expectNoUnguardedNowrapBadges(container: HTMLElement): void {
-  const groups = container.querySelectorAll(NOWRAP_GROUP_SELECTOR);
+  const groups = container.querySelectorAll(ROW_SELECTOR);
   for (const group of groups) {
     if (!(group instanceof HTMLElement)) continue;
     const badges = group.querySelectorAll('.mantine-Badge-root');

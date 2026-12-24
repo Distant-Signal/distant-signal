@@ -10,6 +10,7 @@ import type { GroupSummary } from '@/lib/types';
 import { pageMetadata } from '@/lib/pageMetadata';
 import { ButtonLink } from '@/components/ButtonLink';
 import { CardTitleLink, ClickableCard } from '@/components/ClickableCard';
+import { StatusRow } from '@/components/StatusRow';
 
 // See app/page.tsx's own `revalidate = 0` comment: no dynamic segment on
 // this route, so without this Next.js tries to prerender it during `next
@@ -129,22 +130,26 @@ function GroupRow({ group }: { group: GroupSummary }) {
   // state.
   return (
     <ClickableCard>
-      <Group justify="space-between" wrap="nowrap">
-        <Text fw={500}>
-          <CardTitleLink href={`/groups/${group.id}`}>{group.name}</CardTitleLink>
-        </Text>
-        <Group gap={6} wrap="nowrap">
-          <Text size="sm" c="dimmed">
-            {group.memberCount} member{group.memberCount === 1 ? '' : 's'}
+      <StatusRow
+        title={
+          <Text fw={500} className="ds-break-anywhere">
+            <CardTitleLink href={`/groups/${group.id}`}>{group.name}</CardTitleLink>
           </Text>
-          <Text size="sm" c="dimmed" aria-hidden>
-            ·
-          </Text>
-          <Text size="sm" c="dimmed">
-            {groupRoleLabel(group.role)}
-          </Text>
-        </Group>
-      </Group>
+        }
+        trailing={
+          <Group gap={6}>
+            <Text size="sm" c="dimmed">
+              {group.memberCount} member{group.memberCount === 1 ? '' : 's'}
+            </Text>
+            <Text size="sm" c="dimmed" aria-hidden>
+              ·
+            </Text>
+            <Text size="sm" c="dimmed">
+              {groupRoleLabel(group.role)}
+            </Text>
+          </Group>
+        }
+      />
     </ClickableCard>
   );
 }

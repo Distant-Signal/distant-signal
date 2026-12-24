@@ -63,6 +63,8 @@ const PAIR_GROUP = 'fixture-pair-group';
 // journeys whose trains were pruned, one leg each. Its own session, so no
 // earlier page changes.
 const PRUNED_SESSION_COOKIE = 'fixture-pruned-session-token-0123456789abcdef';
+// The seed's `fixture-cancelled` user: one journey, on a cancelled train.
+const CANCELLED_SESSION_COOKIE = 'fixture-cancelled-session-token-0123456789abcdef';
 
 /** The browser's "now": midday on the seed's service date, in UK summer
  * time. Only the client's clock is fixed; the server's isn't (see VOLATILE). */
@@ -130,6 +132,9 @@ const PAGES: [name: string, path: string][] = [
   ['journey-pruned-timetable', `/journeys/${testPublicId(900502)}`],
   ['journey-pruned-unavailable', `/journeys/${testPublicId(900503)}`],
   ['journeys-pruned', '/journeys'],
+  // A cancelled train's card, logged in as `fixture-cancelled`: its badge
+  // and reason, under the title on a phone and at the row's end on a laptop.
+  ['journeys-cancelled', '/journeys'],
   ['train-pruned', '/train/E2EPR1/2026-08-12'],
   // Open to everyone: logged out it is the appearance settings and one log
   // in prompt, logged in the account sections too.
@@ -581,6 +586,10 @@ for (const scheme of SCHEMES) {
           if (PRUNED_PAGES.has(name)) {
             test.skip(!SESSION_COOKIE, 'E2E_SESSION_COOKIE is unset (no seeded stack)');
             await context.addCookies([sessionCookie(PRUNED_SESSION_COOKIE)]);
+          }
+          if (name === 'journeys-cancelled') {
+            test.skip(!SESSION_COOKIE, 'E2E_SESSION_COOKIE is unset (no seeded stack)');
+            await context.addCookies([sessionCookie(CANCELLED_SESSION_COOKIE)]);
           }
           if (UNPUBLISHED_TIMETABLE_PAGES.has(name)) {
             await page.route('**/api/trains/search?*', (route) =>
