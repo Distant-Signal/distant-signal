@@ -83,7 +83,7 @@ describe('GroupDetailPage generateMetadata (DS-534)', () => {
     expect(result.openGraph).toBeUndefined();
   });
 
-  it.each([
+  it.each<[string, Error]>([
     ['signed out', new ApiUnauthorizedError('401')],
     ['not a member', new ApiNotFoundError('404')],
     ['an outage', new Error('boom')],

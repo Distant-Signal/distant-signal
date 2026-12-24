@@ -314,5 +314,5 @@ export function londonDateTime(instant: string): LondonDateTime | null {
 }
 
 function sameCrs(a: string | null, b: string): boolean {
-  return a !== null && a.toUpperCase() === b.toUpperCase();
+  return a?.toUpperCase() === b.toUpperCase();
 }

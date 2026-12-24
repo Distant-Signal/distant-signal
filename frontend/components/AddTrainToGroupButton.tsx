@@ -94,7 +94,7 @@ export function AddTrainToGroupButton({
       </Button>
       <Modal opened={opened} onClose={close} title="Share a tracked train with this group">
         {loading && <LoadingText>Loading your tracked trains</LoadingText>}
-        {!loading && trains !== null && trains.length === 0 && (
+        {!loading && trains?.length === 0 && (
           <Text c="dimmed">Every train you&apos;re tracking is already shared into this group.</Text>
         )}
         {!loading && trains !== null && trains.length > 0 && (

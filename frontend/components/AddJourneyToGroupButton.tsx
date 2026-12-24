@@ -99,7 +99,7 @@ export function AddJourneyToGroupButton({
       </Button>
       <Modal opened={opened} onClose={close} title="Share a journey with this group">
         {loading && <LoadingText>Loading your journeys</LoadingText>}
-        {!loading && journeys !== null && journeys.length === 0 && (
+        {!loading && journeys?.length === 0 && (
           <Text c="dimmed">Every journey you have is already shared into this group.</Text>
         )}
         {!loading && journeys !== null && journeys.length > 0 && (

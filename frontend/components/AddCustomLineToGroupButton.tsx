@@ -98,7 +98,7 @@ export function AddCustomLineToGroupButton({ groupId, excludeLineIds }: { groupI
           edit or delete it, and you can stop sharing it at any time.
         </Text>
         {loading && <LoadingText>Loading your custom lines</LoadingText>}
-        {!loading && lines !== null && lines.length === 0 && (
+        {!loading && lines?.length === 0 && (
           <Text c="dimmed">You have no custom lines left to share with this group.</Text>
         )}
         {!loading && lines !== null && lines.length > 0 && (

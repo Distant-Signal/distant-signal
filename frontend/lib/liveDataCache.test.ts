@@ -54,7 +54,7 @@ describe('withStaleFallback', () => {
     await expect(withStaleFallback('k', () => Promise.reject(boom))).rejects.toBe(boom);
   });
 
-  it.each([
+  it.each<[string, () => Error]>([
     ['ApiNotFoundError', () => new ApiNotFoundError('404')],
     ['ApiUnauthorizedError', () => new ApiUnauthorizedError('401')],
     ['ApiForbiddenError', () => new ApiForbiddenError('403')],

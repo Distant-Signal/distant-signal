@@ -36,7 +36,7 @@ export const pinTooFarMessage = `That departure is too far ahead. Trains can be 
 export function matchesDestination(rowDestinationCrs: string | null, destinationCrs: string): boolean {
   const trimmed = destinationCrs.trim();
   if (!CRS_PATTERN.test(trimmed)) return true;
-  return rowDestinationCrs !== null && rowDestinationCrs.toUpperCase() === trimmed.toUpperCase();
+  return rowDestinationCrs?.toUpperCase() === trimmed.toUpperCase();
 }
 
 /** Same idea for Operator, LDBWS rows only -- CIF rows have no `operator`
