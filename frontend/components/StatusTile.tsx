@@ -5,12 +5,10 @@ import { severityGroupTextColor, type SeverityGroup } from '@/lib/severity';
 
 /** A count over its label: the /status strip of five severity groups.
  *
- * Five tiles never fill a two-column phone grid, so below `sm` each tile
- * is a compact row (count, label, then "View lines" at the far end) in a
- * one-column list, and from `sm` up it is the familiar column of count
- * over label, five across. `.statusTile*` in `globals.css` switches the
- * orientation; the card itself carries no padding so the body can change
- * it with the layout.
+ * Below `sm` the five sit two over three in small tiles, a linked one with
+ * its label in the link colour; from `sm` up they are five across, with a
+ * "View lines" cue. `.statusTile*` in `globals.css` sets both, so the label
+ * has no `size` here and the card itself carries no padding.
  *
  * With `href` (a non-zero count) the tile is a `ClickableCard`: the label
  * is the link, stretched over the tile, and `ariaLabel` names where it
@@ -47,7 +45,7 @@ export function StatusTile({
       >
         {count}
       </Text>
-      <Text size={tokens.statusTile.labelSize} c="dimmed" className="statusTile__label">
+      <Text c="dimmed" className="statusTile__label">
         {href === undefined ? (
           label
         ) : (

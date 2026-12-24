@@ -28,6 +28,7 @@ export const SESSION_COOKIE = process.env.E2E_SESSION_COOKIE;
 /** Core anonymous routes: the main pages and their common variants. */
 export const CORE_ROUTES: [name: string, path: string][] = [
   ['/', '/'],
+  ['/status', '/status'],
   ['/lines', '/lines'],
   ['a line', `/lines/${REAL_LINE_ID}`],
   ['a line history', `/lines/${REAL_LINE_ID}/history`],

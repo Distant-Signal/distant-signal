@@ -150,7 +150,7 @@ Mantine's theme. Spread them; don't repeat the numbers.
 | --- | --- | --- |
 | `tokens.card.static` | `withBorder` | A card that only holds content or its own controls |
 | `tokens.card.link` | `withBorder`, `shadow="sm"` | A clickable card (`ClickableCard`) |
-| `tokens.statusTile` | gap 4, value xl/700, label sm | `StatusTile`, a count and its label (`/status` top strip) |
+| `tokens.statusTile` | value xl/700 (spacing and label in `.statusTile`) | `StatusTile`, a count and its label (`/status` top strip) |
 | `tokens.statusCard` | padding lg, title clamp 2, reason clamp 3 | `StatusCard` (lines, operators, the /status mode cards) |
 | `tokens.iconButton.field` | 36px | An `ActionIcon` beside a 36px input (`CopyableLink`) |
 | `tokens.iconButton.pageAction` | 44px | Page-level pin and share (`PinToggle`, `ShareButton`, review §2.10) |
@@ -451,9 +451,11 @@ used, rather than as a literal in a component.
   cards are built on it. A mode card's badge is the worst severity in the
   slice, and the count is a sentence ("2 of 120 lines affected.").
 - **StatusTile** (`components/StatusTile.tsx`): a count over its label,
-  the /status strip. Below `sm` each tile is one compact row (count, label,
-  "View lines") in a single column; from `sm` up, five across. Five tiles
-  never fill a two-column grid, so there is no two-column layout. Labels
+  the /status strip. Below `sm` the five sit two over three (the two
+  disruption counts on top), small enough that the lines to watch start in
+  the first phone screen, and a linked tile's label is in the link colour;
+  from `sm` up, five across with a "View lines" cue. With larger text the
+  strip's container query puts fewer on a row, never a cut label. Labels
   are sentence case (`severityGroupLabel`). `severity` colours a linked
   tile's count in its group's hue (`--ds-severity-<group>-text`), so the
   strip reads red to green like the badges; the label still names the
