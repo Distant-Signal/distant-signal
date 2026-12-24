@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(''),
 }));
 
-function renderWithProvider(props: { cancelHref?: string; existingLine?: CustomLineDetail } = {}) {
+function renderWithProvider(props: { cancelHref?: string; existingLine?: CustomLineDetail; signedIn?: boolean } = {}) {
   return renderWithMantine(<CustomLineForm {...props} />);
 }
 
@@ -387,7 +387,7 @@ describe('CustomLineForm', () => {
   // The account-needed hint only makes sense while creating --
   // reaching the edit form at all already means the viewer is signed in
   // (the route 404s a non-owner before this form ever renders).
-  it('shows the account-needed hint only when creating, not editing', () => {
+  it('shows the account-needed hint only to a logged-out visitor who is creating', () => {
     renderWithProvider();
     const hint = screen.getByText(/Creating a line needs a Distant Signal account/);
     // A product notice: grape, not blue (docs/style-guide.md "Alerts").
@@ -396,6 +396,27 @@ describe('CustomLineForm', () => {
     cleanup();
     renderWithProvider({ existingLine });
     expect(screen.queryByText(/Creating a line needs a Distant Signal account/)).not.toBeInTheDocument();
+
+    cleanup();
+    renderWithProvider({ signedIn: true });
+    expect(screen.queryByText(/Creating a line needs a Distant Signal account/)).not.toBeInTheDocument();
+  });
+
+  it('puts each missing value under its own field, focuses the first and clears it once put right', () => {
+    renderWithProvider();
+    fireEvent.click(screen.getByRole('button', { name: 'Create line' }));
+
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    expect(name).toHaveAccessibleDescription('Enter a name.');
+    expect(name).toHaveFocus();
+    const station = screen.getByRole('combobox', { name: 'Add station' });
+    expect(station).toHaveAccessibleDescription('Add at least 2 stations.');
+    expect(fetch).not.toHaveBeenCalledWith('/api/lines', expect.anything());
+
+    fireEvent.change(name, { target: { value: 'Commute' } });
+    expect(screen.queryByText('Enter a name.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Create line' }));
+    expect(station).toHaveFocus();
   });
 
   // The station list needs an empty state before the first station is

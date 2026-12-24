@@ -20,6 +20,7 @@ import { useSuggestions } from '@/lib/useSuggestions';
 import { operatorLabels, stationLabels, useCodeLabels } from '@/lib/codeLabels';
 import type { Suggestion } from '@/lib/types';
 import { StationField } from '@/components/StationField';
+import { useFocusFirstInvalid } from '@/components/useFocusFirstInvalid';
 import { useNeedsLogin } from '@/components/useNeedsLogin';
 import { LoginPromptModal } from '@/components/LoginPromptModal';
 import { DeleteLineButton } from '@/components/DeleteLineButton';
@@ -43,8 +44,22 @@ import { ButtonLink } from '@/components/ButtonLink';
  * (docs/superpowers/specs/2026-08-29-journey-ticket-tracking-frontend-design.md).
  * Matches `PinToggle`'s established `needsLogin` pattern: catch the `401`
  * specifically and show a login prompt, never the raw backend rejection
- * text (`"no session"`) this used to fall through to. */
-export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: CustomLineDetail; cancelHref?: string }) {
+ * text (`"no session"`) this used to fall through to.
+ *
+ * `signedIn` hides the note that saving needs an account.
+ *
+ * A missing name or station is that field's own error, shown from the
+ * first refused save until it is put right; only a failed request is
+ * reported above the buttons. */
+export function CustomLineForm({
+  existingLine,
+  cancelHref,
+  signedIn = false,
+}: {
+  existingLine?: CustomLineDetail;
+  cancelHref?: string;
+  signedIn?: boolean;
+}) {
   const router = useRouter();
   const [name, setName] = useState(existingLine?.name ?? '');
   const [operators, setOperators] = useState<string[]>(existingLine?.operators ?? []);
@@ -54,6 +69,10 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
   const [destinationCrsFilter, setDestinationCrsFilter] = useState<string[]>(existingLine?.destinationCrsFilter ?? []);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const { formRef, focusFirstInvalid } = useFocusFirstInvalid<HTMLDivElement>();
+  const nameError = name.trim().length === 0 ? 'Enter a name.' : null;
+  const stationsError = stations.length < 2 ? 'Add at least 2 stations.' : null;
   const needsLoginState = useNeedsLogin();
 
   const [operatorsQuery, setOperatorsQuery] = useState('');
@@ -107,12 +126,9 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
   async function handleSubmit() {
     setError(null);
     needsLoginState.reset();
-    if (name.trim().length === 0) {
-      setError('Name is required.');
-      return;
-    }
-    if (stations.length < 2) {
-      setError('Add at least 2 stations.');
+    if (nameError || stationsError) {
+      setRefused(true);
+      focusFirstInvalid();
       return;
     }
     setSubmitting(true);
@@ -153,7 +169,7 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
   }
 
   return (
-    <Stack gap="sm" maw={480}>
+    <Stack gap="sm" maw={480} ref={formRef}>
       {/* What a custom line actually is, rendered here once rather than
           duplicated across `app/lines/new/page.tsx` and
           `app/lines/[id]/edit/page.tsx`, since both mount this form
@@ -162,22 +178,25 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
         A custom line groups any stations and operators you choose into one line you can track status for. It&apos;s
         private to you and appears in your own lines table.
       </Text>
-      {/* Create-only -- an owner reaching the edit form is
-          already signed in (the route 404s a non-owner before this ever
-          renders), so the hint would be both pointless and misleading
-          there. Deliberately does NOT promise the in-progress entry
+      {/* Only for a visitor who isn't logged in: an owner reaching the edit
+          form always is (the route 404s a non-owner). Deliberately does NOT promise the in-progress entry
           survives the trip through the OIDC login redirect: verified
           against this component (no sessionStorage/localStorage anywhere
           in it) that it does not -- an honest "you'll be sent to log in" beats a false
           "your entries are kept". An `Alert` rather than plain `Text` for
           visual weight. */}
-      {!existingLine && (
+      {!existingLine && !signedIn && (
         <Alert color="grape" variant="light">
-          Creating a line needs a Distant Signal account. You&apos;ll be sent to log in when you save if you aren&apos;t
-          already logged in.
+          Creating a line needs a Distant Signal account. You&apos;ll be sent to log in when you save.
         </Alert>
       )}
-      <TextInput label="Name" withAsterisk value={name} onChange={(event) => setName(event.currentTarget.value)} />
+      <TextInput
+        label="Name"
+        withAsterisk
+        value={name}
+        onChange={(event) => setName(event.currentTarget.value)}
+        error={refused && nameError}
+      />
       <TagsInput
         label="Operators"
         placeholder="e.g. SW"
@@ -191,8 +210,13 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
           </Pill>
         )}
       />
-      <Group align="end">
+      {/* Aligned from the top, one label line down, so an error under the
+          field doesn't push the button below it. */}
+      <Group align="flex-start" gap="xs" wrap="nowrap">
         <StationField
+          flex={1}
+          miw={0}
+          error={refused && stationsError}
           label="Add station"
           fieldName="Station to add"
           placeholder="e.g. Woking or WOK"
@@ -204,7 +228,13 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
          * (e.g. "Woking") is longer than 3 characters but still resolves
          * to a valid code inside `addStation`, which remains the actual
          * validation gate. */}
-        <Button variant="outline" onClick={addStation} disabled={stationInput.trim().length === 0}>
+        <Button
+          variant="outline"
+          flex="none"
+          mt="calc(1rem * var(--mantine-line-height))"
+          onClick={addStation}
+          disabled={stationInput.trim().length === 0}
+        >
           Add
         </Button>
       </Group>
