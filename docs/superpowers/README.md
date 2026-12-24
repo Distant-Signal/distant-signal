@@ -240,6 +240,7 @@ server), only this repository's side was checked.
 | [2026-11-06-regular-journeys-design](specs/2026-11-06-regular-journeys-design.md) | proposed | DS-376: journey templates become "Regular journeys". Phase 1 targets, pairs, skip next and the evening-before mint; 2 leave-by countdowns and pushes; 3 the api plans each day's train; 4 breaks switched on, with leave-by in the notice; 5 bank holidays from GOV.UK. Builds on phase 0 (DS-375). |
 | [2026-12-04-darwin-sample-layer-design](specs/2026-12-04-darwin-sample-layer-design.md) | proposed | Proposed; gate: DS-916 clean-day comparison (first runs inconclusive: the Darwin feed stalled); phase 1 shadow not started |
 | [2026-12-11-darwin-pushport-snapshot-design](specs/2026-12-11-darwin-pushport-snapshot-design.md) | not implemented | Decided: not built; watchdog (ds-ingest #55, off by default), alerts (ds-deploy #187) and the stale-feed note (ds-api #174) are the mitigation; revisit if RDM confirms a snapshot route |
+| [2026-12-24-chrono-to-jiff-design](specs/2026-12-24-chrono-to-jiff-design.md) | proposed | DS-1013: move the Rust services off the unmaintained chrono in stages. Scope accepted 2026-12-24: all five repositories; design reviewed. The ds-api and ds-workers advisory ignores stay until upstream crates drop chrono |
 
 ## Plans
 
