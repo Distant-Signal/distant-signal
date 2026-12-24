@@ -1,6 +1,6 @@
 # Move the Rust services from chrono to jiff
 
-Design, 2026-12-24. Status: **scope accepted 2026-12-24: all five repositories** (section 8). Reviewed twice and revised the same day; the conversion rule and the step 4 checks were added after the review of `ds-time`. Tracking issue: [#448](https://github.com/Distant-Signal/distant-signal/issues/448), following [#424](https://github.com/Distant-Signal/distant-signal/issues/424). Worklog: DS-1013.
+Design, 2026-12-24. Status: **scope accepted 2026-12-24: all five repositories** (section 8). Reviewed twice and revised the same day; the conversion rule and the step 4 checks were added after the review of `ds-time`. Steps 1 to 3 are done, and ds-core v0.22.9 is the release the consumers move to before the first flip. Tracking issue: [#448](https://github.com/Distant-Signal/distant-signal/issues/448), following [#424](https://github.com/Distant-Signal/distant-signal/issues/424). Worklog: DS-1013.
 
 chrono is marked unmaintained (RUSTSEC-2026-0543, no fixed version) and its maintainer recommends jiff. It is an informational notice, not a vulnerability. The decision of 2026-12-24 is to start moving off it. This document says what the move takes and what it does and does not achieve.
 
@@ -151,7 +151,7 @@ Rejected: `jiff-sqlx` (the sqlx 0.9 upgrade, and the `24:00:00` change); staying
 | 1 | ds-core | Equivalence tests, a pinned schedule digest, and `ds-runtime`'s log timestamps on jiff |
 | 2 | ds-core | jiff 0.2 to 1, inside `common::zone` and `ds-runtime` only |
 | 3 | ds-core | The `ds-time` crate, and `ds-time` versions of the `common::zone` and `rail_day` functions beside the chrono ones. An additive release: no public type changes |
-| 4 | all consumers | Every consumer bumps to that release. The comparison run of section 5.2 exists and reports no difference, and its production checks have been run |
+| 4 | all consumers | Every consumer bumps to v0.22.9, which has `ds-time` with `Clamped`. A service coming from before v0.22.8 needs `ds-migrate` v0.22.8 or later to have run first. The comparison run of section 5.2 exists and reports no difference, and its production checks have been run |
 | 5 | ds-core | First flip: `trust-schema` and `ds-lines` only |
 | 6 | all consumers | Every consumer merges its bump before the next flip. This repeats after each one |
 | 7 | ds-core | Further flips, one per release: `ingest-stream`; `schedule-query`; `common`; then `ds-store` one domain at a time (schedule, trains, transit, Darwin, samples, the rest). Darwin includes `darwin_samples.rs`, about 1,580 lines, from [ds-core #172](https://github.com/Distant-Signal/ds-core/pull/172), which is later than the counts in section 2 |
@@ -177,13 +177,13 @@ An urgent ds-core fix that arrives between a flip and its bumps ships on top of 
 
 A flip's review lists its seams and which kind each one uses, and looks for the collection helpers at database seams.
 
-**History ranges keep their answer.** The `{from}/to/{to}` routes in ds-api's `routes/line_status.rs` and `routes/operator_history.rs` take any date or instant chrono can read and cut the range to what is kept, so `to=9999-12-31T23:59:59Z` means "until now". The plain parsers of the new types would refuse it with a 400. When ds-api converts these routes (step 8), their parameters get a parser of their own:
+**History ranges keep their answer.** The `{from}/to/{to}` routes in ds-api's `routes/line_status.rs` and `routes/operator_history.rs` take any date or instant chrono can read and cut the range to what is kept, so `to=9999-12-31T23:59:59Z` means "until now". The plain parsers of the new types would refuse it with a 400. When ds-api converts these routes (step 8), their parameters are read as `ds_time::Clamped<Day>` and `Clamped<Instant>` (ds-core v0.22.9):
 
 - a well-formed `to` too late for the type, or a `from` too early, becomes the end of the type's range and is then cut as today;
 - malformed text is still a 400;
 - a test covers instants and dates, at both ends and with years past 9999.
 
-This is the one place where a request value is clamped, and it is safe because the range is cut straight afterwards. `ds-time` cannot yet tell a value outside its range from malformed text, so an additive ds-core release provides that first. Two values past the same end become equal, so the order of `from` and `to` is checked on what was sent, to keep today's 400 for a reversed range.
+This is the one place where a request value is clamped, and it is safe because the range is cut straight afterwards. A `Clamped` keeps its order as sent, so compare `from` and `to` before taking `value()`: past the same end, the values are equal and a reversed range would lose today's 400. Nothing that stores or shows the value uses this type.
 
 **The `common` flip is prepared in advance.** 124 files in ds-api name `common::`, so changing its functions in one release would mean one very large ds-api pull request. Step 3 therefore adds the `ds-time` versions of the zone and rail day functions beside the chrono ones. ds-api moves to them module by module, and the flip then only deletes the old ones.
 
@@ -220,17 +220,19 @@ The ranges are small enough to test completely, so no property-testing dependenc
 ### 5.2 In the consumers
 
 - **A conversion pull request does not change an expected value in a test.** It may change how a test builds its input. If an expected value has to change, behaviour changed, and that is a separate pull request.
-- **Old and new ds-api images, compared.** Each side gets its own fresh restore of the same seed, so one side's writes cannot affect the other. Both get the same list of requests at the same frozen time, and the response bytes are compared once random ids and tokens are normalised. One run uses an ordinary day and one a clock-change day.
+- **Old and new ds-api images, compared.** Each side gets its own fresh restore of the same seed, so one side's writes cannot affect the other. Both get the same list of requests at the same frozen time, and the response bytes are compared once random ids and tokens are normalised. The moments are an ordinary day, three around the night the clocks go back, and the day before they go forward.
+  - **When it runs.** By hand (ds-api's `compare-images.yml`), after a flip's bump merges in ds-api and before its deploy request, which links the run. The bump also moves `MIGRATE` in the script to the new release's `ds-migrate`, or the run refuses the new image; a unit test in ds-api checks it. It compares main's images from just before and just after that merge, so other changes do not show. If the bump changes an answer on purpose, the run fails on it, and the deploy request says which differences are meant.
+  - **What it cannot show.** Push payloads, which ds-workers writes, and old and new builds reading each other's rows, since each image has its own database. Section 6 covers the second. The rest is listed by name in the script (`NOT_COVERED` in ds-api's `scripts/compare-api-images.py`).
   - **The clock.** The api's pinned clock exists only in its own tests, and it does not get a clock setting. `libfaketime` is preloaded in the test stack only, in both the api and Postgres containers (queries use `now()`), with the same frozen absolute time and `FAKETIME_DONT_FAKE_MONOTONIC=1` so that timers still run.
   - **Known risks.** With time frozen, Postgres's `statement_timeout` may never fire, so the harness has its own time limit. Rows written at one frozen instant tie when sorted by time, so an order that differs between runs may be a tie and not a regression.
-  - **Proof.** None of this has been tried. The first run, in step 4, compares an image with itself and must report no difference. No flip starts before it does.
+  - **Proof.** Main's image compared with itself has no difference. The failing case was run once, on a development machine and not in CI: a local copy of that image, its binary patched to write one header's time and one body's times differently. The run failed and named both. Its output is in [ds-api #200](https://github.com/Distant-Signal/ds-api/pull/200).
   - **Malformed dates.** The requests include malformed dates and times on every route that puts the parser's wording in a 400 response: `routes/journey_irish_train.rs`, `routes/journey_itinerary.rs`, and axum's own `Query`, `Path` and `Json` refusals. That wording is the only difference allowed. The status must be the same, and the rest of the body too.
   - **Malformed and extreme history ranges.** Both lists include the `{from}/to/{to}` routes of `routes/line_status.rs` and `routes/operator_history.rs`, with dates and with instants: `9999-12-31T23:59:59Z` and a year past 9999 as `to`, `-9999-01-01T00:00:00Z` as `from`, and a reversed range past the end. The answers must be the same (section 4.2).
   - **Extreme dates.** The requests include 9999-12-31 and -9999-01-01 wherever a route takes a date it does not limit first:
     - `date` in `routes/lines.rs`, `routes/transit.rs`, `routes/trips.rs` and `routes/journey_repeat.rs`;
     - the date in the path of `/Train/by-uid/{train_uid}/{date}` (`routes/train.rs`) and of `trains/{train_code}/{date}` (`routes/island_of_ireland.rs`);
     - `serviceDate` in the leg search of `routes/journeys.rs`.
-  - **What to expect of them.** Both sides must answer the same. For -9999-01-01 that may be a 500 on both, because Postgres dates start in 4713 BC and the query fails. A panic is also a 500, so the run reads `api_handler_panics_total` before and after on each side, and it must not rise. Outside the history ranges, a year past 9999 is left out: chrono takes it, the new types do not, so it becomes a 400.
+  - **What to expect of them.** Both sides must answer the same. For -9999-01-01 that is a 400 wherever the date reaches a query, since Postgres dates start in 4713 BC. It was a 500 until [ds-api #198](https://github.com/Distant-Signal/ds-api/pull/198). A panic is a 500, so the run reads `api_handler_panics_total` before and after on each side, and it must not rise. Outside the history ranges, a year past 9999 is left out: chrono takes it, the new types do not, so it becomes a 400.
 - **Production values, read only, before any flip.** Anything found is settled before the domain that reads it flips. These are queries, not changes:
   - `infinity` and `-infinity` in every `timestamptz`, `timestamp` and `date` column. `-infinity` is the only value that can be before the new range, since Postgres starts in 4713 BC;
   - a `timestamptz` past 9999-12-30T22:00Z, and a `timestamp` or `date` past the year 9999;
@@ -247,7 +249,7 @@ Services are released one at a time and can be rolled back, so old and new build
 - **cursors and tokens**: a page cursor or ticket token issued by one build and returned to the other;
 - **text compared in SQL**, such as `regular_plan_marker`.
 
-Each flip adds fixtures of the bytes the previous release wrote, and a test that reads them and writes the same bytes back.
+Each flip adds fixtures of the bytes the previous release wrote, and a test that reads them and writes the same bytes back. The `ingest-stream` flip also covers the pollers' start-up cursor, which reads the newest entry's `produced_at` back through `last_produced_at()`: ds-pollers' pinned entries test does not.
 
 Rolling back:
 
@@ -270,4 +272,4 @@ Rolling back:
 2. **cargo-deny scope: not decided, so nothing is loosened.** `unmaintained = "all"` is written out in each `deny.toml` when it is next edited.
 3. **`web-push` is being replaced** in ds-workers, separately from this plan.
 
-Nothing in the design is open. The comparison of ds-api images (section 5.2) still has to be shown to work.
+Nothing in the design is open. The comparison of ds-api images (section 5.2) is on ds-api's main. Its first run on two different images is the one for the first flip.
