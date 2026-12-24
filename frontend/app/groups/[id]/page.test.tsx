@@ -1010,6 +1010,7 @@ describe('GroupDetailPage', () => {
         lastDestinationCrs: 'WAT',
         lastDestinationName: 'London Waterloo',
         serviceDate: '2026-09-11',
+        legServiceDate: '2026-09-11',
         resolutionStatus: 'resolved',
         trainUid: 'A12345',
         status: 'en_route',

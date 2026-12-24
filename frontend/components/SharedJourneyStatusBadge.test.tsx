@@ -18,6 +18,7 @@ function journey(overrides: Partial<GroupJourney> = {}): GroupJourney {
     pinDestinationName: null,
     pinScheduledDeparture: null,
     serviceDate: '2026-10-21',
+    legServiceDate: '2026-10-21',
     resolutionStatus: 'schedule_matched',
     trainUid: 'P00001',
     status: null,

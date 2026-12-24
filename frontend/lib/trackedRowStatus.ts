@@ -7,6 +7,7 @@ import {
   type JourneySummaryGroup,
   type LegStatusGroup,
 } from './journeyStatus';
+import { addCalendarDays } from './londonWallClock';
 import { isTimetableOnly } from './serviceMode';
 import { isUntrackedLeg } from './untrackedLeg';
 import type {
@@ -67,8 +68,47 @@ export type TrackedTrainRowInput = {
    * `delayMinutes`. */
   trainDetail?: GroupJourney['trainDetail'];
   snapshotAt?: string | null;
+  /** The api's own verdict that the trip is over, on the caller's own
+   * trains (`GET /Train/mine`). */
+  travelled?: boolean;
+  /** Whether the passenger has got to the leg's destination, on a group
+   * journey row. */
+  arrivedAtDestination?: boolean;
 } & ServiceModeFields &
   TrackingPhaseFields;
+
+/** What `dayIsOver` reads from a row. */
+type DayRow = Pick<TrackedTrainRowInput, 'serviceDate' | 'status' | 'travelled' | 'arrivedAtDestination'> & {
+  resolutionStatus: string | null;
+  /** On a journey row: whether its current leg is a train at all, and how
+   * many legs there are. */
+  kind?: JourneyListItem['kind'];
+  legCount?: number;
+};
+
+/** Whether a row's day is over. Its date having passed is not enough: a
+ * train keeps the date it was due to start on, so one still running past
+ * midnight, or due at 23:55 and not away yet, is dated yesterday (DS-989).
+ *
+ * - The traveller's own rows go by the api's `travelled`, except a cancelled
+ *   train or a leg nobody picked a train for, which are over with their day.
+ *   A row with one leg closes after a day whatever the api says. With more,
+ *   the date is the current leg's while `travelled` is the whole journey's:
+ *   a first leg whose reports stopped yesterday doesn't close a journey with
+ *   a train still to come, and the api ends it by its last leg's date.
+ * - A shared row has no `travelled`. Yesterday's stays open while its train
+ *   is reported running and its passenger has not arrived; one that has not
+ *   reported yet can't be told from one that never will, and is over. */
+function dayIsOver(row: DayRow, today: string): boolean {
+  if (row.serviceDate >= today) return false;
+  const yesterdays = row.serviceDate === addCalendarDays(today, -1);
+  if (row.travelled === undefined) {
+    return !(yesterdays && row.status === 'en_route' && !row.arrivedAtDestination);
+  }
+  const unpicked = row.kind !== 'untracked' && row.resolutionStatus === null;
+  if (row.travelled || row.status === 'cancelled' || unpicked) return true;
+  return !yesterdays && (row.legCount ?? 1) === 1;
+}
 
 /** Problems that stay on a finished row: it didn't simply arrive. */
 const STILL_FLAGGED: ReadonlySet<JourneySummaryGroup> = new Set([
@@ -119,7 +159,7 @@ export function journeySummaryRowStatus(
  * (`summariseJourney`), so it and a journey on that train say the same.
  * `today` is the London day ("2026-10-21", `londonDayKey`). */
 export function trackedTrainRowStatus(train: TrackedTrainRowInput, today: string): TrackedRowStatus {
-  const pastDay = train.serviceDate < today;
+  const pastDay = dayIsOver(train, today);
   if (isTimetableOnly(train)) {
     return {
       kind: 'timetableOnly',
@@ -130,6 +170,9 @@ export function trackedTrainRowStatus(train: TrackedTrainRowInput, today: string
     };
   }
   const cancelled = train.status === 'cancelled';
+  // The passenger's own trip is done once they arrive, however far the train
+  // still runs, as the api counts `finishedLegCount` for a Journeys row.
+  const arrived = train.status === 'completed' || (!cancelled && (train.arrivedAtDestination ?? false));
   // Wholly or partly cancelled by the api's own `cancellation` (DS-181),
   // else by the status alone, as before.
   const kind = train.cancellation?.kind ?? (cancelled ? 'full' : null);
@@ -142,8 +185,8 @@ export function trackedTrainRowStatus(train: TrackedTrainRowInput, today: string
     fullyCancelledLegCount: kind === 'full' ? 1 : 0,
     partCancelledLegCount: kind === 'partial' ? 1 : 0,
     unmatchedLegCount: 0,
-    finishedLegCount: train.status === 'completed' ? 1 : 0,
-    startedLegCount: train.status === 'en_route' || train.status === 'completed' ? 1 : 0,
+    finishedLegCount: arrived ? 1 : 0,
+    startedLegCount: arrived || train.status === 'en_route' ? 1 : 0,
     finalArrivalDelayMinutes: cancelled ? null : train.delayMinutes,
     finalArrivalDelayProvisional: train.delayProvisional ?? false,
     connection: null,
@@ -169,13 +212,14 @@ export function viewerCanPickTrain(journey: Pick<JourneyListItem, 'followedFrom'
 }
 
 /** One row of `GET /Journeys/mine`, by its whole-journey summary
- * (`journeyListItemSummary`). Past means the current leg's day is over.
+ * (`journeyListItemSummary`). Past means the current leg's day is over
+ * (`dayIsOver`).
  * "Needs a train picked" asks only a viewer who can act on it
  * (`viewerCanPickTrain`); anyone else reads "No train picked yet". */
 export function journeyRowStatus(journey: JourneyListItem, today: string): TrackedRowStatus {
   const status = journeySummaryRowStatus(
     journeyListItemSummary(journey),
-    journey.serviceDate < today,
+    dayIsOver(journey, today),
     journeyListItemCancellation(journey),
   );
   return status.kind === 'unmatched' && !viewerCanPickTrain(journey) ? { ...status, kind: 'noTrainPickedYet' } : status;
@@ -223,9 +267,12 @@ export function viewerCanPickGroupJourneyTrain(journey: Pick<GroupJourney, 'adde
  * train (that leg as a one-leg journey), so a group row says what the
  * owner's own Track list says for the same state. "Needs a train picked"
  * asks only the owner or a follower (`viewerCanPickGroupJourneyTrain`);
- * any other member reads "No train picked yet". */
+ * any other member reads "No train picked yet". Past means that leg's own
+ * day is over (`legServiceDate`): `serviceDate` is the journey's first
+ * leg's, which a walk the evening before the train makes a day early. */
 export function groupJourneyRowStatus(journey: GroupJourney, today: string): TrackedRowStatus {
-  const pastDay = journey.serviceDate < today;
+  const leg = { ...journey, serviceDate: journey.legServiceDate };
+  const pastDay = dayIsOver(leg, today);
   if (isUntrackedLeg(journey)) return singleLegStatus(UNTRACKED_GROUP[journey.untrackedStatus ?? 'planned'], pastDay);
   if (journey.resolutionStatus === null) {
     const status = singleLegStatus('unmatched', pastDay);
@@ -235,7 +282,7 @@ export function groupJourneyRowStatus(journey: GroupJourney, today: string): Tra
   }
   return trackedTrainRowStatus(
     {
-      serviceDate: journey.serviceDate,
+      serviceDate: leg.serviceDate,
       resolutionStatus: journey.resolutionStatus,
       status: journey.status,
       delayMinutes: journey.delayMinutes,
@@ -245,6 +292,7 @@ export function groupJourneyRowStatus(journey: GroupJourney, today: string): Tra
       trackingPhase: journey.trackingPhase,
       trainDetail: journey.trainDetail,
       snapshotAt: journey.snapshotAt,
+      arrivedAtDestination: journey.arrivedAtDestination,
     },
     today,
   );

@@ -1109,7 +1109,31 @@ trainDetail: TrainDetail | null,
 /**
  * When the leg's copy was last written; set only with `snapshot`.
  */
-snapshotAt: string | null, serviceMode?: ServiceMode, liveTracking?: boolean, };
+snapshotAt: string | null, 
+/**
+ * Whether the passenger has got to the summarised train leg's own
+ * destination (additive, 2026-12-18), judged as on `GET
+ * /Journeys/{id}` (`legs[].arrivedAtDestination`,
+ * `data::leg_arrival`). `delayMinutes` is the delay at that
+ * destination, not at the subscription's pin. `false` for an
+ * untracked leg and one with no matched train or no trusted outcome.
+ */
+arrivedAtDestination: boolean, 
+/**
+ * When the train reported its arrival at the leg's destination, when
+ * known; `null` before it, and for a leg recorded without one.
+ */
+arrivedAt: string | null, 
+/**
+ * The service date of the leg the row summarises (additive,
+ * 2026-12-24): the journey's first train leg, else its first leg. For
+ * a leg with a train it is the date that train runs under, which for
+ * one running past midnight is the day it started. `serviceDate` is
+ * the journey's first leg's date, which can be earlier. An earlier
+ * `legServiceDate` alone does not mean the train has finished: check
+ * `status` too. Never `null`, as a journey always has a leg.
+ */
+legServiceDate: string, serviceMode?: ServiceMode, liveTracking?: boolean, };
 
 /**
  * Deliberately no `email` field, and `display_name` is deliberately never
@@ -4812,7 +4836,31 @@ trainDetail: TrainDetail | null,
 /**
  * When the leg's copy was last written; set only with `snapshot`.
  */
-snapshotAt: string | null, serviceMode?: ServiceMode, liveTracking?: boolean, };
+snapshotAt: string | null, 
+/**
+ * Whether the passenger has got to the summarised train leg's own
+ * destination (additive, 2026-12-18), judged as on `GET
+ * /Journeys/{id}` (`legs[].arrivedAtDestination`,
+ * `data::leg_arrival`). `delayMinutes` is the delay at that
+ * destination, not at the subscription's pin. `false` for an
+ * untracked leg and one with no matched train or no trusted outcome.
+ */
+arrivedAtDestination: boolean, 
+/**
+ * When the train reported its arrival at the leg's destination, when
+ * known; `null` before it, and for a leg recorded without one.
+ */
+arrivedAt: string | null, 
+/**
+ * The service date of the leg the row summarises (additive,
+ * 2026-12-24): the journey's first train leg, else its first leg. For
+ * a leg with a train it is the date that train runs under, which for
+ * one running past midnight is the day it started. `serviceDate` is
+ * the journey's first leg's date, which can be earlier. An earlier
+ * `legServiceDate` alone does not mean the train has finished: check
+ * `status` too. Never `null`, as a journey always has a leg.
+ */
+legServiceDate: string, serviceMode?: ServiceMode, liveTracking?: boolean, };
 
 /**
  * One train shared into one group the CALLER is a member of -- `GroupTrain`
