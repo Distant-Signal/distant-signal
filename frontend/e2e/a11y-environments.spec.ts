@@ -1,47 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { CORE_ROUTES, expectNoViolations, gotoOk } from './a11y-helpers';
+import { clippedOrOverflowing } from './narrow';
 
 // Accessibility under user-environment settings that change what renders:
 // a 320px-wide viewport (WCAG 1.4.10 reflow: a 1280px window at 400% zoom),
 // prefers-reduced-motion (2.3.3 / user expectation) and forced colours
 // (Windows high contrast). Desktop Chromium only; see playwright.config.ts.
-
-/** Elements wider than the viewport that nothing scrolls: content a reader
- * at 400% zoom can't reach without scrolling the page sideways, or that is
- * cut off outright. An element inside its own horizontally scrolling or
- * clipping container (a table, a code block, a carousel) is that
- * container's business and is not reported. */
-async function clippedOrOverflowing(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const vw = document.documentElement.clientWidth;
-    const out: string[] = [];
-    if (document.documentElement.scrollWidth > vw + 1) {
-      out.push(`page scrolls horizontally: scrollWidth ${document.documentElement.scrollWidth} > ${vw}`);
-    }
-    const scrolls = (el: Element) => {
-      const s = getComputedStyle(el);
-      return ['auto', 'scroll', 'hidden', 'clip'].includes(s.overflowX);
-    };
-    for (const el of Array.from(document.body.querySelectorAll('*'))) {
-      const r = el.getBoundingClientRect();
-      if (r.width <= 1 || r.height <= 1 || r.right <= vw + 1) continue;
-      const s = getComputedStyle(el);
-      if (s.visibility === 'hidden' || s.display === 'none' || s.position === 'fixed') continue;
-      let contained = false;
-      for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
-        if (scrolls(p) && p.getBoundingClientRect().right <= vw + 1) {
-          contained = true;
-          break;
-        }
-      }
-      if (contained) continue;
-      const label = `${el.tagName.toLowerCase()}.${(el.getAttribute('class') ?? '').split(' ')[0]}`;
-      out.push(`${label} right=${Math.round(r.right)} > ${vw}: ${el.textContent.trim().slice(0, 40)}`);
-      if (out.length >= 10) break;
-    }
-    return out;
-  });
-}
 
 test.describe('reflow at 320px (400% zoom)', () => {
   test.use({ viewport: { width: 320, height: 256 } });
