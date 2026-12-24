@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const info = vi.fn();
 vi.mock('@/lib/logger', () => ({ createLogger: () => ({ info }) }));
+vi.mock('node:v8', () => ({ getHeapStatistics: () => ({ heap_size_limit: 600 }) }));
 
 import {
   BUILD_MIX_MAX_BUILDS,
@@ -20,6 +21,17 @@ describe('recordApiBuild', () => {
   beforeEach(() => {
     info.mockClear();
     resetBuildMixForTests();
+    vi.spyOn(process, 'memoryUsage').mockReturnValue({
+      rss: 500,
+      heapTotal: 300,
+      heapUsed: 200,
+      external: 100,
+      arrayBuffers: 50,
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('logs nothing inside a window and one counts-only line after it', () => {
@@ -35,6 +47,12 @@ describe('recordApiBuild', () => {
       window_seconds: 60,
       total: 5,
       builds: { [A]: 2, [B]: 1, [NONE_BROWSER]: 1, [NONE_OTHER]: 1 },
+      rss_bytes: 500,
+      heap_used_bytes: 200,
+      heap_total_bytes: 300,
+      external_bytes: 100,
+      array_buffers_bytes: 50,
+      heap_limit_bytes: 600,
     });
     // The request that closed the window starts the next one.
     recordApiBuild(B, null, 1000 + 2 * BUILD_MIX_WINDOW_MS);

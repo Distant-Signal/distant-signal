@@ -14,8 +14,14 @@ when the first request after a 60 second window arrives, logs one line:
 
 ```json
 {"service":"frontend","target":"app/api/build-mix","message":"api requests by frontend build",
- "window_seconds":60,"total":31,"builds":{"<build id>":4,"none-browser":2,"none-other":25}}
+ "window_seconds":60,"total":31,"builds":{"<build id>":4,"none-browser":2,"none-other":25},
+ "rss_bytes":314572800,"heap_used_bytes":157286400,"heap_total_bytes":188743680,
+ "external_bytes":20971520,"array_buffers_bytes":10485760,"heap_limit_bytes":452984832}
 ```
+
+The `*_bytes` fields are the server process's memory when the line is written
+(`process.memoryUsage()`, and V8's heap size limit), for reading its growth
+(DS-1018). The values above are examples.
 
 Keys of `builds`:
 

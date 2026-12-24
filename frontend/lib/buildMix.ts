@@ -1,3 +1,4 @@
+import { getHeapStatistics } from 'node:v8';
 import { BUILD_ID_PATTERN } from '@/lib/buildId';
 import { createLogger } from '@/lib/logger';
 
@@ -29,6 +30,20 @@ export const OTHER_BUILD = 'other';
 let windowStart: number | null = null;
 let counts = new Map<string, number>();
 
+/** The server process's memory when the line is written, in bytes (DS-1018):
+ * numbers only. `heap_limit_bytes` is the size V8 lets its heap reach. */
+function memoryFields(): Record<string, number> {
+  const usage = process.memoryUsage();
+  return {
+    rss_bytes: usage.rss,
+    heap_used_bytes: usage.heapUsed,
+    heap_total_bytes: usage.heapTotal,
+    external_bytes: usage.external,
+    array_buffers_bytes: usage.arrayBuffers,
+    heap_limit_bytes: getHeapStatistics().heap_size_limit,
+  };
+}
+
 function flush(now: number): void {
   if (windowStart === null) return;
   let total = 0;
@@ -37,12 +52,13 @@ function flush(now: number): void {
     builds[build] = count;
     total += count;
   }
-  // Counts only: no path, address, cookie, user agent or fetch metadata.
+  // Counts and sizes only: no path, address, cookie, user agent or fetch metadata.
   // One line a window at most, collected with the pod's other logs.
   createLogger('app/api/build-mix').info('api requests by frontend build', {
     window_seconds: Math.round((now - windowStart) / 1000),
     total,
     builds,
+    ...memoryFields(),
   });
   counts = new Map();
   windowStart = null;
