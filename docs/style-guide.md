@@ -1070,6 +1070,7 @@ the site calls itself "an independent, unofficial service".
 | Empty | Dimmed text saying what would appear, with a route out. No illustrations. | "Nothing is affecting this line right now." |
 | Error (page) | `app/error.tsx`: h1 at h2 size, dimmed cause, "Try again", home link, xs "Reference:" digest | "Couldn't load this page" |
 | Error (inline) | Red Alert, title names the failed action | "Couldn't save your ticket details" |
+| Error (field) | The field's own `error`, in words that say what to do. A refused submit shows every one at once and moves focus to the first (`useFocusFirstInvalid`); none is repeated at the foot of the form. | "Enter a name." |
 | Not found | h1 at h2 size, cause, three always-underlined way-out links | "There's no page at this address." |
 | Stale / offline | Bottom-centre `Notification loading`, `role="status" aria-live="polite"`. The offline page (`public/offline.html`) shows the last successful load as "Last connected 4 min ago." | "Reconnecting" |
 | Cancelled | Red badge "Cancelled", red Alert on the train page, struck-through platform | "Cancelled: the train no longer calls at this platform" |
