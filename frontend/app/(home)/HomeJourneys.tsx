@@ -103,7 +103,7 @@ function legArrivalText(leg: JourneyLegDetail): string | null {
     const arrival = legExpectedArrivalInstant(leg);
     return arrival ? `arrive est. ${formatTime(arrival)}` : null;
   }
-  return legDestinationArrivalLabel(leg.destinationCrs, leg.trackedTrainState?.journeyStops);
+  return legDestinationArrivalLabel(leg, leg.trackedTrainState?.journeyStops);
 }
 
 /** The journey's first train's expected lateness, for its leave-by. */

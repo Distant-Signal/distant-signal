@@ -237,6 +237,27 @@ describe('journeyPriorArrival', () => {
     expect(journeyPriorArrival(j)).toEqual({ date: '2026-09-22', time: '09:25' });
   });
 
+  it('follows the arrival the api reports when the train calls at the destination twice', () => {
+    const stops = [
+      stop('WAT', { publicDeparture: '2026-12-01T23:00:00Z' }),
+      stop('CLJ', { publicArrival: '2026-12-01T23:10:00Z', actualArrival: '2026-12-01T23:11:00Z' }),
+      stop('RMD', { publicArrival: '2026-12-01T23:40:00Z' }),
+      stop('CLJ', { publicArrival: '2026-12-02T00:15:00Z', actualArrival: '2026-12-02T00:21:00Z' }),
+    ];
+    const arrivedAt = (at: string | null) =>
+      leg({
+        originCrs: 'WAT',
+        destinationCrs: 'CLJ',
+        arrivedAtDestination: at !== null,
+        arrivedAt: at,
+        trackedTrainState: trackedState({ journeyStops: stops }),
+      });
+    const second = arrivedAt('2026-12-02T00:21:00Z');
+    expect(journeyPriorArrival(journey([second]))).toEqual({ date: '2026-12-02', time: '00:21' });
+    expect(legExpectedArrivalInstant(second)).toBe('2026-12-02T00:21:00Z');
+    expect(legExpectedArrivalInstant(arrivedAt('2026-12-01T23:11:00Z'))).toBe('2026-12-01T23:11:00Z');
+  });
+
   it('is null for a journey with no legs', () => {
     expect(journeyPriorArrival(journey([]))).toBeNull();
   });

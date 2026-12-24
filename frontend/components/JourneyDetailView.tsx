@@ -121,9 +121,7 @@ function LegConnector({ leg, next }: { leg: JourneyLegDetail; next: JourneyLegDe
   // A timetabled leg the traveller can't make as planned gets in with the
   // timetable's next ride (DS-237).
   const untrackedArrival = isUntrackedLeg(leg) ? (retimedArrival(leg) ?? leg.plannedArrival) : null;
-  const arrival = untrackedArrival
-    ? `arrive ${formatTime(untrackedArrival)}`
-    : legDestinationArrivalLabel(leg.destinationCrs, stops);
+  const arrival = untrackedArrival ? `arrive ${formatTime(untrackedArrival)}` : legDestinationArrivalLabel(leg, stops);
   // The gap to the next leg, whatever kind each is, when both times are
   // known: the api's (live times, with the station's minimum change time)
   // when it sent one, else the page's own, which assumes no minimum.

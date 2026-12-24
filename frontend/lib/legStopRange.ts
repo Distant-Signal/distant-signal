@@ -1,4 +1,5 @@
-import type { JourneyStop } from './types';
+import { isPassingPoint, stopDisplayArrival } from './stopTimes';
+import type { JourneyLegDetail, JourneyStop } from './types';
 
 /** The stops of one journey leg within its train's calling pattern: the
  * indices (inclusive) of the stop the traveller boards at and the stop
@@ -16,13 +17,82 @@ function crsMatch(stop: JourneyStop, crs: string): boolean {
   return stop.crs?.toUpperCase() === crs.toUpperCase();
 }
 
+/** The calls at a station. One the train only runs through is not a call. */
 function indicesOf(stops: JourneyStop[], crs: string | null | undefined): number[] {
   if (!crs) return [];
   const found: number[] = [];
   stops.forEach((stop, index) => {
-    if (crsMatch(stop, crs)) found.push(index);
+    if (!isPassingPoint(stop) && crsMatch(stop, crs)) found.push(index);
   });
   return found;
+}
+
+/** That the api says the passenger has got to the leg's destination
+ * (`arrivedAtDestination`), and when the train reported arriving there
+ * (`null` when it did not report an arrival). */
+export interface ReportedLegArrival {
+  arrivedAt: string | null;
+}
+
+/** One leg's `ReportedLegArrival`, or `null` until it has arrived. */
+export function legReportedArrival(
+  leg: Pick<JourneyLegDetail, 'arrivedAtDestination' | 'arrivedAt'>,
+): ReportedLegArrival | null {
+  return leg.arrivedAtDestination ? { arrivedAt: leg.arrivedAt ?? null } : null;
+}
+
+/** The call a leg ends at: an index into `stops`, or `-1` when the train
+ * doesn't call at `alightCrs` after the leg's boarding (its first call at
+ * `boardCrs`, else the start of the run).
+ *
+ * On a train that calls there twice it is the first such call passengers can
+ * get off at (else the first), until the leg has arrived. Then it is the
+ * call the api's `arrivedAt` and delay were taken from (ds-api's
+ * `data::leg_visit`, or, for a train it holds no timetable for,
+ * `data::leg_arrival`):
+ * - the call whose own reported arrival is `arrivedAt`;
+ * - when no call shows that report, the one timetabled nearest to it, of
+ *   those the train still made (neither cancelled nor skipped) if any;
+ * - with no `arrivedAt`, the first call to get off at that the train has
+ *   reported leaving: the train coming back does not move the leg's end. */
+export function legAlightIndex(
+  stops: JourneyStop[],
+  boardCrs: string | null | undefined,
+  alightCrs: string | null | undefined,
+  arrival?: ReportedLegArrival | null,
+): number {
+  const board = indicesOf(stops, boardCrs)[0] ?? -1;
+  const calls = indicesOf(stops, alightCrs).filter((index) => index > board);
+  const setDown = calls.filter((index) => stops[index]?.canAlight);
+  const usable = setDown.length > 0 ? setDown : calls;
+  const first = usable[0] ?? -1;
+  if (!arrival || calls.length < 2) return first;
+
+  if (arrival.arrivedAt === null) return usable.find((index) => stops[index]?.actualDeparture != null) ?? first;
+
+  const arrivedAt = Date.parse(arrival.arrivedAt);
+  // Compared as instants, so a visit after midnight is never confused with
+  // one at a similar clock time before it.
+  const gap = (time: string | null | undefined) => (time ? Math.abs(Date.parse(time) - arrivedAt) : Infinity);
+  const reported = calls.find((index) => gap(stops[index]?.actualArrival) === 0);
+  if (reported !== undefined) return reported;
+
+  const made = calls.filter((index) => {
+    const stop = stops[index];
+    return stop !== undefined && !stop.cancelled && stop.stopStatus !== 'Skipped';
+  });
+  const candidates = made.length > 0 ? made : calls;
+  let nearest = candidates[0] ?? first;
+  let nearestGap = Infinity;
+  for (const index of candidates) {
+    const stop = stops[index];
+    const callGap = stop ? gap(stopDisplayArrival(stop)) : Infinity;
+    if (callGap < nearestGap) {
+      nearest = index;
+      nearestGap = callGap;
+    }
+  }
+  return nearest;
 }
 
 /** The part of `stops` a journey leg travels over, from its board stop
@@ -30,10 +100,11 @@ function indicesOf(stops: JourneyStop[], crs: string | null | undefined): number
  * whole calling pattern as before.
  *
  * - A train that calls at a station twice (a loop): the alight stop is
- *   the first call there with a board call before it, and the board stop
- *   is the last call before that, so the range is the shortest ride that
- *   fits the leg. A circular train boarded and left at its own origin
- *   covers the whole loop.
+ *   the first call there with a board call before it, or, once the leg has
+ *   arrived (`arrival`), the call the api's arrival is from
+ *   (`legAlightIndex`). The board stop is the last call before that, so the
+ *   range is the shortest ride that fits the leg. A circular train boarded
+ *   and left at its own origin covers the whole loop.
  * - A board or alight stop missing from the live calling pattern (a
  *   diversion, or a leg with no CRS): that end falls back to the train's
  *   own origin or terminus, so the range is never blank.
@@ -45,28 +116,22 @@ export function legStopRange(
   stops: JourneyStop[],
   boardCrs: string | null | undefined,
   alightCrs: string | null | undefined,
+  arrival?: ReportedLegArrival | null,
 ): LegStopRange | null {
   if (stops.length === 0) return null;
   const boards = indicesOf(stops, boardCrs);
-  const alights = indicesOf(stops, alightCrs);
   const last = stops.length - 1;
 
+  const end = legAlightIndex(stops, boardCrs, alightCrs, arrival);
+
   let range: LegStopRange | null = null;
-  if (boards.length > 0 && alights.length > 0) {
-    for (const end of alights) {
-      const start = boards.filter((index) => index < end).at(-1);
-      if (start !== undefined) {
-        range = { start, end };
-        break;
-      }
-    }
-    // The alight stop only comes before the board stop: the alight end
-    // isn't on this train after boarding, so run to the terminus.
-    range ??= { start: boards[0] ?? 0, end: last };
-  } else if (boards.length > 0) {
-    range = { start: boards[0] ?? 0, end: last };
-  } else if (alights.length > 0) {
-    range = { start: 0, end: alights[0] ?? last };
+  if (boards.length > 0) {
+    // No alight stop after the board stop: it isn't on this train after
+    // boarding, so run to the terminus.
+    range =
+      end === -1 ? { start: boards[0] ?? 0, end: last } : { start: boards.findLast((index) => index < end) ?? 0, end };
+  } else if (end !== -1) {
+    range = { start: 0, end };
   }
 
   if (!range || range.end <= range.start) return null;

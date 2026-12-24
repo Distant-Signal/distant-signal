@@ -21,9 +21,9 @@ export interface LegArrival {
  * be a time the delay was not measured from), or the two do not agree to
  * the shown minutes (the api's delay and this page's clock times come from
  * different sources and round differently). A line that read "arrived 13:53,
- * due 13:56, 2 min early" would be wrong by one. The page takes the due time
- * from the first visit of a stop a train calls at twice, while the api's
- * delay may come from the latest arrival there (api-side follow-up). */
+ * due 13:56, 2 min early" would be wrong by one. On a train that calls at the
+ * stop twice the due time is from the visit `arrivedAt` is for
+ * (`legAlightIndex`). */
 export function consistentDueAt(
   { delayMinutes, arrivedAt, delayBasis }: Pick<LegArrival, 'delayMinutes' | 'arrivedAt' | 'delayBasis'>,
   dueAt: string | null | undefined,

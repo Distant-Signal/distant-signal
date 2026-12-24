@@ -31,6 +31,7 @@ function boardRow(overrides: Partial<BoardPickerRow>): BoardPickerRow {
     platformConfidence: null,
     status: 'onTime',
     delayMinutes: 0,
+    overdue: false,
     isCancelled: false,
     cancelReason: null,
     ...overrides,

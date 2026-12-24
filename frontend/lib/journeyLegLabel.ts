@@ -2,7 +2,8 @@ import { isPassingPoint, stopDisplayArrival, stopDisplayTime } from './stopTimes
 import { formatTime } from './dateFormat';
 import { routeLabel } from './stationLabel';
 import { trackedTrainRouteLabel } from './trackingName';
-import type { JourneyStop } from './types';
+import { legAlightIndex, legReportedArrival } from './legStopRange';
+import type { JourneyLegDetail, JourneyStop } from './types';
 
 /** The subset of `TrackedTrainState`/`TrainJourneyState` this module reads
  * -- a structural type, not an import of either, so a caller with only a
@@ -88,14 +89,18 @@ export function legRouteAndTime(
  * leg's own destination row -- `null` when nothing is known yet. Backs
  * the inter-leg connector ("Change at York, arrive est. 18:22"), reading the LEG's own destination stop
  * rather than the train's terminus, for the same reason `legRouteAndTime`
- * above does. */
+ * above does. On a train that calls there twice it is the call the leg
+ * ends at (`legAlightIndex`). */
 export function legDestinationArrivalLabel(
-  destinationCrs: string | null,
+  leg: Pick<JourneyLegDetail, 'originCrs' | 'destinationCrs' | 'arrivedAtDestination' | 'arrivedAt'>,
   stops: JourneyStop[] | null | undefined,
 ): string | null {
-  const stop = findStop(stops, destinationCrs);
+  const stop = stops?.[legAlightIndex(stops, leg.originCrs, leg.destinationCrs, legReportedArrival(leg))];
+  // The api's own arrival report stands in when the stop shows none, as in
+  // `legExpectedArrivalInstant`.
+  const reported = stop?.actualArrival ?? legReportedArrival(leg)?.arrivedAt;
+  if (reported) return `arrive ${formatTime(reported)}`;
   if (!stop) return null;
-  if (stop.actualArrival) return `arrive ${formatTime(stop.actualArrival)}`;
   const estimate = stop.estimatedArrival ?? stopDisplayArrival(stop);
   return estimate ? `arrive est. ${formatTime(estimate)}` : null;
 }

@@ -217,6 +217,21 @@ describe('an arrived leg (DS-952)', () => {
     expect(journeyPhase(twoLegs(1, { status: 'awaiting_activation' }), at('2026-09-17T08:00:00Z'))).toBe('upcoming');
   });
 
+  it('ends at the visit the api reports when the train calls at the destination twice', () => {
+    const visits = trainLeg(1, KGX, YRK, '2026-09-17T09:00:00Z', '2026-09-17T10:00:00Z', {
+      journeyStops: [
+        stop('KGX', { publicDeparture: '2026-09-17T09:00:00Z' }),
+        stop('YRK', { publicArrival: '2026-09-17T10:00:00Z', actualArrival: '2026-09-17T10:01:00Z' }),
+        stop('NCL', { publicArrival: '2026-09-17T10:20:00Z' }),
+        stop('YRK', { publicArrival: '2026-09-17T10:45:00Z', actualArrival: '2026-09-17T10:50:00Z' }),
+      ],
+    });
+    expect(legEndMs({ ...visits, ...arrived })).toBe(Date.parse('2026-09-17T10:50:00Z'));
+    expect(legEndMs({ ...visits, ...arrived, arrivedAt: '2026-09-17T10:01:00Z' })).toBe(
+      Date.parse('2026-09-17T10:01:00Z'),
+    );
+  });
+
   it('ends a one-leg journey whose train is cancelled after the passenger got off', () => {
     const journey = withArrival(
       journeyDetail(1, [

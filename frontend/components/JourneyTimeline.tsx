@@ -174,6 +174,10 @@ export function JourneyTimeline({
           stops.findLastIndex((stop) => stop.crs?.toUpperCase() === legDestinationCrs.toUpperCase())
     : -1;
 
+  // `skippedCrs` is about the leg's own two calls, so on a train that calls
+  // at one of those stations twice the other visit is not marked.
+  const isLegEnd = (index: number) => !legRange || index === legRange.start || index === legRange.end;
+
   const row = (stop: JourneyStop, index: number) => (
     <JourneyStopRow
       key={`${stop.crs ?? 'unknown'}-${index}`}
@@ -181,7 +185,7 @@ export function JourneyTimeline({
       index={index}
       total={total}
       endpointNames={endpointNames}
-      skippedCrs={skippedCrs}
+      skippedCrs={isLegEnd(index) ? skippedCrs : undefined}
       showDelayColumn={showDelayColumn}
       showPlatformColumn={showPlatformColumn}
       isLegDestination={legDestinationIndex !== -1 && index === legDestinationIndex}

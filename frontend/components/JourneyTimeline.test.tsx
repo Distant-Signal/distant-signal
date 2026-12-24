@@ -446,6 +446,17 @@ describe('JourneyTimeline', () => {
     expect(screen.getByText('Skipped')).toBeInTheDocument();
   });
 
+  it("marks a skip only on the leg's own call when the train calls there twice", () => {
+    const loop = ['EUS', 'MKC', 'NMP', 'MKC', 'STA'].map((crs) => stop({ crs, name: crs, stopStatus: 'Scheduled' }));
+    renderWithMantine(
+      <JourneyTimeline stops={loop} legRange={{ start: 0, end: 3 }} legDestinationCrs="MKC" skippedCrs={['MKC']} />,
+    );
+    const rows = screen.getAllByRole('row').filter((row) => row.textContent.includes('MKC'));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).not.toHaveTextContent('Skipped');
+    expect(rows[1]).toHaveTextContent('Skipped');
+  });
+
   // `skippedCrs` is optional -- every caller outside the journey view
   // (single-train tracking) omits it entirely, and must get no badge at
   // all, not a crash or a badge rendered for every stop.

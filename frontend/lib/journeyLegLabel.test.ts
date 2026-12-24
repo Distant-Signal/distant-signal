@@ -105,6 +105,8 @@ describe('legRouteAndTime', () => {
 });
 
 describe('legDestinationArrivalLabel', () => {
+  const toYork = { originCrs: 'KGX', destinationCrs: 'YRK', arrivedAtDestination: false, arrivedAt: null };
+
   it('labels a confirmed actual arrival without hedging', () => {
     const stops = [
       stop({
@@ -114,23 +116,43 @@ describe('legDestinationArrivalLabel', () => {
         scheduledArrival: '2026-09-22T18:00:00Z',
       }),
     ];
-    expect(legDestinationArrivalLabel('YRK', stops)).toBe('arrive 19:22');
+    expect(legDestinationArrivalLabel(toYork, stops)).toBe('arrive 19:22');
   });
 
   it('hedges with "est." when only an estimate is known', () => {
     const stops = [
       stop({ crs: 'YRK', estimatedArrival: '2026-09-22T18:30:00Z', scheduledArrival: '2026-09-22T18:00:00Z' }),
     ];
-    expect(legDestinationArrivalLabel('YRK', stops)).toBe('arrive est. 19:30');
+    expect(legDestinationArrivalLabel(toYork, stops)).toBe('arrive est. 19:30');
   });
 
   it('hedges with "est." when only the bare schedule is known', () => {
     const stops = [stop({ crs: 'YRK', scheduledArrival: '2026-09-22T18:00:00Z' })];
-    expect(legDestinationArrivalLabel('YRK', stops)).toBe('arrive est. 19:00');
+    expect(legDestinationArrivalLabel(toYork, stops)).toBe('arrive est. 19:00');
+  });
+
+  it('reads the call the leg ends at on a train that calls there twice', () => {
+    const stops = [
+      stop({ crs: 'YRK', actualArrival: '2026-09-22T17:00:00Z' }),
+      stop({ crs: 'KGX' }),
+      stop({ crs: 'YRK', actualArrival: '2026-09-22T18:22:00Z' }),
+      stop({ crs: 'NCL' }),
+      stop({ crs: 'YRK', actualArrival: '2026-09-22T19:40:00Z' }),
+    ];
+    expect(legDestinationArrivalLabel(toYork, stops)).toBe('arrive 19:22');
+    const arrived = { ...toYork, arrivedAtDestination: true, arrivedAt: '2026-09-22T19:40:00Z' };
+    expect(legDestinationArrivalLabel(arrived, stops)).toBe('arrive 20:40');
+  });
+
+  it("uses the leg's own reported arrival when its stop shows none", () => {
+    const arrived = { ...toYork, arrivedAtDestination: true, arrivedAt: '2026-09-22T18:22:00Z' };
+    const stops = [stop({ crs: 'KGX' }), stop({ crs: 'YRK', scheduledArrival: '2026-09-22T18:00:00Z' })];
+    expect(legDestinationArrivalLabel(arrived, stops)).toBe('arrive 19:22');
+    expect(legDestinationArrivalLabel(arrived, null)).toBe('arrive 19:22');
   });
 
   it('returns null when the destination stop cannot be found', () => {
-    expect(legDestinationArrivalLabel('YRK', null)).toBeNull();
-    expect(legDestinationArrivalLabel('YRK', [stop({ crs: 'NCL' })])).toBeNull();
+    expect(legDestinationArrivalLabel(toYork, null)).toBeNull();
+    expect(legDestinationArrivalLabel(toYork, [stop({ crs: 'NCL' })])).toBeNull();
   });
 });
