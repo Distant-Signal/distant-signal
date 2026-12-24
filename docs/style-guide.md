@@ -241,6 +241,9 @@ used, rather than as a literal in a component.
   `order={2}` unsized: at 26px it reads as a second page title on mobile.
 - Section cards are `<Card withBorder component="section" aria-labelledby=…>`
   with a `SectionTitle` carrying the matching `id`.
+- An h1 never widens the page: a word longer than the line breaks (a
+  global `h1` rule in `globals.css`), so a typed or feed name needs nothing
+  of its own, in a wrapping row or a `nowrap` one.
 - Error and not-found pages use `<Title order={1} size="h2">`, dimmed
   explanation, then a way out. The standalone offline page matches.
 - Never skip heading levels. A small bold label naming a group is still a

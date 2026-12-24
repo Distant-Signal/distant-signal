@@ -1,3 +1,4 @@
+import { Fragment, type ReactNode } from 'react';
 import { Group, Stack, Text, Title } from '@mantine/core';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -50,6 +51,22 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   });
 }
 
+/** The name with a place to wrap after each slash: "Dublin -
+ * Drogheda/Dundalk" is wider than a phone as one word, and would otherwise
+ * break inside "Dundalk". */
+function breakAfterSlashes(name: string): ReactNode {
+  return name.split('/').map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && (
+        <>
+          /<wbr />
+        </>
+      )}
+      {part}
+    </Fragment>
+  ));
+}
+
 /** `/island-of-ireland/[network]/lines/[line]`: an Irish line's stations
  * in order, drawn as a route strip (`TransitLineDiagram`) from the line's
  * one stopping pattern. No status badge (there is no line status for
@@ -65,7 +82,7 @@ export default async function IrelandLinePage({ params }: Params) {
       <Stack gap={4}>
         <Group gap="sm" wrap="nowrap">
           <TransitLineSwatch line={swatch} size={18} />
-          <Title order={1}>{line.name}</Title>
+          <Title order={1}>{breakAfterSlashes(line.name)}</Title>
           <ShareButton />
         </Group>
         <TextLink href={irelandNetworkHref(info.slug)}>{info.name}</TextLink>

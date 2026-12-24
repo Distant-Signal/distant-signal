@@ -2296,6 +2296,15 @@ a[data-text-link-tone='inherit'] {
   }
 }
 
+/* A page heading is often a name somebody typed or a feed sent. One word
+   wider than the page would make the whole page scroll sideways, so it
+   breaks as a last resort, after every space and hyphen. `anywhere`, not
+   `break-word`: it also lets the heading shrink inside a flex row beside
+   its buttons, which its longest word would otherwise stop. */
+h1 {
+  overflow-wrap: anywhere;
+}
+
 /* ---------------------------------------------------------------------
    Styles that used to be inline `style={{...}}` props. ESLint bans those
    (`react/forbid-dom-props`, `react/forbid-component-props`; see
