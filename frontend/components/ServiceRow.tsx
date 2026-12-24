@@ -94,7 +94,7 @@ export interface ServiceRowProps {
 }
 
 /** One service: the time (at the line, at a picked station, or a leg's
- * departure), destination, live status -- one line on a phone -- and, on
+ * departure), destination and live status (wrapping, never cut) and, on
  * wider screens, the compact strip of key stations it calls at next.
  *
  * Without `actions` the whole row is the link to the train's page (a 44px
@@ -202,7 +202,7 @@ export function ServiceRow({
         <div className={classes.row} data-details={details ? true : undefined} data-actions>
           {timeCell}{' '}
           <span className={classes.dest}>
-            <Link href={href} className={classes.destLink}>
+            <Link href={href} className={classes.destLink} data-destination>
               <VisuallyHidden>
                 {time ?? NO_TIME}
                 {nextDay && ` (${nextDay.spoken})`}{' '}
@@ -218,7 +218,7 @@ export function ServiceRow({
       ) : (
         <Link href={href} className={classes.row} data-details={details ? true : undefined}>
           {timeCell}{' '}
-          <span className={classes.dest}>
+          <span className={classes.dest} data-destination>
             <VisuallyHidden>{placePrefix}</VisuallyHidden>
             {destination}
             {afterDestination}

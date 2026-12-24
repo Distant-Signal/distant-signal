@@ -396,6 +396,17 @@ used, rather than as a literal in a component.
   orange or yellow: those mean late and disrupted, and a delay badge sits
   beside it. `compact` (under a Platform column header) is the short form
   below `sm`, the column header "Plat".
+- **Boards never cut a destination.** A service row (`ServiceRow` and the
+  Irish, tram and TfL boards in its frame) wraps the destination and the
+  details line, and a long status wraps before the destination has less
+  than 7rem. The station board's destination column keeps a minimum
+  width, so "From" doesn't squeeze "Boardwick" onto two lines, and on a
+  board up to 20rem wide the platform moves under the destination.
+- **Rows keep their status with large text.** Where the text is too big for
+  the width, a row's status goes under the destination and is never pushed
+  off the row. Use a container query: it measures the row's own list, and
+  its rem follows a font size set on `<html>` as well as the browser's
+  default one, which is all a media query's em follows.
 - **Badges are never cut short.** Mantine's Badge ellipsis is off for
   `StatusBadge`, `DelayBadge` and `PlatformBadge` (`globals.css`): a
   badge is as wide as its words, and a layout too narrow for them shortens

@@ -330,6 +330,11 @@ describe('StationBoard', () => {
     expect(visibleText(tba!)).toContain('To be announced');
     expect(box(tba!)).toBeNull();
     expect(none!).toHaveTextContent('No platform information');
+    // Still heard on a narrow board, whose platform is a line under the
+    // destination; the column's dash isn't repeated there.
+    const underDestination = none!.querySelector<HTMLElement>('td:nth-child(2)')!;
+    expect(underDestination).toHaveTextContent('No platform information');
+    expect(visibleText(underDestination)).not.toContain('-');
     expect(box(none!)).toBeNull();
   });
 
@@ -472,7 +477,11 @@ describe('StationBoard arrivals and the board switch', () => {
     const text = visibleText(table);
     expect(text).toContain('Bristol Temple Meads');
     expect(text).toContain('10:20');
-    expect(within(table).getByText('Platform 3, likely')).toBeInTheDocument();
+    // In its own column, and in the line under the origin that replaces the
+    // column on a narrow board.
+    const spoken = within(table).getAllByText('Platform 3, likely');
+    expect(spoken).toHaveLength(2);
+    expect(spoken[0]!.closest('td')).toBe(within(table).getByRole('link').closest('td'));
     expect(within(section).getByRole('link', { name: 'Later trains' })).toHaveAttribute(
       'href',
       '/trains?station=PAD&board=arrivals',

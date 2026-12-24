@@ -31,7 +31,7 @@ export function TransitStopBoard({ board, laterHref }: { board: TransitBoard; la
               <li key={`${departure.tripId}.${departure.platformId}`} data-trip={departure.tripId}>
                 <div className={classes.row} data-details={details ? true : undefined}>
                   <span className={classes.time}>{departureClock(departure.scheduledDeparture)}</span>{' '}
-                  <span className={classes.dest}>
+                  <span className={classes.dest} data-destination>
                     <VisuallyHidden>to </VisuallyHidden>
                     {departure.destination}
                   </span>{' '}

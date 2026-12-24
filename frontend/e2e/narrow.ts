@@ -1,9 +1,13 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 // Checks for small phones, shared by the specs that sweep narrow widths.
 
 /** The small phones the layout must hold at. */
 export const PHONE_WIDTHS = [320, 360, 390] as const;
+
+/** The most a visually hidden box measures: 1px, which is set in rem, so 2px
+ * with 200% text. */
+const HIDDEN_BOX_PX = 2;
 
 /** Elements wider than the viewport that nothing scrolls: content a reader
  * at 400% zoom can't reach without scrolling the page sideways, or that is
@@ -45,12 +49,12 @@ export async function clippedOrOverflowing(page: Page): Promise<string[]> {
 /** Text inside `root` that its own box hides: an ellipsis, a line clamp or a
  * plain clip, and a field whose value is wider than the field. */
 export async function cutText(root: Locator): Promise<string[]> {
-  return root.evaluateAll((roots) => {
+  return root.evaluateAll((roots, hiddenBox) => {
     const out: string[] = [];
     for (const el of roots.flatMap((r) => [r, ...Array.from(r.querySelectorAll('*'))])) {
       const box = el.getBoundingClientRect();
-      // Zero-size or a visually hidden 1px box.
-      if (box.width <= 1 || box.height <= 1) continue;
+      // Zero-size or visually hidden.
+      if (box.width <= hiddenBox || box.height <= hiddenBox) continue;
       const s = getComputedStyle(el);
       const hides = (overflow: string) => overflow === 'hidden' || overflow === 'clip';
       const wide = el.scrollWidth > el.clientWidth + 1;
@@ -64,20 +68,73 @@ export async function cutText(root: Locator): Promise<string[]> {
       if ((wide && hides(s.overflowX)) || (tall && clamped)) out.push(el.textContent.trim().slice(0, 80));
     }
     return out;
-  });
+  }, HIDDEN_BOX_PX);
+}
+
+/** Sets the page's text size on `<html>`: every rem grows, and so do the
+ * breakpoints of container queries. Media queries stay as they were; they
+ * would grow too with the browser's own default font size, which a test can't
+ * set. */
+export async function setTextSize(page: Page, percent: number): Promise<void> {
+  await page.evaluate((size) => {
+    document.documentElement.style.fontSize = `${size}%`;
+  }, percent);
+}
+
+/** Visible text that sticks out of its own row, so that the row's list cuts
+ * it off or the next column covers it. */
+export async function outsideRow(rows: Locator): Promise<string[]> {
+  return rows.evaluateAll((items, hiddenBox) => {
+    const out: string[] = [];
+    for (const item of items) {
+      const box = item.getBoundingClientRect();
+      const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if ((node.textContent ?? '').trim() === '') continue;
+        const parent = node.parentElement?.getBoundingClientRect();
+        if (!parent || parent.width <= hiddenBox) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const text = range.getBoundingClientRect();
+        if (text.width === 0) continue;
+        if (text.left < box.left - 1 || text.right > box.right + 1) out.push((node.textContent ?? '').trim());
+      }
+    }
+    return out;
+  }, HIDDEN_BOX_PX);
+}
+
+/** Runs `check` with `text` in place of what `target` says, on a page that
+ * may render again at any moment: the edit is made afresh for each try, and
+ * a try only counts if the edit was still there at the end of it. */
+export async function withText(target: Locator, text: string, check: () => Promise<void>): Promise<void> {
+  await expect(async () => {
+    const edited = await target.evaluateAll((els, value) => {
+      for (const el of els) {
+        const nodes = Array.from(el.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE);
+        nodes.sort((a, b) => (b.textContent ?? '').length - (a.textContent ?? '').length);
+        if (nodes[0]) nodes[0].textContent = value;
+      }
+      return els.length;
+    }, text);
+    expect(edited).toBeGreaterThan(0);
+    await check();
+    expect((await target.allTextContents()).filter((now) => !now.includes(text))).toEqual([]);
+  }).toPass({ timeout: 15_000 });
 }
 
 /** Words inside `root` split over two lines. A hyphen or a slash is a fair
  * place to break, so the parts either side count as words. */
 export async function brokenWords(root: Locator): Promise<string[]> {
-  return root.evaluateAll((roots) => {
+  return root.evaluateAll((roots, hiddenBox) => {
     const out: string[] = [];
     for (const r of roots) {
       const walker = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
       while (walker.nextNode()) {
         const node = walker.currentNode;
         const parent = node.parentElement;
-        if (!parent || parent.getBoundingClientRect().width <= 1) continue;
+        if (!parent || parent.getBoundingClientRect().width <= hiddenBox) continue;
         for (const match of (node.textContent ?? '').matchAll(/[^\s/-]+/g)) {
           const range = document.createRange();
           range.setStart(node, match.index);
@@ -88,5 +145,5 @@ export async function brokenWords(root: Locator): Promise<string[]> {
       }
     }
     return out;
-  });
+  }, HIDDEN_BOX_PX);
 }

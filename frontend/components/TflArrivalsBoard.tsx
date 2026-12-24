@@ -55,7 +55,7 @@ export function TflArrivalsBoard({ arrivals }: { arrivals: TflStopArrivals }) {
                 }
                 return (
                   <li key={arrival.id} className={classes.row} data-arrival={arrival.id}>
-                    <span className={classes.dest}>
+                    <span className={classes.dest} data-destination>
                       <VisuallyHidden>To </VisuallyHidden>
                       {arrival.destination}
                     </span>

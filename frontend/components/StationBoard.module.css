@@ -1,6 +1,11 @@
 /* The station board: time, destination, platform, status. The operator sits
    under the destination on a phone and has its own column from `sm`. */
 
+/* The container the narrow layout below measures. */
+.board {
+  container-type: inline-size;
+}
+
 .table {
   width: 100%;
   font-variant-numeric: tabular-nums;
@@ -25,8 +30,8 @@
 
 /* Under 24em (a 320px phone, 400% zoom) the table is tighter again: a train
    past midnight has "+1" after its time, which widens the Time column, and
-   the column headings ("Destination", "Platform") were already the widest
-   things in theirs. Narrower padding and smaller headings keep the table
+   the column headings ("Destination") were already the widest things in
+   theirs. Narrower padding and smaller headings keep the table
    inside the page then. */
 @media (max-width: 23.99em) {
   .table th,
@@ -99,8 +104,41 @@
   line-height: 0;
 }
 
+/* `anywhere` lets the column shrink below its longest word, so that a very
+   long one can't push the table past the page, but the table then shrinks it
+   to its heading: "From" is short enough to break "Boardwick". The minimum
+   keeps ordinary words whole. */
 .destination {
+  min-width: 6.5rem;
   overflow-wrap: anywhere;
+}
+
+/* The platform's own column, and the line under the destination that stands
+   in for it when the board is too narrow for four columns and a whole
+   station name: phones up to 360px, or larger text on a wider one (the
+   query's rem follows the page's text size). One shown at a time, as with
+   the operator. */
+.platformInline {
+  display: none;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+}
+
+@container (max-width: 20rem) {
+  .platformColumn {
+    display: none;
+  }
+
+  .platformInline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 4px;
+    align-items: baseline;
+  }
+
+  .destination {
+    min-width: 5.5rem;
+  }
 }
 
 .stationNote {

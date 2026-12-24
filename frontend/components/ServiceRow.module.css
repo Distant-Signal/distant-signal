@@ -3,6 +3,7 @@
    Mantine tokens only; no new colours. */
 
 .list {
+  container-type: inline-size;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -15,10 +16,13 @@
   border-top: 1px solid var(--mantine-color-default-border);
 }
 
-/* Without actions the whole row is the link (a 44px minimum tap target). */
+/* Without actions the whole row is the link (a 44px minimum tap target).
+   The destination is what the row is read for, so it wraps rather than
+   being cut, and keeps 7rem, enough for the longest single words
+   ("Wolverhampton"): a long status wraps before the destination has less. */
 .row {
   display: grid;
-  grid-template-columns: 3.25rem minmax(0, 1fr) auto;
+  grid-template-columns: 3.25rem minmax(7rem, 1fr) auto;
   grid-template-areas:
     'time dest status'
     '. strip strip';
@@ -86,18 +90,14 @@ a.row:focus-visible,
 .dest {
   grid-area: dest;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .destLink {
   display: inline-block;
   min-height: 44px;
-  line-height: 44px;
+  padding-block: 0.6rem;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
   vertical-align: middle;
   color: inherit;
   text-decoration: underline;
@@ -117,7 +117,7 @@ a.row:focus-visible,
 
 .status {
   grid-area: status;
-  white-space: nowrap;
+  text-align: end;
   font-size: var(--mantine-font-size-sm);
 }
 
@@ -126,9 +126,7 @@ a.row:focus-visible,
   min-width: 0;
   font-size: var(--mantine-font-size-xs);
   color: var(--mantine-color-dimmed);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .strip {
@@ -183,7 +181,16 @@ a.row:focus-visible,
   text-decoration: line-through;
 }
 
-/* Phone: one line per row (time, destination, status); the strip is
+@media (max-width: 23.99em) {
+  /* A 320px phone: narrower gaps and padding leave a long status
+     ("Replacement bus") room for its longest word beside those 7rem. */
+  .row {
+    column-gap: 8px;
+    padding-inline: 8px;
+  }
+}
+
+/* Phone: time, destination and status, one line when they fit; the strip is
    collapsed (its text alternative stays for screen readers), rows past
    the phone window are left to the "Later" link, and actions wrap onto a
    line of their own. */
@@ -199,7 +206,7 @@ a.row:focus-visible,
   }
 
   .row[data-actions] {
-    grid-template-columns: 3.25rem minmax(0, 1fr) auto;
+    grid-template-columns: 3.25rem minmax(7rem, 1fr) auto;
     grid-template-areas:
       'time dest status'
       '. actions actions';
@@ -217,22 +224,45 @@ a.row:focus-visible,
     justify-content: flex-start;
   }
 
-  /* With actions (journey-leg candidates) the arrival after the
-     destination is part of the choice, so it wraps under the destination
-     rather than being cut off; the destination itself still truncates. */
-  .row[data-actions] .dest {
-    white-space: normal;
-  }
-
-  .row[data-actions] .destLink {
-    white-space: nowrap;
-  }
-
   .strip {
     display: none;
   }
 
   .beyondPhone {
     display: none;
+  }
+}
+
+/* Large text on a phone (150% at 390px, 125% at 320px): there is no room for
+   the status beside the destination, so it goes on a line of its own under
+   it. A container query measures the list itself, and its rem follows a font
+   size set on <html> as well as the browser's default one; a media query's em
+   follows only the default. */
+@container (max-width: 17rem) {
+  .row,
+  .row[data-details],
+  .row[data-actions],
+  .row[data-actions][data-details] {
+    grid-template-columns: 3.25rem minmax(0, 1fr);
+    grid-template-areas:
+      'time dest'
+      '. status'
+      '. details'
+      '. actions';
+  }
+
+  .status {
+    text-align: start;
+  }
+}
+
+/* 200%: no room beside the time either. */
+@container (max-width: 11.5rem) {
+  .row,
+  .row[data-details],
+  .row[data-actions],
+  .row[data-actions][data-details] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'time' 'dest' 'status' 'details' 'actions';
   }
 }
