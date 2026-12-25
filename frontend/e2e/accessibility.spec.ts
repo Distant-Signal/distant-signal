@@ -950,7 +950,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.route('**/api/Trips/plan?*', (route) => route.fulfill({ status: 500, body: '' }));
       await page.goto(PLAN_URL);
       await page.getByRole('button', { name: 'Find routes' }).click();
-      await expect(page.getByText("Couldn't plan this trip").first()).toBeVisible();
+      await expect(page.getByText("Couldn't plan this journey").first()).toBeVisible();
       await expectNoViolations(page);
     });
 
