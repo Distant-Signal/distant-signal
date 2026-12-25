@@ -100,3 +100,25 @@ test.describe('<main> width matches the nav Container (desktop 1440x900)', () =>
     await expectMainMatchesNavWidth(page);
   });
 });
+
+/** The left edge of the one element `selector` matches. */
+async function contentLeft(page: Page, selector: string): Promise<number> {
+  return page.locator(selector).evaluate((root) => root.getBoundingClientRect().left);
+}
+
+test.describe('the footer lines up with the page content', () => {
+  // A phone, the usual laptop, and two screens wider than the column.
+  for (const width of [390, 1366, 1920, 3440]) {
+    test(`${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/plan');
+      await expect(page.getByRole('contentinfo')).toBeVisible();
+      const heading = await contentLeft(page, 'main h1');
+      const links = await contentLeft(page, 'footer nav[aria-label="Site information"]');
+      expect(links).toBeCloseTo(heading, 0);
+      // The rule above it still spans the window.
+      const footer = await page.locator('footer.siteFooter').boundingBox();
+      expect(footer?.width).toBeCloseTo(await page.evaluate(() => document.documentElement.clientWidth), 0);
+    });
+  }
+});

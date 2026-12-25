@@ -163,8 +163,8 @@ used, rather than as a literal in a component.
 - App shell: skip link → `nav aria-label="Main"` → `<main id="main-content">`
   → footer. Sticky footer via `body { display:flex; min-height:100vh }` and
   `main { flex: 1 }`.
-- Nav and main share `Container size="lg" px={0}` (1140px max) so content
-  edges line up with the bar. The bar is 60px minimum, `px="lg" py="md"`,
+- Nav, main and footer share `Container size="lg" px={0}` (1140px max) and
+  20px of side padding (`lg`), so their content edges line up. The bar is 60px minimum, `px="lg" py="md"`,
   with a bottom border (`--ds-chrome-border`: gray 6 in light, dark 2 in
   dark, 3:1 or better against the page, since the bar's fill is the page
   colour and this rule is what marks it as a region; the footer's top rule
