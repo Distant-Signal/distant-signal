@@ -23,6 +23,28 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 const ALLOWED_TAGS = ['p', 'br', 'strong', 'b', 'em', 'i', 'ul', 'ol', 'li', 'a'];
 const ALLOWED_ATTR = ['href'];
 
+/** Every element under `root` with one of `tags`, as a fixed list, so callers
+ * may change the tree while they go through it.
+ *
+ * Use this and `isInsideLink` here, never `querySelectorAll`, `closest` or
+ * `matches`. On the server all calls share one jsdom window for the life of
+ * the process, and each sanitized fragment is its own document. A document's
+ * first selector query makes jsdom 30 build a selector engine that adds
+ * nine listeners to that window and never removes them, so memory and the
+ * time per call grew with every description rendered (#462). */
+function elementsByTag(root: Element, ...tags: string[]): Element[] {
+  return tags.flatMap((tag) => Array.from(root.getElementsByTagName(tag)));
+}
+
+/** Whether `node` is inside an `<a>`: `closest('a')` without a selector
+ * (see `elementsByTag`). */
+function isInsideLink(node: Node): boolean {
+  for (let el = node.parentElement; el !== null; el = el.parentElement) {
+    if (el.localName === 'a') return true;
+  }
+  return false;
+}
+
 /** The single sanitizer for every incident/disruption description this app
  * renders as HTML — shared by `DisruptionDetail.tsx` (a line's/station's
  * inline issue list) and `app/incidents/[id]/page.tsx` (the incident's own
@@ -98,7 +120,7 @@ const RICH_TEXT_URI_REGEXP = /^(?:https?|mailto|tel):/i;
  * and `ownerDocument` keeps this working under Node's SSR pass, where
  * there is no global `document`. */
 function demoteHeadings(root: Element): void {
-  const headings = root.querySelectorAll('h1, h2, h3, h4, h5, h6');
+  const headings = elementsByTag(root, 'h1', 'h2', 'h3', 'h4', 'h5', 'h6');
   headings.forEach((heading) => {
     const doc = heading.ownerDocument;
     const paragraph = doc.createElement('p');
@@ -124,8 +146,7 @@ function demoteHeadings(root: Element): void {
  * inside another (impossible once DOMPurify has run) are not a concern
  * here. */
 function rewriteRawUrlLinks(root: Element): void {
-  const anchors = root.querySelectorAll('a[href]');
-  anchors.forEach((anchor) => {
+  elementsByTag(root, 'a').forEach((anchor) => {
     const href = anchor.getAttribute('href')?.trim() ?? '';
     const text = anchor.textContent.trim();
     if (href === '' || text !== href) return;
@@ -147,7 +168,9 @@ function rewriteRawUrlLinks(root: Element): void {
  * and only anchors that kept an `href` -- the hook never sets `target` on
  * one whose href was rejected, so an inert wrapper gets no marker. */
 function markNewTabLinks(root: Element): void {
-  root.querySelectorAll('a[href][target="_blank"]').forEach(appendExternalLinkMarker);
+  elementsByTag(root, 'a')
+    .filter((anchor) => anchor.hasAttribute('href') && anchor.getAttribute('target') === '_blank')
+    .forEach(appendExternalLinkMarker);
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -238,7 +261,7 @@ function linkifyPhoneNumbers(root: Element): void {
   const textNodes: Text[] = [];
   let current = walker.nextNode();
   while (current) {
-    if (current.nodeType === 3 && current.parentElement?.closest('a') === null) {
+    if (current.nodeType === 3 && !isInsideLink(current)) {
       textNodes.push(current as unknown as Text);
     }
     current = walker.nextNode();

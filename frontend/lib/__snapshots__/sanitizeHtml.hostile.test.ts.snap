@@ -1,0 +1,141 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`sanitizes <a href="data:text/html,<script>alert(1)</script>">a</a><a href="//evil.example/x">b</a><a href="/x">c</a> 1`] = `
+{
+  "description": "<a>a</a><a href="//evil.example/x" target="_blank" rel="noopener">b [marker]</a><a href="/x" target="_blank" rel="noopener">c [marker]</a>",
+  "richText": "<a>a</a><a>b</a><a>c</a>",
+}
+`;
+
+exports[`sanitizes <a href="https://a.example"><a href="https://b.example">nested</a></a> 1`] = `
+{
+  "description": "<a href="https://a.example" target="_blank" rel="noopener"> [marker]</a><a href="https://b.example" target="_blank" rel="noopener">nested [marker]</a>",
+  "richText": "<a href="https://a.example" target="_blank" rel="noopener"> [marker]</a><a href="https://b.example" target="_blank" rel="noopener">nested [marker]</a>",
+}
+`;
+
+exports[`sanitizes <a href="https://a.example"><h2>0345 077 4224</h2></a> 1`] = `
+{
+  "description": "<a href="https://a.example" target="_blank" rel="noopener">0345 077 4224 [marker]</a>",
+  "richText": "<a href="https://a.example" target="_blank" rel="noopener"><p><strong>0345 077 4224</strong></p> [marker]</a>",
+}
+`;
+
+exports[`sanitizes <a href="https://e.example/" target="_self" rel="opener" onclick="x()" style="x">x</a> 1`] = `
+{
+  "description": "<a href="https://e.example/" target="_blank" rel="noopener">x [marker]</a>",
+  "richText": "<a href="https://e.example/" target="_blank" rel="noopener">x [marker]</a>",
+}
+`;
+
+exports[`sanitizes <a href="javascript:alert(1)">a</a><a href="java&#9;script:alert(1)">b</a><a href="JaVaScRiPt&colon;alert(1)">c</a> 1`] = `
+{
+  "description": "<a>a</a><a>b</a><a>c</a>",
+  "richText": "<a>a</a><a>b</a><a>c</a>",
+}
+`;
+
+exports[`sanitizes <a href="javascript:x"><b>0345 077 4224</b></a> 0345 077 4224 1`] = `
+{
+  "description": "<a><b>0345 077 4224</b></a> 0345 077 4224",
+  "richText": "<a><b>0345 077 4224</b></a> <a href="tel:03450774224">0345 077 4224</a>",
+}
+`;
+
+exports[`sanitizes <form><input name=attributes><input name=parentNode><a href="https://e.example">z</a></form> 1`] = `
+{
+  "description": "<a href="https://e.example" target="_blank" rel="noopener">z [marker]</a>",
+  "richText": "<a href="https://e.example" target="_blank" rel="noopener">z [marker]</a>",
+}
+`;
+
+exports[`sanitizes <form><math><mtext></form><form><mglyph><style></math><img src onerror=alert(1)> 1`] = `
+{
+  "description": "",
+  "richText": "",
+}
+`;
+
+exports[`sanitizes <h1><ul><li><h2>in<h3>x</h3></h2></li></ul></h1> 1`] = `
+{
+  "description": "<ul><li>inx</li></ul>",
+  "richText": "<p><strong><ul><li><p><strong>in</strong></p><p><strong>x</strong></p></li></ul></strong></p>",
+}
+`;
+
+exports[`sanitizes <h2><a href="https://e.example">https://e.example</a> 020 7946 0958</h2> 1`] = `
+{
+  "description": "<a href="https://e.example" target="_blank" rel="noopener">https://e.example [marker]</a> 020 7946 0958",
+  "richText": "<p><strong><a href="https://e.example" target="_blank" rel="noopener" title="https://e.example">e.example [marker]</a> <a href="tel:02079460958">020 7946 0958</a></strong></p>",
+}
+`;
+
+exports[`sanitizes <iframe srcdoc="<script>alert(1)</script>"></iframe><object data="javascript:x"></object><p>y</p> 1`] = `
+{
+  "description": "<p>y</p>",
+  "richText": "<p>y</p>",
+}
+`;
+
+exports[`sanitizes <math><a href="https://e.example">https://e.example</a></math> 1`] = `
+{
+  "description": "",
+  "richText": "",
+}
+`;
+
+exports[`sanitizes <math><mtext><table><mglyph><style><!--</style><img title="--&gt;&lt;img src=1 onerror=alert(1)&gt;"> 1`] = `
+{
+  "description": "",
+  "richText": "",
+}
+`;
+
+exports[`sanitizes <noscript><p title="</noscript><img src=x onerror=alert(1)>"> 1`] = `
+{
+  "description": "<p></p>",
+  "richText": "<p></p>",
+}
+`;
+
+exports[`sanitizes <p><strong><em>open</a></h2><b 1`] = `
+{
+  "description": "<p><strong><em>open</em></strong></p>",
+  "richText": "<p><strong><em>open</em></strong></p>",
+}
+`;
+
+exports[`sanitizes <script>alert(1)</script><p onclick="alert(1)">x</p><img src=x onerror=alert(1)> 1`] = `
+{
+  "description": "<p>x</p>",
+  "richText": "<p>x</p>",
+}
+`;
+
+exports[`sanitizes <select><template><style><!--</template><a href="https://e.example">--></style><img onerror=x src=x></a></select> 1`] = `
+{
+  "description": "",
+  "richText": "",
+}
+`;
+
+exports[`sanitizes <svg onload=alert(1)><a href="javascript:alert(1)"><text>0345 077 4224</text></a></svg> 1`] = `
+{
+  "description": "",
+  "richText": "",
+}
+`;
+
+exports[`sanitizes <svg></p><style><a id="</style><img src=1 onerror=alert(1)>"> 1`] = `
+{
+  "description": "<p></p>"&gt;",
+  "richText": "<p></p>"&gt;",
+}
+`;
+
+exports[`sanitizes <svg><foreignObject><a href="https://e.example">0345 077 4224</a><h2>x</h2></foreignObject></svg> 1`] = `
+{
+  "description": "",
+  "richText": "",
+}
+`;
