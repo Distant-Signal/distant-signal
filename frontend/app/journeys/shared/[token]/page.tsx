@@ -1,8 +1,9 @@
-import { Alert, Stack, Text, Title } from '@mantine/core';
+import { Stack, Text } from '@mantine/core';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getJourney, getJourneyByShareToken, ApiNotFoundError, ApiUnauthorizedError } from '@/lib/api';
 import { JourneyDetailView } from '@/components/JourneyDetailView';
+import { NotFoundPage } from '@/components/NotFoundPage';
 import { FollowJourneyButton } from '@/components/FollowJourneyButton';
 import { getSiteOrigin } from '@/lib/siteOrigin';
 import { createLogger } from '@/lib/logger';
@@ -132,6 +133,16 @@ function journeyStatusPhrase(legs: JourneyLegDetail[]): string {
  * (the root layout's site-wide cards), and not to be indexed. */
 const NO_LINK_METADATA: Metadata = { robots: NOINDEX_NOFOLLOW };
 
+/** What a dead or mistyped link shows. */
+function DeadShareLink() {
+  return (
+    <NotFoundPage
+      title="Link not found"
+      cause="This share link is invalid or has been revoked. Ask whoever shared it for a new one."
+    />
+  );
+}
+
 /** Per-page Open Graph/Twitter/`<title>` metadata for a journey's unlisted
  * share link -- so pasting one into Discord/Slack/iMessage/etc. shows a
  * journey-specific preview rather than generic site metadata. Fetches the
@@ -241,12 +252,7 @@ export default async function SharedJourneyPage({
   }
 
   if (!isValidShareToken(token)) {
-    return (
-      <Stack p="lg" gap="md">
-        <Title order={1}>Link not found</Title>
-        <Alert color="red">This share link is invalid or has been revoked. Ask whoever shared it for a new one.</Alert>
-      </Stack>
-    );
+    return <DeadShareLink />;
   }
 
   let journey;
@@ -254,14 +260,7 @@ export default async function SharedJourneyPage({
     journey = await getJourneyByShareToken(token);
   } catch (err) {
     if (err instanceof ApiNotFoundError) {
-      return (
-        <Stack p="lg" gap="md">
-          <Title order={1}>Link not found</Title>
-          <Alert color="red">
-            This share link is invalid or has been revoked. Ask whoever shared it for a new one.
-          </Alert>
-        </Stack>
-      );
+      return <DeadShareLink />;
     }
     throw err;
   }

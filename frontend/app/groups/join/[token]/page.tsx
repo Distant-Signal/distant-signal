@@ -1,4 +1,5 @@
-import { Alert, Text, Title } from '@mantine/core';
+import { Text, Title } from '@mantine/core';
+import { NotFoundPage } from '@/components/NotFoundPage';
 import { PageColumn } from '@/components/PageColumn';
 import type { Metadata } from 'next';
 import {
@@ -93,6 +94,16 @@ export async function generateMetadata({ params }: { params: Promise<{ token: st
   });
 }
 
+/** What a dead or mistyped link shows. */
+function DeadInviteLink() {
+  return (
+    <NotFoundPage
+      title="Invite link not found"
+      cause="This invite link is invalid or has expired. Ask the group for a new one."
+    />
+  );
+}
+
 /** `/groups/join/{token}` -- confirm-before-join (spec §2.3): resolves the
  * token to a group preview (works whether or not the visitor is logged in
  * -- `getGroupJoinPreview` hits the backend's unauthenticated preview
@@ -125,12 +136,7 @@ export default async function JoinGroupPage({ params }: { params: Promise<{ toke
   const { token } = await params;
 
   if (!isValidInviteToken(token)) {
-    return (
-      <PageColumn width="form">
-        <Title order={1}>Invite link not found</Title>
-        <Alert color="red">This invite link is invalid or has expired. Ask the group for a new one.</Alert>
-      </PageColumn>
-    );
+    return <DeadInviteLink />;
   }
 
   let preview;
@@ -138,12 +144,7 @@ export default async function JoinGroupPage({ params }: { params: Promise<{ toke
     preview = await getGroupJoinPreview(token);
   } catch (err) {
     if (err instanceof ApiNotFoundError) {
-      return (
-        <PageColumn width="form">
-          <Title order={1}>Invite link not found</Title>
-          <Alert color="red">This invite link is invalid or has expired. Ask the group for a new one.</Alert>
-        </PageColumn>
-      );
+      return <DeadInviteLink />;
     }
     throw err;
   }

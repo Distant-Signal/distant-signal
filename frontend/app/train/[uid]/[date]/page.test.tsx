@@ -533,7 +533,7 @@ describe('TrackedTrainByUidPage tracking overlay', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop tracking' }));
     await waitFor(() => screen.getByRole('button', { name: 'Confirm stop tracking' }));
     expect(
-      screen.getByText('This train is shared in 2 groups. Deleting it will remove it from those groups too.'),
+      screen.getByText('This train is shared in 2 groups. It will be removed from those groups too.'),
     ).toBeInTheDocument();
   });
 });
