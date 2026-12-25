@@ -108,6 +108,17 @@ describe('ServiceRow', () => {
     expect(screen.getByRole('listitem')).not.toHaveTextContent('Reason');
   });
 
+  it('gives a reason and a details line one place in the row, the reason first', () => {
+    const { container } = renderRow({
+      train: train({ uid: 'C1', live: { ...live, cancelled: true, cancelReason: 'Points failure' } }),
+      details: 'c2c · Headcode 2Z42',
+    });
+    const reason = container.querySelector('[data-cancel-reason]')!;
+    const details = container.querySelector('[data-row-details]')!;
+    expect(reason.parentElement).toBe(details.parentElement);
+    expect(details.parentElement).toHaveTextContent('Reason: points failure. c2c · Headcode 2Z42');
+  });
+
   it('says "Timetable only" for a bus, with its badge', () => {
     renderRow({ train: train({ uid: 'C1', serviceMode: 'bus', liveTracking: false }) });
     expect(screen.getByRole('link')).toHaveTextContent('Timetable only');
