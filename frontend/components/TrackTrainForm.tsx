@@ -740,9 +740,9 @@ export function TrackTrainForm({
           </>
         ) : (
           <>
-            {/* `wrap="nowrap"` plus the button's own `flexShrink: 0`: without them this
-                `Group` wraps at 390px, orphaning "Now" alone under a full-width picker. */}
-            <Group align="flex-end" gap="xs" wrap="nowrap">
+            {/* The picker asks for 12rem, not its full width, so "Now" stays beside
+                it on a phone and goes under it only with large text. */}
+            <Group align="flex-end" gap="xs">
               <DateTimePicker
                 label="Scheduled departure"
                 placeholder="Pick date and time"
@@ -762,7 +762,7 @@ export function TrackTrainForm({
                 // Same reasoning as the Origin field above -- a cleared
                 // departure is validated by `handleSubmit` itself now, not by
                 // native `required` constraint validation.
-                flex="1 1 auto"
+                flex="1 1 12rem"
               />
               {/* `@mantine/dates`' own `presets` prop (9.5.2) only ever assigns a
                 *date* (`DatePickerPreset['value']` is a bare `DateStringValue`,

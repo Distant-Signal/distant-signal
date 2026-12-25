@@ -180,8 +180,9 @@ export function JourneyGroupSection({ shares }: { shares: JourneyGroupShares }) 
           <List listStyleType="none" spacing="xs" aria-label="Groups this journey is shared with">
             {shared.map((group) => (
               <List.Item key={group.id} w="100%">
-                <Group justify="space-between" wrap="nowrap" gap="xs">
-                  <Group gap="xs" wrap="nowrap" miw={0}>
+                <Group justify="space-between" gap="xs">
+                  {/* "Unshare" goes below only when 8rem doesn't fit beside it. */}
+                  <Group gap="xs" wrap="nowrap" miw={0} flex="1 1 8rem">
                     <Text truncate="end" fw={500}>
                       {group.name}
                     </Text>
@@ -192,7 +193,7 @@ export function JourneyGroupSection({ shares }: { shares: JourneyGroupShares }) 
                   <Button
                     variant="default"
                     size="sm"
-                    h={tokens.button.touch}
+                    mih={tokens.button.touch}
                     aria-label={`Unshare with ${group.name}`}
                     loading={pending.includes(group.id)}
                     onClick={() => void shares.unshare(group.id)}
