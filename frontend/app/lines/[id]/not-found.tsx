@@ -1,5 +1,4 @@
-import { Group, Stack, Title, Text } from '@mantine/core';
-import { TextLink } from '@/components/TextLink';
+import { NotFoundPage } from '@/components/NotFoundPage';
 import { LoginControl } from '@/components/LoginControl';
 import { getSessionOrLoggedOut } from '@/lib/api';
 
@@ -22,26 +21,12 @@ export default async function LineNotFound() {
   const isAnonymous = !session.authenticated;
 
   return (
-    <Stack p="lg" gap="md">
-      {/* order={1}, size="h2": see app/error.tsx's fuller comment on this
-          same pattern -- page-level h1, rendered size unchanged. */}
-      <Title order={1} size="h2">
-        Line not found
-      </Title>
-      <Text c="dimmed">No line matches that ID.</Text>
-      {/* The page previously had no link anywhere on it — a genuine dead
-          end reachable from a stale bookmark or a deleted custom line. */}
-      <Group gap="lg">
-        <TextLink href="/lines" underline="always">
-          Browse all lines
-        </TextLink>
-        {/* Was "Back to your dashboard" -- meaningless to an anonymous
-            visitor, who has none. Neutral wording works for both. */}
-        <TextLink href="/" underline="always">
-          Go to the home page
-        </TextLink>
-        {isAnonymous && <LoginControl underline="always">Log in</LoginControl>}
-      </Group>
-    </Stack>
+    <NotFoundPage
+      title="Line not found"
+      cause="No line matches that ID."
+      wayOut={{ href: '/lines', label: 'Browse all lines' }}
+    >
+      {isAnonymous && <LoginControl underline="always">Log in</LoginControl>}
+    </NotFoundPage>
   );
 }

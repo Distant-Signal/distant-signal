@@ -416,7 +416,7 @@ describe('fetchTripPlan', () => {
     await expect(promise).rejects.toBeInstanceOf(TripPlanError);
     await expect(promise).rejects.toMatchObject({
       status: 500,
-      message: "Couldn't plan this trip. Try again.",
+      message: "Couldn't plan this journey. Try again.",
     });
     await expect(promise).rejects.not.toMatchObject({ message: expect.stringContaining('<html>') });
     expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('fetchTripPlan'), {

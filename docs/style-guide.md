@@ -256,7 +256,8 @@ used, rather than as a literal in a component.
   global `h1` rule in `globals.css`), so a typed or feed name needs nothing
   of its own, in a wrapping row or a `nowrap` one.
 - Error and not-found pages use `<Title order={1} size="h2">`, dimmed
-  explanation, then a way out. The standalone offline page matches.
+  explanation, then a way out (`NotFoundPage` has three). The standalone
+  offline page matches.
 - Never skip heading levels. A small bold label naming a group is still a
   real heading, `<Title order={3} size="sm">`, not bold `Text`.
 - Chart titles inside `TrendsCharts` are sized `h6` by that component and
@@ -1073,7 +1074,7 @@ the site calls itself "an independent, unofficial service".
 | Error (page) | `app/error.tsx`: h1 at h2 size, dimmed cause, "Try again", home link, xs "Reference:" digest | "Couldn't load this page" |
 | Error (inline) | Red Alert, title names the failed action | "Couldn't save your ticket details" |
 | Error (field) | The field's own `error`, in words that say what to do. A refused submit shows every one at once and moves focus to the first (`useFocusFirstInvalid`); none is repeated at the foot of the form. Under the input, or above it (`inputWrapperOrder`) where a button shares the row, so the two stay level. | "Enter a name." |
-| Not found | h1 at h2 size, cause, three always-underlined way-out links | "There's no page at this address." |
+| Not found | `NotFoundPage`, dead share and invite links included: h1 at h2 size, cause, three always-underlined way-out links, the closest to what was asked for first | "There's no page at this address." |
 | Stale / offline | Bottom-centre `Notification loading`, `role="status" aria-live="polite"`. The offline page (`public/offline.html`) shows the last successful load as "Last connected 4 min ago." | "Reconnecting" |
 | Cancelled | Red badge "Cancelled", red Alert on the train page, struck-through platform | "Cancelled: the train no longer calls at this platform" |
 | Unknown | Omit the element or say so plainly; never fabricate | "No status yet" · "(no arrival report received)" |
