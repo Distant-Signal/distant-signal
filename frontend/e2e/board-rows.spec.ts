@@ -86,3 +86,55 @@ for (const width of [320, 390]) {
     }
   });
 }
+
+// A cancelled train with a reason and a details line ("c2c · Headcode 2Z42"):
+// two lines, not one drawn over the other. No train in the seed's search has
+// both, so the search's own answer is marked cancelled on its way back.
+for (const width of [320, 390, 1366]) {
+  test(`a cancelled train's reason and details are apart at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.route('**/api/trains/search?*', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { results: { live: unknown }[] };
+      for (const train of body.results) {
+        train.live = {
+          status: 'cancelled',
+          delayMinutes: 0,
+          delayProvisional: false,
+          cancelled: true,
+          cancelReason: 'Points failure (including no fault found)',
+          lastReportedLocation: null,
+        };
+      }
+      await route.fulfill({ response, json: body });
+    });
+    await gotoOk(page, '/trains?station=ZFA&date=2099-01-05');
+    const row = page.locator('li[data-uid]').first();
+    await expect(row).toContainText('Reason: points failure');
+    await expect(row).toContainText('Headcode');
+    const overlaps = await row.evaluate((el) => {
+      const lines: { text: string; rect: DOMRect }[] = [];
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        // Visually hidden text sits in a box of a pixel or two.
+        if ((walker.currentNode.parentElement?.getBoundingClientRect().width ?? 0) <= 2) continue;
+        for (const rect of Array.from(range.getClientRects())) {
+          if (rect.width > 2) lines.push({ text: walker.currentNode.textContent ?? '', rect });
+        }
+      }
+      return lines.flatMap((a, i) =>
+        lines
+          .slice(i + 1)
+          .filter(
+            (b) =>
+              Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left) > 2 &&
+              Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top) > 4,
+          )
+          .map((b) => `${a.text} / ${b.text}`),
+      );
+    });
+    expect(overlaps).toEqual([]);
+  });
+}
