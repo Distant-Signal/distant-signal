@@ -128,6 +128,36 @@ describe('ListFilterBar focus return', () => {
     close();
     await waitFor(() => expect(button).toHaveFocus());
   });
+
+  it('puts focus back on the Filters button when Escape closes the sheet', async () => {
+    const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      onchange: null,
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- MediaQueryList's type still requires the legacy method
+      addListener: vi.fn(),
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- as above
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      renderWithMantine(
+        <ListFilterBar searchLabel="Find an incident" noun={NOUN} matchCount={1}>
+          <input aria-label="A field" data-autofocus />
+        </ListFilterBar>,
+      );
+      const button = screen.getByRole('button', { name: /Filters/ });
+      fireEvent.click(button);
+      const sheet = await screen.findByRole('dialog', { name: 'Filters' });
+      expect(sheet).toHaveClass('listFilterSheet');
+      fireEvent.keyDown(sheet, { key: 'Escape' });
+      await waitFor(() => expect(button).toHaveFocus());
+    } finally {
+      matchMedia.mockRestore();
+    }
+  });
 });
 
 describe('countLabel', () => {

@@ -151,14 +151,18 @@ export function ListFilterBar({
   children?: ReactNode;
 }) {
   const theme = useMantineTheme();
-  // `undefined` before mount, so the first render (server and client
-  // alike) is the popover branch; by the time anyone can press the button
-  // the real value is in. Only the container differs between the two, not
-  // the button, so nothing in the bar shifts when this resolves.
+  // Read on the browser's first render, not in an effect after it: a press
+  // while the page hydrates would open the popover, then the sheet over it.
+  // Only the open panel's container depends on this, and the panel starts
+  // closed, so the server's markup still matches.
   //
   // A short window gets the sheet too: a phone on its side, or a laptop
   // zoomed in, has no room for a popover under the button.
-  const asSheet = useMediaQuery(`(max-width: calc(${theme.breakpoints.sm} - 0.0625em)), (max-height: 30em)`);
+  const asSheet = useMediaQuery(
+    `(max-width: calc(${theme.breakpoints.sm} - 0.0625em)), (max-height: 30em)`,
+    undefined,
+    { getInitialValueInEffect: false },
+  );
   const reduceMotion = useReducedMotion();
   const [opened, { toggle, close }] = useDisclosure(false);
   const panelId = useId();
@@ -173,8 +177,9 @@ export function ListFilterBar({
   // panel's first focus can land before it records one) the focus the closing
   // panel held fell to the page (keyboard-focus.spec.ts, `/trains` filters,
   // first attempt only; DS-635). Our focus goes first, so Mantine's check
-  // sees that focus has moved and leaves it be. A click outside does not
-  // come through here: it keeps the focus the click gave.
+  // sees that focus has moved and leaves it be. A click outside the
+  // popover does not come through here: it keeps the focus the click gave.
+  // The sheet covers the page, so every way of closing it does.
   function closeAndReturnFocus() {
     close();
     window.setTimeout(() => triggerRef.current?.focus({ preventScroll: true }), 0);
@@ -336,7 +341,7 @@ export function ListFilterBar({
       {hasPanel && (
         <Drawer
           opened={opened && asSheet}
-          onClose={close}
+          onClose={closeAndReturnFocus}
           position="bottom"
           title="Filters"
           transitionProps={transitionProps}
