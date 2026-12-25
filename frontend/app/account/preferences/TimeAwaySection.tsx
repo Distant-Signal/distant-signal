@@ -95,8 +95,11 @@ export function TimeAwaySection({ initial }: { initial: TimeAwayPeriod[] }) {
       ) : (
         <Stack gap="xs" component="ul" className="ds-plain-list">
           {periods.map((period) => (
-            <Group key={timeAwayRef(period)} component="li" justify="space-between" wrap="nowrap" gap="sm">
-              <Text size="sm">{timeAwayLabel(period)}</Text>
+            <Group key={timeAwayRef(period)} component="li" justify="space-between" gap="sm">
+              {/* "Delete" goes below only when 8rem of text doesn't fit beside it. */}
+              <Text size="sm" flex="1 1 8rem">
+                {timeAwayLabel(period)}
+              </Text>
               <Button
                 size="compact-sm"
                 variant="subtle"

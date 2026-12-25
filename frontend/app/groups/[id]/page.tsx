@@ -370,7 +370,7 @@ function MemberRow({
     // the two ~36px action buttons get their own line rather than wrapping
     // on top of each other, crushed against the name.
     <div className="groupMemberRow">
-      <Group gap="xs" wrap="nowrap">
+      <Group gap="xs">
         <Text>{label}</Text>
         {/* Marks which row is the viewer's own -- especially needed for a
             placeholder-rendered member ("A member (#a1b2c3)") trying to

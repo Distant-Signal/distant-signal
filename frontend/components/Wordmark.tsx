@@ -30,12 +30,15 @@ export function SignalMark({ size = 24 }: { size?: number }) {
  * 24px mark beside 16px/700 type: the nav bar's height is its tallest
  * control (28px), so this keeps the bar at 61px. `data-site-title` is the
  * pride mode hook in `globals.css` (the name turns into the flag's
- * gradient); it stays on the text only, never the mark. Server-renderable. */
+ * gradient); it stays on the text only, never the mark. The name wraps when
+ * a row of its own is still too narrow for it (a 320px phone with 200%
+ * text), where one line would make every page scroll sideways.
+ * Server-renderable. */
 export function Wordmark() {
   return (
     <Group gap={8} wrap="nowrap" align="center">
       <SignalMark size={24} />
-      <Text fw={700} data-site-title className="ds-nowrap">
+      <Text fw={700} data-site-title>
         Distant Signal
       </Text>
     </Group>
