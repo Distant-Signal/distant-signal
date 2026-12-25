@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { legProgressIndex, legStopRange } from './legStopRange';
+import { legProgressIndex, legStopRange, rangeAmong, servedLegCalls } from './legStopRange';
 import type { JourneyStop } from './types';
 import { JOURNEY_STOP_DEFAULTS } from '@/test/apiDefaults';
 
@@ -214,5 +214,31 @@ describe('legProgressIndex', () => {
   it('is complete at or past the alighting stop', () => {
     expect(legProgressIndex(5, range)).toEqual({ index: 3, phase: 'after' });
     expect(legProgressIndex(8, range)).toEqual({ index: 3, phase: 'after' });
+  });
+});
+
+describe('the calls the api serves', () => {
+  const loop = route('EUS', 'MKC', 'BHM', 'MKC', 'EUS');
+  const calls = (boardStop: number, alightStop: number) => ({
+    calls: { boardStop, alightStop, departure: null, arrival: null },
+  });
+
+  it('are the range, over the calls the stations alone would give', () => {
+    expect(legStopRange(loop, 'MKC', 'EUS')).toEqual({ start: 3, end: 4 });
+    expect(legStopRange(loop, 'MKC', 'EUS', null, servedLegCalls(calls(1, 4), loop))).toEqual({ start: 1, end: 4 });
+  });
+
+  it('say nothing when absent, or when they do not fit the stops', () => {
+    expect(servedLegCalls({ calls: null }, loop)).toBeNull();
+    expect(servedLegCalls(calls(1, 4), null)).toBeNull();
+    expect(servedLegCalls(calls(1, 5), loop)).toBeNull();
+    expect(servedLegCalls(calls(3, 3), loop)).toBeNull();
+  });
+
+  it('are renumbered for the stops shown', () => {
+    const shown = loop.filter((_, index) => index !== 2);
+    expect(rangeAmong({ start: 1, end: 4 }, loop, shown)).toEqual({ start: 1, end: 3 });
+    expect(rangeAmong({ start: 2, end: 4 }, loop, shown)).toBeNull();
+    expect(rangeAmong(null, loop, shown)).toBeNull();
   });
 });

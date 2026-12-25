@@ -713,6 +713,7 @@ describe('JourneyLegCard: Edit search', () => {
         legDestinationCrs: 'YRK',
         legDestinationArrival: '12:28',
         legDestinationArrivalDayOffset: 0,
+        dayOffset: 0,
         operator: null,
       },
     ],
@@ -855,6 +856,8 @@ describe('JourneyLegCard: Edit search', () => {
     expect(JSON.parse(String(picks[0]?.[1]?.body))).toEqual({
       trainUid: 'C11052',
       serviceDate: '2026-09-22',
+      bookedDeparture: '2026-09-22T09:32:00.000Z',
+      bookedArrival: '2026-09-22T11:28:00.000Z',
       search: {
         originCrs: 'KGX',
         destinationCrs: 'YRK',
@@ -977,6 +980,8 @@ describe('JourneyLegCard: Edit search', () => {
     expect(JSON.parse(String(calls(fetchMock, '/train')[0]?.[1]?.body))).toEqual({
       trainUid: 'C11052',
       serviceDate: '2026-09-22',
+      bookedDeparture: '2026-09-22T09:32:00.000Z',
+      bookedArrival: '2026-09-22T11:28:00.000Z',
     });
   });
 

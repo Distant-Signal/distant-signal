@@ -608,3 +608,26 @@ describe('legExpectedArrivalInstant on an arrived leg (DS-952)', () => {
     expect(legExpectedArrivalInstant(withActual)).toBe('2026-09-22T23:19:00Z');
   });
 });
+
+describe('a leg on a train that calls twice at its stations', () => {
+  const stop = (crs: string, overrides: Partial<JourneyStop>): JourneyStop =>
+    ({ ...JOURNEY_STOP_DEFAULTS, crs, name: crs, ...overrides }) as JourneyStop;
+  const twice = trackedState({
+    journeyStops: [
+      stop('WAT', { scheduledDeparture: '2026-09-22T09:31:00Z' }),
+      stop('CLJ', { scheduledArrival: '2026-09-22T10:00:00Z' }),
+      stop('WAT', { scheduledDeparture: '2026-09-22T10:11:00Z' }),
+      stop('CLJ', { scheduledArrival: '2026-09-22T10:40:00Z' }),
+    ],
+  });
+
+  it('leaves and arrives at the calls the api serves', () => {
+    const calls = { boardStop: 2, alightStop: 3, departure: null, arrival: null };
+    const picked = leg({ trackedTrainState: twice, calls });
+    expect(legExpectedDepartureInstant(picked)).toBe('2026-09-22T10:11:00Z');
+    expect(legExpectedArrivalInstant(picked)).toBe('2026-09-22T10:40:00Z');
+    const unsaid = leg({ trackedTrainState: twice });
+    expect(legExpectedDepartureInstant(unsaid)).toBe('2026-09-22T09:31:00Z');
+    expect(legExpectedArrivalInstant(unsaid)).toBe('2026-09-22T10:00:00Z');
+  });
+});

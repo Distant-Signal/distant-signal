@@ -16,7 +16,7 @@ import { CancellationNotice } from './CancellationNotice';
 import { trainCancellation } from '@/lib/cancellation';
 import { consistentDueAt, legArrivalLabel, trainLeftNote, trainRanOnNote, type LegArrival } from '@/lib/legArrival';
 import { stopDisplayArrival } from '@/lib/stopTimes';
-import { legStopRange } from '@/lib/legStopRange';
+import { legStopRange, rangeAmong, type LegStopRange } from '@/lib/legStopRange';
 import { trainPosition } from '@/lib/trainPosition';
 import { mayStillBeWaiting } from '@/lib/waitingForReport';
 
@@ -55,6 +55,7 @@ export function TrainJourney({
   skippedCrs,
   legOriginCrs,
   legDestinationCrs,
+  legCalls,
   legArrival,
   notes,
 }: {
@@ -83,6 +84,10 @@ export function TrainJourney({
    * `JourneyTimeline`'s `legDestinationCrs`, see that prop's own doc
    * comment. */
   legDestinationCrs?: string | null | undefined;
+  /** The calls the api says the leg boards and ends at, in
+   * `state.journeyStops` (`servedLegCalls`), on a train that calls at one of
+   * its stations twice. */
+  legCalls?: LegStopRange | null | undefined;
   /** Set when the api says the passenger has got to this leg's own
    * destination: the leg reads as arrived, with its final delay there,
    * whatever the whole train is doing or did later (cancelled, still
@@ -127,9 +132,13 @@ export function TrainJourney({
   // Once the leg has arrived it ends at the call the api's arrival is from,
   // which on a train that calls there twice may be the second.
   const reportedArrival = legArrival && { arrivedAt: legArrival === 'unknown' ? null : legArrival.arrivedAt };
+  const servedCalls =
+    legCalls && state.journeyStops && visibleJourneyStops
+      ? rangeAmong(legCalls, state.journeyStops, visibleJourneyStops)
+      : null;
   const legRange =
     visibleJourneyStops && (legOriginCrs || legDestinationCrs)
-      ? legStopRange(visibleJourneyStops, legOriginCrs, legDestinationCrs, reportedArrival)
+      ? legStopRange(visibleJourneyStops, legOriginCrs, legDestinationCrs, reportedArrival, servedCalls)
       : null;
   const positionIndex =
     legRange && visibleJourneyStops

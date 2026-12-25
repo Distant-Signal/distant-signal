@@ -75,6 +75,15 @@ export function londonWallClockToUtc(value: string): Date {
   return dayjs.tz(value, LONDON_TZ).toDate();
 }
 
+/** A timetabled clock time as a UTC instant: `time` (`'HH:MM'` or
+ * `'HH:MM:SS'`), London time, `dayOffset` days after `serviceDate`. The day
+ * is moved before the time is read, so a time after midnight is right on the
+ * night the clocks change. `null` when it doesn't parse. */
+export function timetableInstant(serviceDate: string, time: string, dayOffset: number): Dayjs | null {
+  const instant = dayjs.tz(`${addCalendarDays(serviceDate, dayOffset)} ${time}`, LONDON_TZ);
+  return instant.isValid() ? instant : null;
+}
+
 /** The first instant of London calendar day `dateOnly` (`'YYYY-MM-DD'`), as
  * an ISO string. FE-5: `new Date('YYYY-MM-DD')` is UTC midnight, which in
  * BST is 01:00 London -- the wrong day boundary for a product that groups

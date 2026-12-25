@@ -37,6 +37,7 @@ const CANDIDATES_FIXTURE = {
       legDestinationCrs: 'SWI',
       legDestinationArrival: '11:08',
       legDestinationArrivalDayOffset: 0,
+      dayOffset: 0,
       operator: null,
     },
     {
@@ -49,6 +50,7 @@ const CANDIDATES_FIXTURE = {
       legDestinationCrs: 'SWI',
       legDestinationArrival: '11:38',
       legDestinationArrivalDayOffset: 0,
+      dayOffset: 0,
       operator: 'GW',
     },
   ],
@@ -382,6 +384,7 @@ describe('JourneyLegCandidates', () => {
                   scheduled: '23:40',
                   legDestinationArrival: '02:15',
                   legDestinationArrivalDayOffset: 1,
+                  dayOffset: 0,
                 },
               ],
               nextCursor: null,
@@ -441,7 +444,12 @@ describe('JourneyLegCandidates', () => {
         expect.objectContaining({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ trainUid: 'C11052', serviceDate: '2026-09-22' }),
+          body: JSON.stringify({
+            trainUid: 'C11052',
+            serviceDate: '2026-09-22',
+            bookedDeparture: '2026-09-22T09:32:00.000Z',
+            bookedArrival: '2026-09-22T10:08:00.000Z',
+          }),
         }),
       );
     });
@@ -471,6 +479,88 @@ describe('JourneyLegCandidates', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(sentence);
     expect(onPicked).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['one train', [{ ...CANDIDATES_FIXTURE.results[0], scheduled: '10:44' }]],
+    ['none', []],
+  ])('loads the list again when the timetable has changed under a pick (%s left)', async (_, left) => {
+    let loads = 0;
+    vi.stubGlobal(
+      'fetch',
+      mockFetchByUrl({
+        candidates: () => {
+          loads += 1;
+          const results = loads === 1 ? CANDIDATES_FIXTURE.results : left;
+          return new Response(JSON.stringify({ results, nextCursor: null }), { status: 200 });
+        },
+        train: () => new Response("Train C11052 doesn't make those stops at those times.", { status: 422 }),
+      }),
+    );
+    renderWithMantine(<JourneyLegCandidates journeyId="1" legId="2" serviceDate="2026-09-22" onPicked={onPicked} />);
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Track this train/ }))[0]!);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Train C11052 doesn't make those stops at those times. The timetable may have changed, so this list is now up to date.",
+    );
+    expect(loads).toBe(2);
+    expect(screen.queryAllByRole('button', { name: /^Track this train/ })).toHaveLength(left.length);
+    expect(screen.queryAllByRole('button', { name: /^Track this train: 10:44/ })).toHaveLength(left.length);
+  });
+
+  it('loads the list again even when "Load more" finishes during the refused pick', async () => {
+    const page = (results: object[], nextCursor: string | null) =>
+      new Response(JSON.stringify({ results, nextCursor }), { status: 200 });
+    const [first, second] = CANDIDATES_FIXTURE.results;
+    let finishMore = (_: Response): void => {};
+    let finishPick = (_: Response): void => {};
+    let loads = 0;
+    vi.stubGlobal(
+      'fetch',
+      mockFetchByUrl({
+        candidates: () => {
+          loads += 1;
+          if (loads === 1) return page([first!], 'C1');
+          if (loads === 2) return new Promise<Response>((resolve) => (finishMore = resolve));
+          return page([{ ...first, scheduled: '10:44' }], null);
+        },
+        train: () => new Promise<Response>((resolve) => (finishPick = resolve)),
+      }),
+    );
+    renderWithMantine(<JourneyLegCandidates journeyId="1" legId="2" serviceDate="2026-09-22" onPicked={onPicked} />);
+    const button = await screen.findByRole('button', { name: /^Track this train/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    fireEvent.click(button);
+    finishMore(page([second!], null));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Track this train/ })).toHaveLength(2));
+    finishPick(new Response("Train C11052 doesn't make those stops at those times.", { status: 422 }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('so this list is now up to date.');
+    expect(screen.getAllByRole('button', { name: /^Track this train/ })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /^Track this train: 10:44/ })).toBeInTheDocument();
+  });
+
+  it('says to reload when the list cannot be loaded again after a refused pick', async () => {
+    let loads = 0;
+    vi.stubGlobal(
+      'fetch',
+      mockFetchByUrl({
+        candidates: () => {
+          loads += 1;
+          return new Response(JSON.stringify(CANDIDATES_FIXTURE), { status: loads === 1 ? 200 : 500 });
+        },
+        train: () => new Response("Train C11052 doesn't make those stops at those times.", { status: 422 }),
+      }),
+    );
+    renderWithMantine(<JourneyLegCandidates journeyId="1" legId="2" serviceDate="2026-09-22" onPicked={onPicked} />);
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Track this train/ }))[0]!);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The timetable may have changed. Reload the page and try again.',
+    );
+    expect(screen.getAllByRole('button', { name: /^Track this train/ })).toHaveLength(
+      CANDIDATES_FIXTURE.results.length,
+    );
   });
 
   it('renders the "Search manually" fallback link when there are no candidates', async () => {
@@ -960,6 +1050,7 @@ describe('JourneyLegCandidates: earlier trains and the current one', () => {
     legDestinationCrs: 'SWI',
     legDestinationArrival: arrival,
     legDestinationArrivalDayOffset: 0,
+    dayOffset: 0,
     operator: null,
   });
   const EARLIER = [row('E0950', '09:50', '10:20'), row('E1010', '10:10', '10:40')];
@@ -1182,7 +1273,12 @@ describe('JourneyLegCandidates: earlier trains and the current one', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Track this train: 09:50/ }));
     await waitFor(() => expect(onPicked).toHaveBeenCalledTimes(1));
     const post = fetchMock.mock.calls.find((call) => call[1]?.method === 'POST');
-    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ trainUid: 'E0950', serviceDate: '2026-09-22' });
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({
+      trainUid: 'E0950',
+      serviceDate: '2026-09-22',
+      bookedDeparture: '2026-09-22T08:50:00.000Z',
+      bookedArrival: '2026-09-22T09:20:00.000Z',
+    });
   });
 
   it('keeps the earlier trains when the next page is loaded, and does not ask for them again', async () => {
@@ -1204,5 +1300,78 @@ describe('JourneyLegCandidates: earlier trains and the current one', () => {
       '/api/Journeys/1/legs/2/candidates?earlier=3',
       '/api/Journeys/1/legs/2/candidates?after=C1',
     ]);
+  });
+});
+
+describe('JourneyLegCandidates: a train that calls at the station twice', () => {
+  const onPicked = vi.fn();
+  const row = (scheduled: string, arrival: string | undefined) => ({
+    ...CANDIDATES_FIXTURE.results[0],
+    uid: 'T0001',
+    scheduled,
+    legDestinationArrival: arrival,
+  });
+
+  function stub(rows: object[], train: () => Response | Promise<Response>) {
+    const fetchMock = mockFetchByUrl({
+      candidates: () => new Response(JSON.stringify({ results: rows, nextCursor: null }), { status: 200 }),
+      train,
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+  const pickBody = (fetchMock: ReturnType<typeof stub>): unknown =>
+    JSON.parse(String(fetchMock.mock.calls.find(([input]) => String(input).endsWith('/train'))?.[1]?.body));
+
+  beforeEach(() => {
+    onPicked.mockClear();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('sends the times of the row picked, and only that row shows it is loading', async () => {
+    const fetchMock = stub([row('10:31', '11:00'), row('11:11', '11:40')], () => new Promise<Response>(() => {}));
+    renderWithMantine(<JourneyLegCandidates journeyId="1" legId="2" serviceDate="2026-09-22" onPicked={onPicked} />);
+    const second = await screen.findByRole('button', { name: /^Track this train: 11:11/ });
+    fireEvent.click(second);
+
+    await waitFor(() => expect(second).toHaveAttribute('data-loading', 'true'));
+    expect(screen.getByRole('button', { name: /^Track this train: 10:31/ })).not.toHaveAttribute('data-loading');
+    expect(pickBody(fetchMock)).toEqual({
+      trainUid: 'T0001',
+      serviceDate: '2026-09-22',
+      bookedDeparture: '2026-09-22T10:11:00.000Z',
+      bookedArrival: '2026-09-22T10:40:00.000Z',
+    });
+  });
+
+  it('sends neither time when the row has no arrival', async () => {
+    const fetchMock = stub([row('10:31', undefined)], () => new Response('{}', { status: 200 }));
+    renderWithMantine(<JourneyLegCandidates journeyId="1" legId="2" serviceDate="2026-09-22" onPicked={onPicked} />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Track this train: 10:31/ }));
+    await waitFor(() => expect(onPicked).toHaveBeenCalledTimes(1));
+    expect(pickBody(fetchMock)).toEqual({ trainUid: 'T0001', serviceDate: '2026-09-22' });
+  });
+
+  it('marks only the row of the calls the leg is on', async () => {
+    stub([row('10:31', '11:00'), row('11:11', '11:40')], () => new Response('{}', { status: 200 }));
+    renderWithMantine(
+      <JourneyLegCandidates
+        journeyId="1"
+        legId="2"
+        serviceDate="2026-09-22"
+        currentUid="T0001"
+        currentCalls={{
+          boardStop: 3,
+          alightStop: 4,
+          departure: '2026-09-22T10:11:00Z',
+          arrival: '2026-09-22T10:40:00Z',
+        }}
+        onPicked={onPicked}
+      />,
+    );
+    expect(await screen.findByRole('button', { name: /^Track this train: 10:31/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Track this train: 11:11/ })).not.toBeInTheDocument();
   });
 });

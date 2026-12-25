@@ -1589,6 +1589,39 @@ describe('a leg that ends before the train does', () => {
     delayBasis: 'public' as const,
   };
 
+  it('draws the calls the api says the leg is on, numbered in the whole stop list', () => {
+    const call = (crs: string, name: string, overrides: Partial<JourneyStop> = {}): JourneyStop => ({
+      ...(stops[0] as JourneyStop),
+      crs,
+      name,
+      tiploc: null,
+      kind: 'Intermediate',
+      ...overrides,
+    });
+    const loop = [
+      call('EUS', 'London Euston', { kind: 'Origin' }),
+      call('WFJ', 'Watford Junction', { passingPoint: true }),
+      call('MKC', 'Milton Keynes Central'),
+      call('BHM', 'Birmingham New Street'),
+      call('MKC', 'Milton Keynes Central'),
+      call('STA', 'Stafford', { kind: 'Terminate' }),
+    ];
+    const view = (legCalls: { start: number; end: number } | null) => (
+      <TrainJourney
+        state={onward({ status: 'en_route', journeyStops: loop })}
+        legOriginCrs="MKC"
+        legDestinationCrs="STA"
+        legCalls={legCalls}
+      />
+    );
+    const { unmount } = renderWithMantine(view(null));
+    // The stations alone give the shortest ride: from the second call.
+    expect(screen.queryByText(/Birmingham New Street/)).not.toBeInTheDocument();
+    unmount();
+    renderWithMantine(view({ start: 2, end: 5 }));
+    expect(screen.getAllByText(/Birmingham New Street/).length).toBeGreaterThan(0);
+  });
+
   it('says which time the arrival is, what it was due, and the leg early or late', () => {
     renderWithMantine(
       <TrainJourney

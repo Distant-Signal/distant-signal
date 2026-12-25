@@ -21,6 +21,7 @@ import { LegTicketDetails } from './LegTicketDetails';
 import { useRemindPick } from './UsualTrainContext';
 import { isUntrackedLeg, type UntrackedLegNeighbours } from '@/lib/untrackedLeg';
 import { legEndpointName, legRouteAndTime } from '@/lib/journeyLegLabel';
+import { servedLegCalls } from '@/lib/legStopRange';
 import { formatDate } from '@/lib/dateFormat';
 import { routeLabel, stationLabel } from '@/lib/stationLabel';
 import { legSearchPrefill, remindPickSearch, type LegSearch } from '@/lib/legSearch';
@@ -299,7 +300,7 @@ export function JourneyLegCard({
     leg.legSkip?.destinationSkipped ? leg.destinationCrs : null,
   ].filter((crs): crs is string => crs !== null);
 
-  const title = legRouteAndTime(leg.originCrs, leg.destinationCrs, state.journeyStops, state);
+  const title = legRouteAndTime(leg.originCrs, leg.destinationCrs, state.journeyStops, state, leg.calls);
 
   return (
     <Card withBorder>
@@ -386,6 +387,7 @@ export function JourneyLegCard({
           skippedCrs={skippedCrs}
           legOriginCrs={leg.originCrs}
           legDestinationCrs={leg.destinationCrs}
+          legCalls={servedLegCalls(leg, state.journeyStops)}
           legArrival={
             legArrivalKnown(leg)
               ? {
@@ -451,6 +453,11 @@ export function JourneyLegCard({
       </Stack>
     </Card>
   );
+}
+
+/** Whether `search` is between other stations than the leg's own. */
+function searchesOtherStations(search: LegSearch | null, leg: JourneyLegDetail): boolean {
+  return search !== null && (search.originCrs !== leg.originCrs || search.destinationCrs !== leg.destinationCrs);
 }
 
 /** How many trains from before the search "Change train" lists. */
@@ -535,6 +542,8 @@ function LegTrainPicker({
         // "Change train" (a train is picked) also lists the trains just
         // before the search, marking the one the leg is on.
         currentUid={leg.trackedTrainState?.trainUid ?? null}
+        // The calls are at the leg's own stations, not an edited search's.
+        currentCalls={searchesOtherStations(search, leg) ? null : leg.calls}
         earlier={leg.trackedTrainState ? EARLIER_TRAINS : 0}
         onEditSearch={() => setEditing(true)}
         onPicked={onPicked}
