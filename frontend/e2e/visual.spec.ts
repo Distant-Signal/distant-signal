@@ -610,6 +610,7 @@ for (const scheme of SCHEMES) {
           await expect(page.locator('h1').first()).toBeVisible();
 
           await expect(page).toHaveScreenshot(`${name}-${scheme}-${width}.png`, {
+            ...(/^transit-(line|tfl-line|tfl-branch)$/.test(name) ? { maxDiffPixelRatio: 0, threshold: 0 } : {}),
             fullPage: true,
             animations: 'disabled',
             caret: 'hide',
