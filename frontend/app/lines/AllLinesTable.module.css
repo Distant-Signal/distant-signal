@@ -16,3 +16,47 @@
 .dimmed {
   color: var(--mantine-color-dimmed);
 }
+
+/* "Lines to watch" and "All other lines", each the first row of its group. */
+.groupHeading {
+  padding-top: var(--mantine-spacing-lg);
+}
+
+/* The sort button, with the "Some lines have changed." notice beside it. */
+.orderBar {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+
+.orderNotice {
+  --text-fz: var(--mantine-font-size-sm);
+  --text-lh: var(--mantine-line-height-sm);
+}
+
+/* No room beside the button on a phone, so the notice goes under it, in the
+   gap above the table: the negative margin takes that gap back, so there is
+   no blank line while there is nothing to say. */
+@media (max-width: $mantine-breakpoint-sm) {
+  .orderBar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin-bottom: calc(var(--mantine-spacing-md) * -1);
+  }
+
+  .orderNotice {
+    --text-fz: var(--mantine-font-size-xs);
+    --text-lh: var(--mantine-line-height-xs);
+  }
+}
+
+/* As wide as the notice that takes its place, but blank. Generated content,
+   so a search for the words finds only the real notice. */
+.orderNoticeRoom {
+  visibility: hidden;
+}
+
+.orderNoticeRoom::before {
+  content: attr(data-notice);
+}

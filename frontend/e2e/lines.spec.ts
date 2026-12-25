@@ -78,7 +78,7 @@ for (const width of [320, 360, 390]) {
     expect(fit.table).toBeLessThanOrEqual(fit.wrapper + 1);
     expect(fit.page).toBeLessThanOrEqual(1);
     await expect(page.getByRole('columnheader', { name: 'Pin' })).toBeInViewport({ ratio: 1 });
-    await expect(page.getByRole('row').nth(1).getByRole('button').last()).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('tbody tr:has(a)').first().getByRole('button').last()).toBeInViewport({ ratio: 1 });
   });
 }
 
@@ -92,6 +92,41 @@ test('the column headers stick under the search bar', async ({ page }) => {
   }));
   expect(Math.abs(headTop - barBottom)).toBeLessThan(1);
   await expect(page.getByRole('columnheader', { name: /Name/ })).toBeInViewport();
+});
+
+for (const width of [320, 390, 1366]) {
+  test(`at ${width}px the room for the order notice is one line, with no blank line above the table`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/lines?sort=name');
+    // The longer of the button's two labels.
+    const button = page.getByRole('button', { name: 'Show lines to watch first' });
+    await expect(button).toBeVisible();
+    const { room, gap } = await button.evaluate((element) => ({
+      room: element.nextElementSibling!.getBoundingClientRect().height,
+      gap: document.querySelector('table')!.getBoundingClientRect().top - element.getBoundingClientRect().bottom,
+    }));
+    expect(room).toBeGreaterThan(10);
+    expect(room).toBeLessThan(24);
+    expect(gap).toBeLessThan(24);
+  });
+}
+
+test('the lines to watch come first, and A to Z survives a reload', async ({ page }) => {
+  await page.goto('/lines');
+  const firstGroup = page.locator('tbody').first();
+  await expect(firstGroup.locator('th[scope="rowgroup"]')).toHaveText(/^Lines to watch \(\d+\)$/);
+  await expect(firstGroup.getByRole('link', { name: 'LNER East Coast Main Line' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Sort A to Z' }).click();
+  await expect(page).toHaveURL(/[?&]sort=name(&|$)/);
+  await expect(page.locator('th[scope="rowgroup"]')).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByRole('columnheader', { name: /Name/ })).toHaveAttribute('aria-sort', 'ascending');
+  await page.getByRole('button', { name: 'Show lines to watch first' }).click();
+  await expect(page.locator('th[scope="rowgroup"]')).toHaveCount(2);
 });
 
 test('the tab title follows the search', async ({ page }) => {

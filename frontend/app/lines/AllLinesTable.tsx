@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, memo, useId, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Box,
   Chip,
@@ -29,6 +29,7 @@ import {
   severityGroupLabel,
   SEVERITY_GROUPS_BY_RANK,
   isSeverityGroup,
+  isGoodSeverity,
   type SeverityGroup,
 } from '@/lib/severity';
 import {
@@ -52,10 +53,13 @@ import classes from './AllLinesTable.module.css';
 const LINE_NOUN: ListNoun = { one: 'line', other: 'lines' };
 
 type SortField = 'name' | 'status' | 'avgDelay' | 'cancelled';
+/** A column sort. `null` where one is optional means the list's own order:
+ * the lines to watch first, worst first, then every other line A to Z. */
 interface SortState {
   field: SortField;
   direction: 'asc' | 'desc';
 }
+const A_TO_Z: SortState = { field: 'name', direction: 'asc' };
 
 /** Feather-style chevrons: up, down, or both stacked for an unsorted
  * column. 12px, `currentColor`, decorative. */
@@ -93,8 +97,15 @@ function SortGlyph({ field, sort }: { field: SortField; sort: SortState | null }
   );
 }
 
-function ariaSort(field: SortField, sort: SortState | null): 'ascending' | 'descending' | 'none' {
+/** `other` while a refresh has left the rows out of order: neither
+ * "ascending" nor "descending" is then true of the column. */
+function ariaSort(
+  field: SortField,
+  sort: SortState | null,
+  isOld: boolean,
+): 'ascending' | 'descending' | 'other' | 'none' {
   if (sort?.field !== field) return 'none';
+  if (isOld) return 'other';
   return sort.direction === 'asc' ? 'ascending' : 'descending';
 }
 
@@ -206,18 +217,27 @@ const groupChipLabel = severityGroupLabel;
 export const LINES_QUERY_PARAM = 'q';
 export const LINES_OPERATOR_PARAM = 'operator';
 export const LINES_STATUS_GROUP_PARAM = 'statusGroup';
+/** `?sort=name` is the plain A to Z order. Anything else, or nothing, is the
+ * list's own order. The other column sorts are not kept in the URL. */
+export const LINES_SORT_PARAM = 'sort';
+export const LINES_SORT_BY_NAME = 'name';
 
 /** The current URL with the filter params replaced by `state`, leaving any
  * other params alone. */
 export function linesFilterUrl(
   current: string,
-  state: { query: string; operators: readonly string[]; statusGroup: SeverityGroup | null },
+  state: { query: string; operators: readonly string[]; statusGroup: SeverityGroup | null; aToZ: boolean },
 ): string {
-  return replaceUrlParams(current, [LINES_QUERY_PARAM, LINES_OPERATOR_PARAM, LINES_STATUS_GROUP_PARAM], {
-    [LINES_QUERY_PARAM]: state.query.trim(),
-    [LINES_OPERATOR_PARAM]: state.operators,
-    [LINES_STATUS_GROUP_PARAM]: state.statusGroup,
-  });
+  return replaceUrlParams(
+    current,
+    [LINES_QUERY_PARAM, LINES_OPERATOR_PARAM, LINES_STATUS_GROUP_PARAM, LINES_SORT_PARAM],
+    {
+      [LINES_QUERY_PARAM]: state.query.trim(),
+      [LINES_OPERATOR_PARAM]: state.operators,
+      [LINES_STATUS_GROUP_PARAM]: state.statusGroup,
+      [LINES_SORT_PARAM]: state.aToZ ? LINES_SORT_BY_NAME : null,
+    },
+  );
 }
 
 /** A line name with a line-break opportunity after every "/". Names like
@@ -278,6 +298,65 @@ function lineRowData(line: LineSummary, report: LineStatusReport | undefined) {
 }
 
 type LineRowData = ReturnType<typeof lineRowData>;
+
+/** Whether a line belongs under "Lines to watch": the same test as the
+ * status page's section of that name, any status that isn't good. A line
+ * with no data has no known problem, so it doesn't. */
+function isToWatch(row: LineRowData): boolean {
+  return row.worst !== undefined && !isGoodSeverity(row.worst.statusSeverity);
+}
+
+function byName(a: LineRowData, b: LineRowData): number {
+  return a.line.name.localeCompare(b.line.name);
+}
+
+/** What `row` sorts by in a column other than the name. */
+function sortRank(row: LineRowData, field: Exclude<SortField, 'name'>): number | null {
+  switch (field) {
+    case 'status':
+      return row.worst ? severityRank(row.worst.statusSeverity) : NO_DATA_STATUS_RANK;
+    case 'avgDelay':
+      return row.stats ? row.stats.avgDelayMinutes : null;
+    case 'cancelled':
+      return row.cancelledPct;
+  }
+}
+
+/** `rows` in order, split into the lines to watch and the rest. A column
+ * sort has no split: every line is in `rest`.
+ *
+ * Missing avgDelay/cancelled values (no sample stats) always sort to the
+ * end, regardless of direction -- flipping direction shouldn't make
+ * "unknown" rows jump to the top. Status is the one exception: it has its
+ * own defined `NO_DATA_STATUS_RANK` bucket instead, so it sorts like any
+ * other rank rather than through this null-to-the-end path. */
+function orderRows(rows: LineRowData[], sort: SortState | null): { watch: LineRowData[]; rest: LineRowData[] } {
+  if (!sort) {
+    return {
+      watch: rows
+        .filter(isToWatch)
+        .sort((a, b) => (sortRank(b, 'status') ?? 0) - (sortRank(a, 'status') ?? 0) || byName(a, b)),
+      rest: rows.filter((row) => !isToWatch(row)).sort(byName),
+    };
+  }
+  const { field, direction } = sort;
+  const sign = direction === 'asc' ? 1 : -1;
+  const rest = [...rows].sort((a, b) => {
+    if (field === 'name') return sign * byName(a, b);
+    const av = sortRank(a, field);
+    const bv = sortRank(b, field);
+    if (av === null && bv === null) return 0;
+    if (av === null) return 1;
+    if (bv === null) return -1;
+    return sign * (av - bv);
+  });
+  return { watch: [], rest };
+}
+
+/** An order as text, to tell whether two orders differ. */
+function orderKey({ watch, rest }: ReturnType<typeof orderRows>): string {
+  return JSON.stringify([watch.map((row) => row.line.id), rest.map((row) => row.line.id)]);
+}
 
 /** One line's row. Memoised (DS-374): `row` is the same object for as long
  * as the line's data is, so typing in "Find a line" or sorting only renders
@@ -372,6 +451,44 @@ const LineRow = memo(function LineRow({
   );
 });
 
+/** The row that names a group of lines. `scope="rowgroup"` makes it the
+ * header of its own `<tbody>`, so a screen reader can say which group a row
+ * is in. */
+function GroupHeading({ label }: { label: string }) {
+  return (
+    <TableTr>
+      <TableTh scope="rowgroup" colSpan={5} className={classes.groupHeading}>
+        {label}
+      </TableTh>
+    </TableTr>
+  );
+}
+
+/** How long the tab must have been hidden for the list to be put in order
+ * again on coming back. After a quick look at another tab, the reader still
+ * knows where they were. */
+const REORDER_AFTER_AWAY_MS = 60_000;
+
+const ORDER_CHANGED = 'Some lines have changed.';
+const UPDATE_ORDER = 'Update the order';
+
+interface OrderState {
+  /** The rows as they were when the list was last put in order. */
+  rows: LineRowData[];
+  /** The rows of the last render, to notice a refresh. */
+  latest: LineRowData[];
+  filterKey: string;
+  /** `reportsFetchedAt` of the last render, and when the tab was hidden. */
+  fetchedAt: number;
+  fetchedAtOnLeaving: number;
+  /** After a long enough absence: the list is put in order by the first
+   * reports fetched at this time or later. It is the time of the reports on
+   * screen on leaving plus the time away, so it is by the server's clock and
+   * the visitor's own clock needn't agree. Reports requested before leaving,
+   * or served again because a fetch failed, are older than this. */
+  reorderFrom: number | null;
+}
+
 export function AllLinesTable({
   lines,
   reports,
@@ -381,6 +498,8 @@ export function AllLinesTable({
   initialStatusGroup: initialStatusGroupProp,
   initialOperators: initialOperatorsProp,
   initialQuery: initialQueryProp,
+  initialAToZ: initialAToZProp = false,
+  reportsFetchedAt = 0,
 }: {
   lines: LineSummary[];
   reports: LineStatusReport[];
@@ -405,6 +524,12 @@ export function AllLinesTable({
   initialOperators?: readonly string[] | undefined;
   /** Seeds "Find a line" from `?q=`. */
   initialQuery?: string | undefined;
+  /** Opens in plain A to Z order, from `?sort=name`. */
+  initialAToZ?: boolean | undefined;
+  /** When the server fetched `reports` (`fetchedAt` in
+   * `lib/liveDataCache.ts`), which tells whether a refresh carries data from
+   * after the visitor came back to the tab. */
+  reportsFetchedAt?: number | undefined;
 }) {
   // Seeded from the address bar when there is one, not the server props:
   // after following a line and pressing Back, Next.js restores this page
@@ -426,18 +551,20 @@ export function AllLinesTable({
   const [selectedCountries, setSelectedCountries] = useState<Country[]>([]);
   const [statusGroupFilter, setStatusGroupFilter] = useState<SeverityGroup | null>(initialStatusGroup ?? null);
   const [nameQuery, setNameQuery] = useState(initialQuery ?? '');
-  // Defaults to name order rather than the catalogue's own
-  // (arbitrary-looking) ordering, so a first-time visitor to a 125-row
-  // table lands somewhere navigable instead of needing to discover sorting
-  // exists first.
-  const [sort, setSort] = useState<SortState | null>({ field: 'name', direction: 'asc' });
+  const initialAToZ = urlParams ? urlParams.get(LINES_SORT_PARAM) === LINES_SORT_BY_NAME : initialAToZProp;
+  // `null`, the default, is the lines to watch first (see `orderRows`).
+  const [sort, setSort] = useState<SortState | null>(initialAToZ ? A_TO_Z : null);
+  const aToZ = sort?.field === 'name' && sort.direction === 'asc';
   const countryLabelId = useId();
   const statusLabelId = useId();
 
   // The URL stays truthful for refresh, share and Back for the search and
   // operator filter too, not just the status group. See `useUrlFilterSync` for why it is
   // `history.replaceState`, debounced.
-  useUrlFilterSync({ query: nameQuery, operators: selectedOperators, statusGroup: statusGroupFilter }, linesFilterUrl);
+  useUrlFilterSync(
+    { query: nameQuery, operators: selectedOperators, statusGroup: statusGroupFilter, aToZ },
+    linesFilterUrl,
+  );
 
   function clearPanelFilters() {
     setSelectedOperators([]);
@@ -526,46 +653,92 @@ export function AllLinesTable({
     return result;
   }, [rows, selectedOperators, selectedCountries, statusGroupFilter, nameQuery]);
 
-  // Missing avgDelay/cancelled values (no sample stats) always sort to the
-  // end, regardless of direction -- flipping direction shouldn't make
-  // "unknown" rows jump to the top. Status is the one exception: it has its
-  // own defined `NO_DATA_STATUS_RANK` bucket instead, so it
-  // sorts like any other rank rather than through this null-to-the-end path.
-  const sortedRows = useMemo(() => {
-    if (!sort) return filteredRows;
-    const { field, direction } = sort;
-    const sign = direction === 'asc' ? 1 : -1;
+  // The rows as they were when the list was last put in order. The page
+  // refreshes itself (`AutoRefresh`), and a line that moved as its status
+  // changed would shift every row under the reader. So a refresh updates
+  // what the rows say and leaves them where they are. The list is put in
+  // order again when the reader isn't in the middle of it: on choosing an
+  // order, a filter or a search, on "Update the order", and on coming back
+  // to the tab after at least `REORDER_AFTER_AWAY_MS`. State set while
+  // rendering, so no frame shows the old order first.
+  const filterKey = JSON.stringify([nameQuery, selectedOperators, selectedCountries, statusGroupFilter]);
+  const [order, setOrder] = useState<OrderState>({
+    rows,
+    latest: rows,
+    filterKey,
+    fetchedAt: reportsFetchedAt,
+    fetchedAtOnLeaving: reportsFetchedAt,
+    reorderFrom: null,
+  });
+  if (order.latest !== rows || order.filterKey !== filterKey || order.fetchedAt !== reportsFetchedAt) {
+    const returned = order.reorderFrom !== null && reportsFetchedAt >= order.reorderFrom;
+    setOrder({
+      ...order,
+      rows: returned || order.filterKey !== filterKey ? rows : order.rows,
+      latest: rows,
+      filterKey,
+      fetchedAt: reportsFetchedAt,
+      reorderFrom: returned ? null : order.reorderFrom,
+    });
+  }
 
-    function rankFor(row: (typeof filteredRows)[number]): number | null {
-      switch (field) {
-        case 'status':
-          return row.worst ? severityRank(row.worst.statusSeverity) : NO_DATA_STATUS_RANK;
-        case 'avgDelay':
-          return row.stats ? row.stats.avgDelayMinutes : null;
-        case 'cancelled':
-          return row.cancelledPct;
-        default:
-          return null;
+  useEffect(() => {
+    let leftAt = document.visibilityState === 'hidden' ? Date.now() : null;
+    function onVisibilityChange() {
+      if (document.visibilityState === 'hidden') {
+        leftAt = Date.now();
+        setOrder((current) => ({ ...current, fetchedAtOnLeaving: current.fetchedAt }));
+        return;
+      }
+      const away = leftAt === null ? 0 : Date.now() - leftAt;
+      leftAt = null;
+      if (away >= REORDER_AFTER_AWAY_MS) {
+        setOrder((current) => ({ ...current, reorderFrom: current.fetchedAtOnLeaving + away }));
       }
     }
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
 
-    return [...filteredRows].sort((a, b) => {
-      if (field === 'name') {
-        return sign * a.line.name.localeCompare(b.line.name);
-      }
-      const av = rankFor(a);
-      const bv = rankFor(b);
-      if (av === null && bv === null) return 0;
-      if (av === null) return 1;
-      if (bv === null) return -1;
-      return sign * (av - bv);
-    });
-  }, [filteredRows, sort]);
+  const orderedById = useMemo(() => new Map(order.rows.map((row) => [row.line.id, row])), [order.rows]);
+  // Over every line, not only those the filters leave: whether the order is
+  // out of date doesn't depend on what is on screen.
+  const orderIsOld = useMemo(
+    () =>
+      order.rows !== rows &&
+      orderKey(orderRows(rows, sort)) !==
+        orderKey(
+          orderRows(
+            rows.map((row) => orderedById.get(row.line.id) ?? row),
+            sort,
+          ),
+        ),
+    [order.rows, orderedById, rows, sort],
+  );
+  // Said once "Update the order" has been pressed, until the order is next
+  // out of date: a later refresh that happens to put it right moved nothing.
+  const [orderUpdated, setOrderUpdated] = useState(false);
+  if (orderIsOld && orderUpdated) setOrderUpdated(false);
+
+  const { watch, rest } = useMemo(() => {
+    const current = new Map(filteredRows.map((row) => [row.line.id, row]));
+    // A line the list didn't have when it was last ordered goes where it
+    // belongs now.
+    const ordered = orderRows(
+      filteredRows.map((row) => orderedById.get(row.line.id) ?? row),
+      sort,
+    );
+    const shownNow = (row: LineRowData) => current.get(row.line.id) ?? row;
+    return { watch: ordered.watch.map(shownNow), rest: ordered.rest.map(shownNow) };
+  }, [filteredRows, orderedById, sort]);
+  // A search or a status filter can leave only one of the two groups, which
+  // then needs no heading.
+  const grouped = watch.length > 0 && rest.length > 0;
 
   const activeFilterCount = selectedOperators.length + selectedCountries.length + (statusGroupFilter ? 1 : 0);
   const filtersOrSearchActive =
     nameQuery.trim().length > 0 || selectedOperators.length > 0 || selectedCountries.length > 0;
-  const shown = sortedRows.length;
+  const shown = filteredRows.length;
   const summaryVisible = statusGroupFilter !== null || filtersOrSearchActive;
   const shownLabel = countLabel(shown, LINE_NOUN);
   // The status-only wording predates the search and operator summary and
@@ -579,12 +752,27 @@ export function AllLinesTable({
         ? 'No lines match.'
         : `${shownLabel} ${shown === 1 ? 'matches' : 'match'}.`;
 
-  function toggleSort(field: SortField) {
-    setSort((prev) => {
-      if (prev?.field !== field) return { field, direction: 'asc' };
-      return { field, direction: prev.direction === 'asc' ? 'desc' : 'asc' };
-    });
+  function changeSort(next: SortState | null) {
+    setSort(next);
+    setOrder({ ...order, rows });
+    setOrderUpdated(false);
   }
+
+  const orderButtonRef = useRef<HTMLButtonElement>(null);
+  function updateOrder() {
+    changeSort(sort);
+    setOrderUpdated(true);
+    // This button goes away once pressed; keep the keyboard's place.
+    orderButtonRef.current?.focus({ preventScroll: true });
+  }
+
+  function toggleSort(field: SortField) {
+    changeSort({ field, direction: sort?.field === field && sort.direction === 'asc' ? 'desc' : 'asc' });
+  }
+
+  const renderRow = (row: LineRowData) => (
+    <LineRow key={row.line.id} row={row} pinned={pinnedSet.has(row.line.id)} viewerIsAnonymous={viewerIsAnonymous} />
+  );
 
   return (
     <Stack gap="md" className="linesTableRoot">
@@ -594,7 +782,7 @@ export function AllLinesTable({
         onQueryChange={setNameQuery}
         noun={LINE_NOUN}
         activeCount={activeFilterCount}
-        matchCount={sortedRows.length}
+        matchCount={shown}
         onClearFilters={clearPanelFilters}
       >
         <MultiSelect
@@ -669,6 +857,41 @@ export function AllLinesTable({
         resetLabel="Show all lines"
         onReset={clearEverything}
       />
+      {/* The way to A to Z and back, and to the current order once a refresh
+          has changed a status. The notice's room is kept while there is
+          nothing to say, so its appearing never moves the table. On a phone
+          that room is the gap above the table (`.orderBar`). */}
+      <Box className={classes.orderBar}>
+        <UnstyledButton
+          ref={orderButtonRef}
+          onClick={() => changeSort(sort ? null : A_TO_Z)}
+          className="textButton"
+          fz="sm"
+        >
+          {sort ? 'Show lines to watch first' : 'Sort A to Z'}
+        </UnstyledButton>
+        {orderIsOld ? (
+          <Text c="dimmed" className={classes.orderNotice}>
+            <span aria-hidden="true">{ORDER_CHANGED} </span>
+            <UnstyledButton onClick={updateOrder} className="textButton">
+              {UPDATE_ORDER}
+            </UnstyledButton>
+          </Text>
+        ) : (
+          <Text
+            aria-hidden="true"
+            className={`${classes.orderNotice} ${classes.orderNoticeRoom}`}
+            data-notice={`${ORDER_CHANGED} ${UPDATE_ORDER}`}
+          />
+        )}
+        <VisuallyHidden role="status">
+          {orderIsOld
+            ? `${ORDER_CHANGED} The list keeps its order until you update it.`
+            : orderUpdated
+              ? 'Order updated.'
+              : ''}
+        </VisuallyHidden>
+      </Box>
       {/* No `TableScrollContainer` (2026-10-14): its `overflow-x: auto` made
           a scroll container, which stops the sticky header below from
           sticking to the page. It isn't needed either. From `sm` up the
@@ -700,25 +923,35 @@ export function AllLinesTable({
                 longest of the four labels) can't wrap its own sort glyph
                 onto a second line, orphaning it away from the label it
                 belongs to. */}
-              <TableTh scope="col" aria-sort={ariaSort('name', sort)} className="sortHeader">
+              <TableTh scope="col" aria-sort={ariaSort('name', sort, orderIsOld)} className="sortHeader">
                 <UnstyledButton onClick={() => toggleSort('name')} className="sortHeader__button">
                   Name
                   <SortGlyph field="name" sort={sort} />
                 </UnstyledButton>
               </TableTh>
-              <TableTh scope="col" aria-sort={ariaSort('status', sort)} className="sortHeader">
+              <TableTh scope="col" aria-sort={ariaSort('status', sort, orderIsOld)} className="sortHeader">
                 <UnstyledButton onClick={() => toggleSort('status')} className="sortHeader__button">
                   Status
                   <SortGlyph field="status" sort={sort} />
                 </UnstyledButton>
               </TableTh>
-              <TableTh scope="col" aria-sort={ariaSort('avgDelay', sort)} visibleFrom="sm" className="sortHeader">
+              <TableTh
+                scope="col"
+                aria-sort={ariaSort('avgDelay', sort, orderIsOld)}
+                visibleFrom="sm"
+                className="sortHeader"
+              >
                 <UnstyledButton onClick={() => toggleSort('avgDelay')} className="sortHeader__button">
                   Avg delay
                   <SortGlyph field="avgDelay" sort={sort} />
                 </UnstyledButton>
               </TableTh>
-              <TableTh scope="col" aria-sort={ariaSort('cancelled', sort)} visibleFrom="sm" className="sortHeader">
+              <TableTh
+                scope="col"
+                aria-sort={ariaSort('cancelled', sort, orderIsOld)}
+                visibleFrom="sm"
+                className="sortHeader"
+              >
                 <UnstyledButton onClick={() => toggleSort('cancelled')} className="sortHeader__button">
                   Cancelled
                   <SortGlyph field="cancelled" sort={sort} />
@@ -738,15 +971,23 @@ export function AllLinesTable({
               <TableTh scope="col">Pin</TableTh>
             </TableTr>
           </TableThead>
-          <TableTbody>
-            {sortedRows.map((row) => (
-              <LineRow
-                key={row.line.id}
-                row={row}
-                pinned={pinnedSet.has(row.line.id)}
-                viewerIsAnonymous={viewerIsAnonymous}
-              />
-            ))}
+          {/* Keyed, so changing the order only mounts again the few rows
+              that leave or join "Lines to watch". */}
+          {watch.length > 0 && (
+            <TableTbody key="watch">
+              {grouped && (
+                <GroupHeading
+                  label={orderIsOld ? 'Lines to watch at the last sort' : `Lines to watch (${watch.length})`}
+                />
+              )}
+              {watch.map(renderRow)}
+            </TableTbody>
+          )}
+          <TableTbody key="rest">
+            {grouped && (
+              <GroupHeading label={orderIsOld ? 'Other lines at the last sort' : `All other lines (${rest.length})`} />
+            )}
+            {rest.map(renderRow)}
           </TableTbody>
         </Table>
       </Box>
