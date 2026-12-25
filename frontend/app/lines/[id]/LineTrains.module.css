@@ -146,6 +146,12 @@
     max-width: 14rem;
   }
 
+  /* The timetable's five fields: two long station names still leave the
+     button room in a laptop's row. */
+  .timetablePicker > :not(button) {
+    max-width: 13rem;
+  }
+
   .picker button {
     flex: none;
   }

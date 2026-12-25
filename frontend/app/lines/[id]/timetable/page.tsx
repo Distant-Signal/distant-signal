@@ -119,7 +119,11 @@ function Filters({
 }) {
   const options = stations.filter((s, i) => stations.findIndex((o) => o.crs === s.crs) === i);
   return (
-    <form action={`/lines/${encodeURIComponent(id)}/timetable`} method="get" className={classes.picker}>
+    <form
+      action={`/lines/${encodeURIComponent(id)}/timetable`}
+      method="get"
+      className={`${classes.picker} ${classes.timetablePicker}`}
+    >
       {params.dir && <input type="hidden" name="dir" value={params.dir} />}
       <NativeSelect className={classes.wide} label="Date" name="date" defaultValue={date} data={dateOptions(today)} />
       <NativeSelect
