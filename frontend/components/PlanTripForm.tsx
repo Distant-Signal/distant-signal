@@ -455,7 +455,7 @@ export function PlanTripForm({
           </ActionIcon>
         </Group>
       ))}
-      <Button variant="subtle" leftSection={<PlusIcon />} onClick={addWaypoint} className="ds-self-start">
+      <Button variant="subtle" leftSection={<PlusIcon />} onClick={addWaypoint} className="ds-self-start ds-wrap-label">
         Add a stop to call at
       </Button>
       {/* London's today, not `new Date()` (the browser's): a visitor ahead
