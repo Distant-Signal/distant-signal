@@ -151,7 +151,7 @@ Rejected: `jiff-sqlx` (the sqlx 0.9 upgrade, and the `24:00:00` change); staying
 | 1 | ds-core | Equivalence tests, a pinned schedule digest, and `ds-runtime`'s log timestamps on jiff |
 | 2 | ds-core | jiff 0.2 to 1, inside `common::zone` and `ds-runtime` only |
 | 3 | ds-core | The `ds-time` crate, and `ds-time` versions of the `common::zone` and `rail_day` functions beside the chrono ones. An additive release: no public type changes |
-| 4 | all consumers | Every consumer bumps to v0.22.9, which has `ds-time` with `Clamped`. A service coming from before v0.22.8 needs `ds-migrate` v0.22.8 or later to have run first. The comparison run of section 5.2 exists and reports no difference, and its production checks have been run |
+| 4 | all consumers | Every consumer bumps to v0.22.9, which has `ds-time` with `Clamped`. A service coming from before v0.22.8 needs `ds-migrate` v0.22.8 or later to have run first. The comparison run of section 5.2 exists and reports no difference, and its production checks for the first flip have been run |
 | 5 | ds-core | First flip: `trust-schema` and `ds-lines` only |
 | 6 | all consumers | Every consumer merges its bump before the next flip. This repeats after each one |
 | 7 | ds-core | Further flips, one per release: `ingest-stream`; `schedule-query`; `common`; then `ds-store` one domain at a time (schedule, trains, transit, Darwin, samples, the rest). Darwin includes `darwin_samples.rs`, about 1,580 lines, from [ds-core #172](https://github.com/Distant-Signal/ds-core/pull/172), which is later than the counts in section 2 |
@@ -176,6 +176,12 @@ An urgent ds-core fix that arrives between a flip and its bumps ships on top of 
 - The collection helpers (`compat::vec`, `slice`, `option`, `map`) always clamp. At a database seam, collect the `try_` results instead.
 
 A flip's review lists its seams and which kind each one uses, and looks for the collection helpers at database seams.
+
+**Far dates already stored stay readable.** The pollers no longer write an end in the year 9999 (ds-pollers [#52](https://github.com/Distant-Signal/ds-pollers/pull/52) and [#54](https://github.com/Distant-Signal/ds-pollers/pull/54)), but rows they wrote before may hold `9999-12-31T23:59:59Z` in `jsonb`: the periods in `incidents` and `incident_history`, and the statuses in `line_status` and `line_status_history`. `ds_time::Instant` refuses that text, and one refused time loses the whole value it is in: ds-api's `parse_validity_periods` then reads an incident as having no periods. So before `common` flips (step 7), `common::ValidityPeriod` gets a tolerant reader:
+
+- an end in the year 9999 or later reads as no end, and such a start as 9999-01-01T00:00:00Z, the rule the pollers write by. On ds-time that means reading through `Clamped<Instant>`;
+- it is a pull request of its own, still on chrono, since it changes what the api answers for such a row;
+- a test reads a stored row of each kind.
 
 **History ranges keep their answer.** The `{from}/to/{to}` routes in ds-api's `routes/line_status.rs` and `routes/operator_history.rs` take any date or instant chrono can read and cut the range to what is kept, so `to=9999-12-31T23:59:59Z` means "until now". The plain parsers of the new types would refuse it with a 400. When ds-api converts these routes (step 8), their parameters are read as `ds_time::Clamped<Day>` and `Clamped<Instant>` (ds-core v0.22.9):
 
@@ -238,6 +244,10 @@ The ranges are small enough to test completely, so no property-testing dependenc
   - a `timestamptz` past 9999-12-30T22:00Z, and a `timestamp` or `date` past the year 9999;
   - `24:00:00` in every `time` column;
   - in `jsonb` columns that hold times: an instant past 9999-12-30T22:00Z, and a date past the year 9999.
+
+  Each flip needs only the checks of the tables it reads, run before it merges:
+  - **First flip** (`trust-schema` and `ds-lines`): `trust_event_backlog.service_date`, checked on 2026-12-25. No row is past the year 9999 or infinite.
+  - **Tables that hold journeys**: ask the owner before running any check on them, counts included.
 - **The OpenAPI document and generated TypeScript** are checked for no difference on every ds-core bump in ds-api, where they are generated.
 
 ## 6. Mixed versions and rollback
