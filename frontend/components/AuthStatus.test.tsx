@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import { AuthStatus } from './AuthStatus';
 import type { SessionInfo } from '@/lib/types';
@@ -66,7 +67,7 @@ describe('AuthStatus', () => {
   // `size` doc comment.
   it('renders "Log in" at the chrome\'s converged text-link size (sm), not Text\'s own 16px default', () => {
     renderWithMantine(<AuthStatus session={loggedOut} />);
-    expect(screen.getByText('Log in')).toHaveStyle({ '--text-fz': 'var(--mantine-font-size-sm)' });
+    expect(inlineStyle(screen.getByText('Log in'), '--text-fz')).toBe('var(--mantine-font-size-sm)');
   });
 
   it('shows no account menu at all when logged out', () => {

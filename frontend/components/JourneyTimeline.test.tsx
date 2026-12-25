@@ -1,5 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import { badgeTextTransform, spokenText } from '@/test/badge';
 import { JourneyTimeline, isGenuineCallingPoint } from './JourneyTimeline';
@@ -614,10 +615,10 @@ describe('JourneyTimeline', () => {
       const destination = screen.getByText('York');
       const pastFirst = screen.getByText('Newcastle');
       const pastLast = screen.getByText('Edinburgh');
-      expect(origin).not.toHaveStyle({ color: 'var(--mantine-color-dimmed)' });
-      expect(destination).not.toHaveStyle({ color: 'var(--mantine-color-dimmed)' });
-      expect(pastFirst).toHaveStyle({ color: 'var(--mantine-color-dimmed)' });
-      expect(pastLast).toHaveStyle({ color: 'var(--mantine-color-dimmed)' });
+      expect(inlineStyle(origin, 'color')).not.toBe('var(--mantine-color-dimmed)');
+      expect(inlineStyle(destination, 'color')).not.toBe('var(--mantine-color-dimmed)');
+      expect(inlineStyle(pastFirst, 'color')).toBe('var(--mantine-color-dimmed)');
+      expect(inlineStyle(pastLast, 'color')).toBe('var(--mantine-color-dimmed)');
     });
 
     it('renders no marker and dims nothing extra when legDestinationCrs is omitted', () => {
@@ -630,7 +631,7 @@ describe('JourneyTimeline', () => {
         />,
       );
       expect(screen.queryByText('You get off here')).not.toBeInTheDocument();
-      expect(screen.getByText('York')).not.toHaveStyle({ color: 'var(--mantine-color-dimmed)' });
+      expect(inlineStyle(screen.getByText('York'), 'color')).not.toBe('var(--mantine-color-dimmed)');
     });
 
     it('is a no-op when legDestinationCrs matches no stop in the list', () => {

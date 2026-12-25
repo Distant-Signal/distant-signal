@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import { TextLink } from './TextLink';
 
@@ -52,7 +53,7 @@ describe('TextLink', () => {
     expect(link).toHaveAttribute('href', '/lines');
     // The seven hand-rolled call sites this replaces all set this colour
     // directly; the rendered result must not change.
-    expect(screen.getByText('All Lines')).toHaveStyle({ color: 'var(--mantine-color-anchor)' });
+    expect(inlineStyle(screen.getByText('All Lines'), 'color')).toBe('var(--mantine-color-anchor)');
   });
 
   it('renders a plain anchor, not next/link, for an external or mailto href', () => {
@@ -156,7 +157,7 @@ describe('TextLink', () => {
   // (auth controls were inconsistently sized).
   it("leaves the font size at Text's own default when no size is given", () => {
     renderWithMantine(<TextLink href="/lines">All Lines</TextLink>);
-    expect(screen.getByText('All Lines')).not.toHaveStyle({ '--text-fz': 'var(--mantine-font-size-sm)' });
+    expect(inlineStyle(screen.getByText('All Lines'), '--text-fz')).not.toBe('var(--mantine-font-size-sm)');
   });
 
   it('forwards an explicit size to the wrapped Text', () => {
@@ -165,7 +166,7 @@ describe('TextLink', () => {
         All Lines
       </TextLink>,
     );
-    expect(screen.getByText('All Lines')).toHaveStyle({ '--text-fz': 'var(--mantine-font-size-sm)' });
+    expect(inlineStyle(screen.getByText('All Lines'), '--text-fz')).toBe('var(--mantine-font-size-sm)');
   });
 
   it('can opt into target/rel for an external link', () => {

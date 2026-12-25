@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/react';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import GroupsPage, { metadata } from './page';
 import { getMyGroups } from '@/lib/api';
@@ -42,14 +43,14 @@ describe('GroupsPage', () => {
     vi.mocked(getMyGroups).mockResolvedValue([]);
     renderWithMantine(await GroupsPage());
     const stack = screen.getByRole('heading', { name: 'Groups', level: 1 }).closest('.mantine-Stack-root');
-    expect(stack).toHaveStyle({ maxWidth: 'calc(40rem * var(--mantine-scale))' });
+    expect(inlineStyle(stack, 'max-width')).toBe('calc(40rem * var(--mantine-scale))');
   });
 
   it('caps the content width at 640px for the anonymous branch too', async () => {
     vi.mocked(getMyGroups).mockResolvedValue(null);
     renderWithMantine(await GroupsPage());
     const stack = screen.getByRole('heading', { name: 'Groups', level: 1 }).closest('.mantine-Stack-root');
-    expect(stack).toHaveStyle({ maxWidth: 'calc(40rem * var(--mantine-scale))' });
+    expect(inlineStyle(stack, 'max-width')).toBe('calc(40rem * var(--mantine-scale))');
   });
 
   it('shows an empty-state message with no groups', async () => {

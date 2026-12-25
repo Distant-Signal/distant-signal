@@ -200,7 +200,7 @@ describe('AppNavBar', () => {
 
     it('is not in the drawer, which marks Journeys current on /plan', async () => {
       pathname = '/plan';
-      renderWithMantine(<AppNavBar session={loggedIn} freshness={freshness} />);
+      renderWithMantine(<AppNavBar session={loggedIn} freshness={freshness} />, { phone: true });
       fireEvent.click(screen.getByRole('button', { name: 'Navigation menu' }));
       const drawer = await screen.findByRole('dialog');
       expect(within(drawer).queryByRole('link', { name: PLAN_JOURNEY_LABEL })).toBeNull();
@@ -223,7 +223,7 @@ describe('AppNavBar', () => {
     }
 
     it('carries every primary destination plus Preferences', async () => {
-      renderWithMantine(<AppNavBar session={loggedOut} freshness={freshness} />);
+      renderWithMantine(<AppNavBar session={loggedOut} freshness={freshness} />, { phone: true });
       openDrawer();
       const drawer = await screen.findByRole('dialog');
 
@@ -233,7 +233,7 @@ describe('AppNavBar', () => {
     });
 
     it('adds Groups only for an authenticated visitor', async () => {
-      renderWithMantine(<AppNavBar session={loggedIn} freshness={freshness} />);
+      renderWithMantine(<AppNavBar session={loggedIn} freshness={freshness} />, { phone: true });
       openDrawer();
       expect(within(await screen.findByRole('dialog')).getByRole('link', { name: 'Groups' })).toHaveAttribute(
         'href',
@@ -242,7 +242,7 @@ describe('AppNavBar', () => {
     });
 
     it('omits Groups for an anonymous visitor, who has nothing to see there', async () => {
-      renderWithMantine(<AppNavBar session={loggedOut} freshness={freshness} />);
+      renderWithMantine(<AppNavBar session={loggedOut} freshness={freshness} />, { phone: true });
       openDrawer();
       expect(within(await screen.findByRole('dialog')).queryByRole('link', { name: 'Groups' })).toBeNull();
     });
@@ -250,7 +250,7 @@ describe('AppNavBar', () => {
     // /chat was otherwise reachable only by typing the URL. The drawer is the only nav surface below
     // `md`, so it has to carry Chat too, not just the account menu.
     it('adds Chat for every logged-in visitor', async () => {
-      renderWithMantine(<AppNavBar session={loggedIn} freshness={freshness} />);
+      renderWithMantine(<AppNavBar session={loggedIn} freshness={freshness} />, { phone: true });
       openDrawer();
       expect(within(await screen.findByRole('dialog')).getByRole('link', { name: 'Ask about trains' })).toHaveAttribute(
         'href',
@@ -259,7 +259,7 @@ describe('AppNavBar', () => {
     });
 
     it('omits Chat for an anonymous visitor', async () => {
-      renderWithMantine(<AppNavBar session={loggedOut} freshness={freshness} />);
+      renderWithMantine(<AppNavBar session={loggedOut} freshness={freshness} />, { phone: true });
       openDrawer();
       expect(within(await screen.findByRole('dialog')).queryByRole('link', { name: 'Ask about trains' })).toBeNull();
     });

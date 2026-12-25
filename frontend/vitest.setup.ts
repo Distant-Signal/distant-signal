@@ -4,7 +4,7 @@ import { installTimerLeakGuard } from './test/timerLeakGuard';
 
 // The jsdom APIs polyfilled below, typed as possibly missing: lib.dom.d.ts
 // declares them always present, but jsdom implements none of them.
-function jsdomWindow(): Partial<Pick<typeof window, 'matchMedia' | 'ResizeObserver'>> {
+function jsdomWindow(): Partial<Pick<typeof window, 'ResizeObserver'>> {
   return window;
 }
 function jsdomHTMLElementPrototype(): Partial<Pick<HTMLElement, 'scrollIntoView'>> {
@@ -39,24 +39,6 @@ vi.mock('@/components/LazyDateFields', async () => {
 // (usually via a `renderWithProvider` helper); that's where
 // `theme={theme}` (from `lib/theme.ts`, the same object `app/layout.tsx`
 // passes in production) actually needs to be threaded through, and is.
-
-// jsdom doesn't implement matchMedia, but Mantine's MantineProvider calls it
-// during color-scheme setup. Polyfill it so components can render in tests.
-if (typeof window !== 'undefined' && !jsdomWindow().matchMedia) {
-  Object.defineProperty(window, 'matchMedia', {
-    writable: true,
-    value: vi.fn().mockImplementation((query: string) => ({
-      matches: false,
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    })),
-  });
-}
 
 // jsdom doesn't implement ResizeObserver, but Mantine's SegmentedControl uses
 // it (via FloatingIndicator) to size/position the selected-segment highlight.

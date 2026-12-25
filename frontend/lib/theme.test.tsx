@@ -31,6 +31,16 @@ const mergedTheme = mergeThemeOverrides(DEFAULT_THEME, theme) as MantineTheme;
 // default theme, so this also only works because grape isn't the default
 // primary colour — see the provider-loses-its-theme case below, where the
 // variable comes back unset for exactly that reason.
+/** The computed anchor colour when the theme's grape is `grape`. Mantine's
+ * stylesheet, which defines the colours, isn't loaded here. */
+function anchorColorWithGrape(grape: string): string {
+  const root = document.documentElement;
+  root.style.setProperty('--mantine-color-grape-6', grape);
+  const color = getComputedStyle(root).getPropertyValue('--mantine-color-anchor');
+  root.style.removeProperty('--mantine-color-grape-6');
+  return color;
+}
+
 describe('theme', () => {
   it('is threaded through to the rendered MantineProvider', () => {
     render(
@@ -42,8 +52,7 @@ describe('theme', () => {
     // `:root`, so — unlike ordinary inherited custom properties, which
     // jsdom's computed-style implementation doesn't cascade to descendant
     // elements — this only resolves on `document.documentElement` itself.
-    const anchorColor = getComputedStyle(document.documentElement).getPropertyValue('--mantine-color-anchor');
-    expect(anchorColor).toBe('var(--mantine-color-grape-6)');
+    expect(anchorColorWithGrape('rgb(1, 2, 3)')).toBe('rgb(1, 2, 3)');
   });
 
   it('resolves a different anchor colour when the provider has no theme at all', () => {
@@ -56,8 +65,7 @@ describe('theme', () => {
         <div>probe</div>
       </MantineProvider>,
     );
-    const anchorColor = getComputedStyle(document.documentElement).getPropertyValue('--mantine-color-anchor');
-    expect(anchorColor).not.toBe('var(--mantine-color-grape-6)');
+    expect(anchorColorWithGrape('rgb(1, 2, 3)')).not.toBe('rgb(1, 2, 3)');
   });
 
   it('sets autoContrast and the AA-derived luminance threshold', () => {

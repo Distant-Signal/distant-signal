@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/react';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import NewGroupPage from './page';
 
@@ -34,6 +35,6 @@ describe('NewGroupPage', () => {
   it('caps the content width at 480px', () => {
     renderWithMantine(<NewGroupPage />);
     const stack = screen.getByRole('heading', { name: 'Create a group', level: 1 }).closest('.mantine-Stack-root');
-    expect(stack).toHaveStyle({ maxWidth: 'calc(30rem * var(--mantine-scale))' });
+    expect(inlineStyle(stack, 'max-width')).toBe('calc(30rem * var(--mantine-scale))');
   });
 });

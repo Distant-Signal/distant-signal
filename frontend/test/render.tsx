@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { render, type RenderOptions } from '@testing-library/react';
-import { MantineProvider, type MantineColorScheme } from '@mantine/core';
+import { MantineProvider, mergeThemeOverrides, type MantineColorScheme } from '@mantine/core';
 import { theme } from '@/lib/theme';
 
 type RenderWithMantineOptions = RenderOptions & {
@@ -8,7 +8,12 @@ type RenderWithMantineOptions = RenderOptions & {
   // the "auto" scheme); every other caller relies on Mantine's own default
   // ('light') by simply not passing it.
   defaultColorScheme?: MantineColorScheme;
+  // Render as on a small screen. jsdom's window is always 1024 px wide, so
+  // this moves the `md` breakpoint above it instead.
+  phone?: boolean;
 };
+
+const phoneTheme = mergeThemeOverrides(theme, { breakpoints: { md: '80em' } });
 
 // The single place a test wraps its subject in `MantineProvider`. Every
 // caller gets the real production theme (`lib/theme.ts`, the same object
@@ -32,9 +37,13 @@ type RenderWithMantineOptions = RenderOptions & {
 // and a hidden tab panel's update could commit either before or after an
 // assertion ran. Production keeps Mantine's default env.
 export function renderWithMantine(ui: ReactNode, options: RenderWithMantineOptions = {}) {
-  const { defaultColorScheme, ...renderOptions } = options;
+  const { defaultColorScheme, phone = false, ...renderOptions } = options;
   return render(
-    <MantineProvider theme={theme} {...(defaultColorScheme !== undefined && { defaultColorScheme })} env="test">
+    <MantineProvider
+      theme={phone ? phoneTheme : theme}
+      {...(defaultColorScheme !== undefined && { defaultColorScheme })}
+      env="test"
+    >
       {ui}
     </MantineProvider>,
     renderOptions,

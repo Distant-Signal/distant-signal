@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/react';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import { LoginConsentProvider } from './LoginConsentNote';
 import { LoginControl } from './LoginControl';
@@ -73,7 +74,7 @@ describe('LoginControl (link)', () => {
     mockUsePathname.mockReturnValue('/');
     mockUseSearchParams.mockReturnValue(new URLSearchParams(''));
     renderWithMantine(<LoginControl size="sm">Log in</LoginControl>);
-    expect(screen.getByText('Log in')).toHaveStyle({ '--text-fz': 'var(--mantine-font-size-sm)' });
+    expect(inlineStyle(screen.getByText('Log in'), '--text-fz')).toBe('var(--mantine-font-size-sm)');
   });
 
   it('renders the root path correctly', () => {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, screen, fireEvent, waitFor } from '@testing-library/react';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import { PinToggle } from './PinToggle';
 
@@ -72,9 +73,9 @@ describe('PinToggle', () => {
   // expression rather than a plain `'44px'`.
   it('sizes the star to the 44px primary-action touch target, not the 28px default', () => {
     renderWithMantine(<PinToggle name="Test line" kind="line" id="wcml" initiallyPinned={false} />);
-    expect(screen.getByLabelText('Pin Test line, currently not pinned')).toHaveStyle({
-      '--ai-size': 'calc(2.75rem * var(--mantine-scale))',
-    });
+    expect(inlineStyle(screen.getByLabelText('Pin Test line, currently not pinned'), '--ai-size')).toBe(
+      'calc(2.75rem * var(--mantine-scale))',
+    );
   });
 
   it('distinguishes pinned from unpinned by more than icon fill alone (color also differs)', () => {

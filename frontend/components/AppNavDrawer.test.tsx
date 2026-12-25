@@ -33,7 +33,7 @@ describe('AppNavDrawer', () => {
   });
 
   it('renders a burger that is collapsed to begin with', () => {
-    renderWithMantine(<AppNavDrawer destinations={destinations} />);
+    renderWithMantine(<AppNavDrawer destinations={destinations} />, { phone: true });
     expect(burger()).toHaveAttribute('aria-expanded', 'false');
   });
 
@@ -42,12 +42,12 @@ describe('AppNavDrawer', () => {
     // closed, which is what keeps these links out of the tab order and
     // out of a screen reader's link list on a page they are not offered
     // on yet.
-    renderWithMantine(<AppNavDrawer destinations={destinations} />);
+    renderWithMantine(<AppNavDrawer destinations={destinations} />, { phone: true });
     expect(screen.queryByRole('link', { name: 'Lines' })).not.toBeInTheDocument();
   });
 
   it('opens a drawer listing every destination it is given, as real links', async () => {
-    renderWithMantine(<AppNavDrawer destinations={destinations} />);
+    renderWithMantine(<AppNavDrawer destinations={destinations} />, { phone: true });
     fireEvent.click(burger());
 
     for (const destination of destinations) {
@@ -58,7 +58,7 @@ describe('AppNavDrawer', () => {
   });
 
   it('names the drawer so its dialog is not anonymous to assistive tech', async () => {
-    renderWithMantine(<AppNavDrawer destinations={destinations} title="Menu" />);
+    renderWithMantine(<AppNavDrawer destinations={destinations} title="Menu" />, { phone: true });
     fireEvent.click(burger());
     expect(await screen.findByRole('dialog', { name: 'Menu' })).toBeInTheDocument();
   });
@@ -71,7 +71,7 @@ describe('AppNavDrawer', () => {
    * supplies the real production theme, so a test passing here means the
    * app's own users get the name too. */
   it('gives the drawer close button an accessible name, via the app theme', async () => {
-    renderWithMantine(<AppNavDrawer destinations={destinations} />);
+    renderWithMantine(<AppNavDrawer destinations={destinations} />, { phone: true });
     fireEvent.click(burger());
     await screen.findByRole('dialog');
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
@@ -83,7 +83,7 @@ describe('AppNavDrawer', () => {
    * rule fires on. The dialog role plus its title is the accessible
    * structure here. */
   it('does not introduce a second navigation landmark', async () => {
-    renderWithMantine(<AppNavDrawer destinations={destinations} />);
+    renderWithMantine(<AppNavDrawer destinations={destinations} />, { phone: true });
     fireEvent.click(burger());
     await screen.findByRole('dialog');
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
@@ -91,7 +91,7 @@ describe('AppNavDrawer', () => {
 
   it('marks the current page among the destinations', async () => {
     pathname = '/stations';
-    renderWithMantine(<AppNavDrawer destinations={destinations} />);
+    renderWithMantine(<AppNavDrawer destinations={destinations} />, { phone: true });
     fireEvent.click(burger());
 
     const current = await screen.findByRole('link', { name: 'Station Lookup' });
@@ -119,7 +119,7 @@ describe('AppNavDrawer', () => {
       return <AppNavDrawer destinations={destinations} />;
     }
 
-    renderWithMantine(<Harness />);
+    renderWithMantine(<Harness />, { phone: true });
     fireEvent.click(burger());
     await screen.findByRole('dialog');
 
@@ -135,7 +135,7 @@ describe('AppNavDrawer', () => {
     // Guards the reusable contract rather than this app's use of it: a
     // caller that computes an empty list should not get a burger that
     // opens onto nothing.
-    renderWithMantine(<AppNavDrawer destinations={[]} />);
+    renderWithMantine(<AppNavDrawer destinations={[]} />, { phone: true });
     fireEvent.click(burger());
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
