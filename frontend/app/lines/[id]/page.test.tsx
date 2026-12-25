@@ -30,6 +30,8 @@ vi.mock('@/lib/api', async () => {
     // pre-existing "Operators: SW" behaviour. The one test that DOES care
     // (`categoryLabel`/`operatorLabel` below) overrides it locally.
     getAllTocs: vi.fn().mockResolvedValue([]),
+    // Nobody logged in unless a test says so.
+    getPreferences: vi.fn().mockRejectedValue(new Error('no session')),
     // The TfL network is not served unless a test says so (the TfL
     // transit design §8: a TfL line links its timetable while it is).
     getTransitNetworks: vi.fn().mockResolvedValue([]),
@@ -385,6 +387,22 @@ describe('LineDetailPage Trains on this line panel', () => {
       'swr-alton',
       expect.objectContaining({ date: expect.any(String), from: expect.any(String), to: expect.any(String) }),
     );
+  });
+
+  it('offers to pin the line, and shows it as pinned once it is', async () => {
+    vi.mocked(api.getLineStatus).mockResolvedValue([report('swr-alton', 'Alton Line')]);
+    await renderPage('swr-alton');
+    expect(screen.getByRole('button', { name: 'Pin Alton Line, currently not pinned' })).toBeInTheDocument();
+    cleanup();
+    vi.mocked(api.getPreferences).mockResolvedValueOnce({
+      pinnedLines: ['swr-alton'],
+      pinnedStations: [],
+      pinnedOperators: [],
+      silentPinnedLines: [],
+      bankHolidayDivision: null,
+    });
+    await renderPage('swr-alton');
+    expect(screen.getByRole('button', { name: 'Unpin Alton Line, currently pinned' })).toBeInTheDocument();
   });
 
   it('passes the URL direction and time through, and drops malformed ones', async () => {

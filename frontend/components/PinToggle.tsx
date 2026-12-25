@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { ActionIcon, Group, Switch, Text } from '@mantine/core';
 import { useNeedsLogin } from './useNeedsLogin';
@@ -60,6 +60,7 @@ export function PinToggle({
   name,
   initiallyPinned,
   needsAccountHint = false,
+  children,
 }: {
   kind: PinKind;
   id: string;
@@ -68,6 +69,9 @@ export function PinToggle({
    * otherwise a list of identical buttons to a screen reader. */
   name: string;
   initiallyPinned: boolean;
+  /** Buttons to keep on the star's row (`ShareButton` in a `PageHeader`),
+   * ahead of the alerts switch and any failure. */
+  children?: ReactNode;
   // An anonymous visitor gets no hint that pinning needs an account until they
   // click and hit the `401` prompt below -- this folds "needs an account" into
   // the star's own tooltip/aria-label up front, for a visitor known to have no
@@ -218,35 +222,39 @@ export function PinToggle({
       ? `Pin ${name}, needs an account`
       : `Pin ${name}, currently not pinned`;
 
-  return (
-    <Group gap={4} wrap="nowrap">
-      <LazyTooltip label={label}>
-        <ActionIcon
-          variant={pinned ? 'filled' : 'outline'}
-          // Distinct hues (not just filled vs. outline of the same yellow)
-          // so pinned/unpinned don't rely on icon fill alone.
-          color={pinned ? 'yellow' : 'gray'}
-          onClick={toggle}
-          // `aria-disabled` and `data-disabled`, not `disabled`: a disabled
-          // button drops keyboard focus to the page, so the login prompt
-          // this press opens would have nowhere to give focus back to when
-          // it closes (e2e/keyboard-focus.spec.ts).
-          {...(busy && { 'aria-disabled': true, 'data-disabled': true })}
-          aria-label={label}
-          // 44px, not Mantine's default `md` (28px): one of "the two actions a
-          // returning user taps most" (alongside `ShareButton`), so it gets the 44px
-          // primary-action floor rather than the general 24px one. A bare
-          // number sets `--ai-size` directly rather than picking a named
-          // preset (`ActionIcon.css`), which only resizes the button box --
-          // `StarIcon` below stays a fixed 16x16 SVG regardless, so the
-          // glyph itself is unchanged.
-          size={tokens.iconButton.pageAction}
-        >
-          <StarIcon filled={pinned} />
-        </ActionIcon>
-      </LazyTooltip>
+  const star = (
+    <LazyTooltip label={label}>
+      <ActionIcon
+        variant={pinned ? 'filled' : 'outline'}
+        // Distinct hues (not just filled vs. outline of the same yellow)
+        // so pinned/unpinned don't rely on icon fill alone.
+        color={pinned ? 'yellow' : 'gray'}
+        onClick={toggle}
+        // `aria-disabled` and `data-disabled`, not `disabled`: a disabled
+        // button drops keyboard focus to the page, so the login prompt
+        // this press opens would have nowhere to give focus back to when
+        // it closes (e2e/keyboard-focus.spec.ts).
+        {...(busy && { 'aria-disabled': true, 'data-disabled': true })}
+        aria-label={label}
+        // 44px, not Mantine's default `md` (28px): one of "the two actions a
+        // returning user taps most" (alongside `ShareButton`), so it gets the 44px
+        // primary-action floor rather than the general 24px one. A bare
+        // number sets `--ai-size` directly rather than picking a named
+        // preset (`ActionIcon.css`), which only resizes the button box --
+        // `StarIcon` below stays a fixed 16x16 SVG regardless, so the
+        // glyph itself is unchanged.
+        size={tokens.iconButton.pageAction}
+      >
+        <StarIcon filled={pinned} />
+      </ActionIcon>
+    </LazyTooltip>
+  );
+  // The class name is for `PageHeader`, which gives these a row of their own.
+  const notes = (
+    <>
       {pinned && alerts !== null && (
         <Switch
+          className="pageHeaderNote"
           size="xs"
           label="Alert me about this line"
           checked={alerts}
@@ -255,15 +263,37 @@ export function PinToggle({
         />
       )}
       {error && (
-        <Text size="xs" c="var(--ds-color-error-text)" role="alert">
+        <Text className="pageHeaderNote" size="xs" c="var(--ds-color-error-text)" role="alert">
           {error}
         </Text>
       )}
-      {loginPromptMounted && (
-        <LoginPromptModal opened={needsLoginState.needsLogin} onClose={needsLoginState.reset}>
-          Log in to pin this {kind}.
-        </LoginPromptModal>
-      )}
+    </>
+  );
+  const loginPrompt = loginPromptMounted && (
+    <LoginPromptModal opened={needsLoginState.needsLogin} onClose={needsLoginState.reset}>
+      Log in to pin this {kind}.
+    </LoginPromptModal>
+  );
+
+  // A fragment, so that the notes are the header's own children, and after
+  // the other buttons in the tab order as they are on the page.
+  if (children) {
+    return (
+      <>
+        <Group gap="sm" wrap="nowrap">
+          {star}
+          {children}
+        </Group>
+        {notes}
+        {loginPrompt}
+      </>
+    );
+  }
+  return (
+    <Group gap={4} wrap="nowrap">
+      {star}
+      {notes}
+      {loginPrompt}
     </Group>
   );
 }

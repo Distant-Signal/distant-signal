@@ -1,10 +1,11 @@
 import { Fragment, type ReactNode } from 'react';
-import { Group, Stack, Text, Title } from '@mantine/core';
+import { Stack, Text } from '@mantine/core';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { IrelandAttributionNote } from '@/components/IrelandAttributionNote';
 import { SectionTitle } from '@/components/SectionTitle';
 import { TextLink } from '@/components/TextLink';
+import { PageHeader } from '@/components/PageHeader';
 import { ShareButton } from '@/components/ShareButton';
 import { TransitLineDiagram } from '@/components/TransitLineDiagram';
 import { TransitLineSwatch } from '@/components/TransitLineSwatch';
@@ -79,14 +80,13 @@ export default async function IrelandLinePage({ params }: Params) {
   const route = diagram.from && diagram.to && diagram.from.id !== diagram.to.id;
   return (
     <Stack p="lg" gap="lg">
-      <Stack gap={4}>
-        <Group gap="sm" wrap="nowrap">
-          <TransitLineSwatch line={swatch} size={18} />
-          <Title order={1}>{breakAfterSlashes(line.name)}</Title>
-          <ShareButton />
-        </Group>
+      <PageHeader
+        title={breakAfterSlashes(line.name)}
+        mark={<TransitLineSwatch line={swatch} size={18} />}
+        actions={<ShareButton />}
+      >
         <TextLink href={irelandNetworkHref(info.slug)}>{info.name}</TextLink>
-      </Stack>
+      </PageHeader>
 
       <Text c="dimmed">We don&apos;t have line status for this line.</Text>
 

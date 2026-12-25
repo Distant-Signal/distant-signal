@@ -449,6 +449,25 @@ describe('PinToggle', () => {
     await waitFor(() => expect(alerts).not.toBeChecked());
   });
 
+  it('puts the alerts switch after the buttons it is given', async () => {
+    vi.mocked(fetch).mockImplementation(async (url) =>
+      url === '/api/preferences'
+        ? new Response(JSON.stringify({ pinnedLines: [], pinnedStations: [], pinnedOperators: [] }), { status: 200 })
+        : new Response(null, { status: 204 }),
+    );
+    renderWithMantine(
+      <PinToggle name="Test line" kind="line" id="wcml" initiallyPinned={false}>
+        <button type="button">Share</button>
+      </PinToggle>,
+    );
+    const star = screen.getByLabelText('Pin Test line, currently not pinned');
+    const share = screen.getByRole('button', { name: 'Share' });
+    expect(star.parentElement).toBe(share.parentElement);
+    fireEvent.click(star);
+    const alerts = await screen.findByRole('switch', { name: 'Alert me about this line' });
+    expect(share.compareDocumentPosition(alerts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('does not ask about alerts when pinning a station', async () => {
     vi.mocked(fetch).mockImplementation(async (url) =>
       url === '/api/preferences'

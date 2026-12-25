@@ -1,0 +1,39 @@
+/* The title takes what the buttons leave, and never less than its longest
+   word: when that doesn't fit beside them, they wrap under it together. */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+}
+
+/* `min-width: 0` is for a word wider than the page, which has to break. */
+.title {
+  display: flex;
+  flex: 1 1 min-content;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+}
+
+/* `break-word`, not the global `anywhere`: that one counts a single letter
+   as the narrowest the name can be, so names split in the middle of a word. */
+.title h1 {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* "Wolverhampton" at 34px doesn't fit beside two buttons on a phone. */
+@media (max-width: $mantine-breakpoint-xs) {
+  .title h1 {
+    font-size: var(--mantine-h2-font-size);
+    line-height: var(--mantine-h2-line-height);
+  }
+}
+
+/* What a button says after a press (a star's alerts switch, a failure) gets
+   a row under the title, which would otherwise be squeezed to make room for
+   it. */
+.header :global(.pageHeaderNote) {
+  flex: 1 0 100%;
+}

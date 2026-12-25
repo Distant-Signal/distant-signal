@@ -1,8 +1,9 @@
-import { Group, Stack, Text, Title } from '@mantine/core';
+import { Group, Stack, Text } from '@mantine/core';
 import { notFound, permanentRedirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { LinkSentence } from '@/components/LinkSentence';
 import { SectionTitle } from '@/components/SectionTitle';
+import { PageHeader } from '@/components/PageHeader';
 import { ShareButton } from '@/components/ShareButton';
 import { TextLink } from '@/components/TextLink';
 import { TransitAttributionNote } from '@/components/TransitAttributionNote';
@@ -93,20 +94,10 @@ export default async function TransitStopPage({ params, searchParams }: Params &
 
   return (
     <Stack p="lg" gap="lg">
-      <Stack gap={4}>
-        <Group justify="space-between">
-          <Group gap="sm" wrap="nowrap" align="flex-start" miw={0}>
-            <Title order={1} miw={0}>
-              {stopDetail.name}
-            </Title>
-            <ShareButton path={`/transit/${encodeURIComponent(network)}/stops/${encodeURIComponent(stop)}`} />
-          </Group>
-          {plannable && (
-            <TextLink href={`/plan?${new URLSearchParams({ origin: stopDetail.id }).toString()}`}>
-              Plan a journey from here
-            </TextLink>
-          )}
-        </Group>
+      <PageHeader
+        title={stopDetail.name}
+        actions={<ShareButton path={`/transit/${encodeURIComponent(network)}/stops/${encodeURIComponent(stop)}`} />}
+      >
         <TextLink href={`/transit/${network}`}>{detail.name}</TextLink>
         <LinkSentence
           lead={stopDetail.lines.length > 1 ? 'Lines here: ' : 'Line here: '}
@@ -115,7 +106,12 @@ export default async function TransitStopPage({ params, searchParams }: Params &
             label: lineNames.get(id)?.name ?? localLineId(id),
           }))}
         />
-      </Stack>
+        {plannable && (
+          <TextLink href={`/plan?${new URLSearchParams({ origin: stopDetail.id }).toString()}`}>
+            Plan a journey from here
+          </TextLink>
+        )}
+      </PageHeader>
 
       <StopRailLinks links={stopDetail.railLinks} />
 

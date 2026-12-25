@@ -234,7 +234,8 @@ used, rather than as a literal in a component.
 
 ### Heading rules
 
-- Exactly one h1 per page, `<Title order={1}>` at full h1 size (34px).
+- Exactly one h1 per page, `<Title order={1}>` at full h1 size (34px;
+  `PageHeader` draws it at h2 size, 26px, on a phone).
   One exception: the logged-in home page is a dashboard of equal
   sections led by whichever journey sections apply, so no section can be
   its title. Its h1, "Home", is visually hidden, and every section on it
@@ -316,7 +317,8 @@ used, rather than as a literal in a component.
   reading "Copied." or "Couldn't copy. Select the text and copy it
   yourself." `ShareButton` uses the same hook at the 44px page-action size.
   Every public canonical page (station, line, stop, incident, train) has one
-  in its header, right of the title and after the pin where there is one. A
+  in its header, right of the title and after the pin where there is one. On
+  station, line and stop pages that header is `PageHeader`. A
   page whose URL can carry view state (`?date=`, `?cursor=`) passes `path`, its
   clean path, so the shared link has none of it.
 - **ShareJourneyControl** (`components/ShareJourneyControl.tsx`): the
@@ -486,6 +488,17 @@ used, rather than as a literal in a component.
   mounts the theme's `Tooltip` and behaves the same, so a page of rows
   doesn't set up hundreds of closed tooltips while it hydrates. A one-off
   tooltip stays a plain `Tooltip`.
+- **PageHeader** (`components/PageHeader.tsx`): the top of a station, line
+  or stop page. The h1 takes the room the pin and share buttons leave and
+  wraps beside them, never in the middle of a word: when its longest word
+  doesn't fit, the buttons go under it together. `ShareButton` goes inside
+  `PinToggle`, which keeps the two on one row. Status, then links, go under
+  the title. Don't write a `Group`
+  of a title and its buttons on a page: it wraps the buttons onto a row of
+  their own.
+- **InlineList** (`components/InlineList.tsx`): short items in a row with a
+  dot between them ("On this page"). The dots are CSS, so none starts or
+  ends a line. Don't put a "·" element between wrapping items.
 - **Wordmark** (`components/Wordmark.tsx`) and `lib/brand.ts`: the signal
   arm (one geometry, checked against `app/icon.svg`) beside the name.
   `data-site-title` (the pride hook) stays on the name only.
