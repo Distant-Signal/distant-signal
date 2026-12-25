@@ -108,7 +108,14 @@ describe('itineraryLegsForSaving', () => {
         plannedDeparture: '2026-10-21T07:30:00.000Z',
         plannedArrival: '2026-10-21T08:00:00.000Z',
       },
-      { trainUid: 'T1', serviceDate: '2026-10-21', originCrs: 'HOH', destinationCrs: 'EUS' },
+      {
+        trainUid: 'T1',
+        serviceDate: '2026-10-21',
+        originCrs: 'HOH',
+        destinationCrs: 'EUS',
+        bookedDeparture: '2026-10-21T08:00:00.000Z',
+        bookedArrival: '2026-10-21T08:30:00.000Z',
+      },
       {
         kind: 'untracked',
         transitMode: 'walk',
@@ -135,7 +142,14 @@ describe('itineraryLegsForSaving', () => {
       nameFor,
     );
     expect(legs).toEqual([
-      { trainUid: 'T1', serviceDate: '2026-10-21', originCrs: 'MKC', destinationCrs: 'EUS' },
+      {
+        trainUid: 'T1',
+        serviceDate: '2026-10-21',
+        originCrs: 'MKC',
+        destinationCrs: 'EUS',
+        bookedDeparture: '2026-10-21T08:00:00.000Z',
+        bookedArrival: '2026-10-21T08:50:00.000Z',
+      },
       {
         kind: 'untracked',
         transitMode: 'tube',
@@ -144,7 +158,14 @@ describe('itineraryLegsForSaving', () => {
         plannedDeparture: '2026-10-21T08:50:00.000Z',
         plannedArrival: '2026-10-21T09:10:00.000Z',
       },
-      { trainUid: 'T2', serviceDate: '2026-10-21', originCrs: 'KGX', destinationCrs: 'YRK' },
+      {
+        trainUid: 'T2',
+        serviceDate: '2026-10-21',
+        originCrs: 'KGX',
+        destinationCrs: 'YRK',
+        bookedDeparture: '2026-10-21T09:30:00.000Z',
+        bookedArrival: '2026-10-21T11:30:00.000Z',
+      },
     ]);
   });
 
@@ -174,7 +195,14 @@ describe('itineraryLegsForSaving', () => {
       nameFor,
     );
     expect(legs).toEqual([
-      { trainUid: 'T1', serviceDate: '2026-10-21', originCrs: 'MKC', destinationCrs: 'EUS' },
+      {
+        trainUid: 'T1',
+        serviceDate: '2026-10-21',
+        originCrs: 'MKC',
+        destinationCrs: 'EUS',
+        bookedDeparture: '2026-10-21T08:00:00.000Z',
+        bookedArrival: '2026-10-21T08:50:00.000Z',
+      },
       {
         kind: 'untracked',
         transitMode: 'walk',
@@ -202,7 +230,14 @@ describe('itineraryLegsForSaving', () => {
         plannedDeparture: '2026-10-21T09:02:00.000Z',
         plannedArrival: '2026-10-21T09:05:00.000Z',
       },
-      { trainUid: 'T2', serviceDate: '2026-10-21', originCrs: 'VIC', destinationCrs: 'BTN' },
+      {
+        trainUid: 'T2',
+        serviceDate: '2026-10-21',
+        originCrs: 'VIC',
+        destinationCrs: 'BTN',
+        bookedDeparture: '2026-10-21T09:30:00.000Z',
+        bookedArrival: '2026-10-21T10:30:00.000Z',
+      },
     ]);
   });
 
@@ -363,7 +398,14 @@ describe('itineraryLegsForSaving', () => {
       nameFor,
     );
     expect(legs).toEqual([
-      { trainUid: 'T1', serviceDate: '2026-10-21', originCrs: 'MKC', destinationCrs: 'EUS' },
+      {
+        trainUid: 'T1',
+        serviceDate: '2026-10-21',
+        originCrs: 'MKC',
+        destinationCrs: 'EUS',
+        bookedDeparture: '2026-10-21T08:00:00.000Z',
+        bookedArrival: '2026-10-21T08:50:00.000Z',
+      },
       {
         kind: 'untracked',
         transitMode: 'transfer',
@@ -372,7 +414,14 @@ describe('itineraryLegsForSaving', () => {
         plannedDeparture: '2026-10-21T08:50:00.000Z',
         plannedArrival: '2026-10-21T09:09:00.000Z',
       },
-      { trainUid: 'T2', serviceDate: '2026-10-21', originCrs: 'VIC', destinationCrs: 'BTN' },
+      {
+        trainUid: 'T2',
+        serviceDate: '2026-10-21',
+        originCrs: 'VIC',
+        destinationCrs: 'BTN',
+        bookedDeparture: '2026-10-21T09:30:00.000Z',
+        bookedArrival: '2026-10-21T10:30:00.000Z',
+      },
     ]);
   });
 
@@ -384,7 +433,16 @@ describe('itineraryLegsForSaving', () => {
       ],
       nameFor,
     );
-    expect(legs).toEqual([{ trainUid: 'T1', serviceDate: '2026-10-21', originCrs: 'EUS', destinationCrs: 'MAN' }]);
+    expect(legs).toEqual([
+      {
+        trainUid: 'T1',
+        serviceDate: '2026-10-21',
+        originCrs: 'EUS',
+        destinationCrs: 'MAN',
+        bookedDeparture: '2026-10-21T07:00:00.000Z',
+        bookedArrival: '2026-10-21T09:00:00.000Z',
+      },
+    ]);
   });
 });
 
@@ -544,7 +602,14 @@ describe('itineraryLegsForSaving with a tram leg', () => {
   it('saves the tram as an untracked tram leg on its own times, its stations by id', () => {
     const legs = itineraryLegsForSaving([RAIL_TRAM_RAIL], mcrName);
     expect(legs).toEqual([
-      { trainUid: 'C10001', serviceDate: '2026-11-04', originCrs: 'SPT', destinationCrs: 'MAN' },
+      {
+        trainUid: 'C10001',
+        serviceDate: '2026-11-04',
+        originCrs: 'SPT',
+        destinationCrs: 'MAN',
+        bookedDeparture: '2026-11-04T07:45:00.000Z',
+        bookedArrival: '2026-11-04T08:00:00.000Z',
+      },
       {
         kind: 'untracked',
         transitMode: 'walk',
@@ -580,7 +645,14 @@ describe('itineraryLegsForSaving with a tram leg', () => {
         plannedDeparture: '2026-11-04T08:22:00.000Z',
         plannedArrival: '2026-11-04T08:27:00.000Z',
       },
-      { trainUid: 'C10002', serviceDate: '2026-11-04', originCrs: 'MCV', destinationCrs: 'LDS' },
+      {
+        trainUid: 'C10002',
+        serviceDate: '2026-11-04',
+        originCrs: 'MCV',
+        destinationCrs: 'LDS',
+        bookedDeparture: '2026-11-04T08:40:00.000Z',
+        bookedArrival: '2026-11-04T09:30:00.000Z',
+      },
     ]);
   });
 
@@ -676,8 +748,22 @@ describe('itineraryLegsForSaving sends stop ids only where the api takes them', 
         plannedDeparture: '2026-11-02T09:25:00.000Z',
         plannedArrival: '2026-11-02T09:29:00.000Z',
       },
-      { trainUid: 'W29235', serviceDate: '2026-11-02', originCrs: 'WBP', destinationCrs: 'WFJ' },
-      { trainUid: 'W33964', serviceDate: '2026-11-02', originCrs: 'WFJ', destinationCrs: 'MKC' },
+      {
+        trainUid: 'W29235',
+        serviceDate: '2026-11-02',
+        originCrs: 'WBP',
+        destinationCrs: 'WFJ',
+        bookedDeparture: '2026-11-02T09:47:00.000Z',
+        bookedArrival: '2026-11-02T10:24:00.000Z',
+      },
+      {
+        trainUid: 'W33964',
+        serviceDate: '2026-11-02',
+        originCrs: 'WFJ',
+        destinationCrs: 'MKC',
+        bookedDeparture: '2026-11-02T10:30:00.000Z',
+        bookedArrival: '2026-11-02T10:50:00.000Z',
+      },
     ]);
     expect(legs.every(accepted)).toBe(true);
   });
@@ -743,5 +829,44 @@ describe('itineraryLegsForSaving sends stop ids only where the api takes them', 
     expect(plain).toHaveLength(1);
     expect(plain[0]).not.toHaveProperty('originStopId');
     expect(plain[0]).not.toHaveProperty('destinationStopId');
+  });
+});
+
+describe('the timetabled times of a saved train leg', () => {
+  const saved = (leg: TripPlanLeg) => itineraryLegsForSaving([itinerary([leg])], nameFor)[0];
+
+  it('are the public ones when there are any', () => {
+    const leg = plannedTrainLeg({
+      kind: 'train',
+      trainUid: 'T1',
+      serviceDate: '2026-10-21',
+      originCrs: 'MKC',
+      destinationCrs: 'EUS',
+      scheduledDeparture: '09:00:30',
+      scheduledArrival: '09:50:30',
+      arrivalDayOffset: 0,
+      publicDeparture: '09:00:00',
+      publicArrival: '09:52:00',
+      publicArrivalDayOffset: 0,
+    });
+    expect(saved(leg)).toMatchObject({
+      bookedDeparture: '2026-10-21T08:00:00.000Z',
+      bookedArrival: '2026-10-21T08:52:00.000Z',
+    });
+  });
+
+  it.each([
+    // The clocks go back at 02:00 BST on 25 October 2026.
+    ['2026-10-24', '2026-10-24T22:30:00.000Z', '2026-10-25T06:30:00.000Z'],
+    // They go forward at 01:00 GMT on 28 March 2027.
+    ['2027-03-27', '2027-03-27T23:30:00.000Z', '2027-03-28T05:30:00.000Z'],
+  ])('are right on the night the clocks change (%s)', (serviceDate, bookedDeparture, bookedArrival) => {
+    const leg = { ...train('T1', 'EUS', 'GLC', '23:30:00', '06:30:00', 1), serviceDate } as TripPlanLeg;
+    expect(saved(leg)).toMatchObject({ bookedDeparture, bookedArrival });
+  });
+
+  it('are left out, both of them, without a station at each end', () => {
+    const leg = saved(train('T1', 'MKC', 'tiploc:EUSTMTE', '09:00:00', '09:50:00'));
+    expect(leg).toEqual({ trainUid: 'T1', serviceDate: '2026-10-21', originCrs: 'MKC' });
   });
 });

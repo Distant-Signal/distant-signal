@@ -41,6 +41,32 @@ export function legReportedArrival(
   return leg.arrivedAtDestination ? { arrivedAt: leg.arrivedAt ?? null } : null;
 }
 
+/** The calls the api says a leg boards and ends at (`calls`), as a range of
+ * `stops`, the train's own unfiltered stop list. `null` when it says
+ * nothing: the stations alone tell which calls they are. */
+export function servedLegCalls(
+  leg: Pick<JourneyLegDetail, 'calls'>,
+  stops: readonly JourneyStop[] | null | undefined,
+): LegStopRange | null {
+  const calls = leg.calls;
+  if (!calls || !stops) return null;
+  const { boardStop: start, alightStop: end } = calls;
+  return start >= 0 && start < end && end < stops.length ? { start, end } : null;
+}
+
+/** `range` renumbered for `shown`, `stops` with some left out. `null` when
+ * either end is not shown. */
+export function rangeAmong(
+  range: LegStopRange | null,
+  stops: readonly JourneyStop[],
+  shown: readonly JourneyStop[],
+): LegStopRange | null {
+  const [first, last] = [range && stops[range.start], range && stops[range.end]];
+  if (!first || !last) return null;
+  const [start, end] = [shown.indexOf(first), shown.indexOf(last)];
+  return start === -1 || end === -1 ? null : { start, end };
+}
+
 /** The call a leg ends at: an index into `stops`, or `-1` when the train
  * doesn't call at `alightCrs` after the leg's boarding (its first call at
  * `boardCrs`, else the start of the run).
@@ -99,6 +125,7 @@ export function legAlightIndex(
  * (`boardCrs`) to its alight stop (`alightCrs`), or `null` to show the
  * whole calling pattern as before.
  *
+ * - The api says which calls they are (`served`): those.
  * - A train that calls at a station twice (a loop): the alight stop is
  *   the first call there with a board call before it, or, once the leg has
  *   arrived (`arrival`), the call the api's arrival is from
@@ -117,6 +144,7 @@ export function legStopRange(
   boardCrs: string | null | undefined,
   alightCrs: string | null | undefined,
   arrival?: ReportedLegArrival | null,
+  served?: LegStopRange | null,
 ): LegStopRange | null {
   if (stops.length === 0) return null;
   const boards = indicesOf(stops, boardCrs);
@@ -125,7 +153,9 @@ export function legStopRange(
   const end = legAlightIndex(stops, boardCrs, alightCrs, arrival);
 
   let range: LegStopRange | null = null;
-  if (boards.length > 0) {
+  if (served) {
+    range = served;
+  } else if (boards.length > 0) {
     // No alight stop after the board stop: it isn't on this train after
     // boarding, so run to the terminus.
     range =

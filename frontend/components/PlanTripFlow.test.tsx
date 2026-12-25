@@ -202,7 +202,16 @@ describe('PlanTripFlow', () => {
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({
-          legs: [{ trainUid: 'C11052', serviceDate: '2026-09-23', originCrs: 'EUS', destinationCrs: 'MKC' }],
+          legs: [
+            {
+              trainUid: 'C11052',
+              serviceDate: '2026-09-23',
+              originCrs: 'EUS',
+              destinationCrs: 'MKC',
+              bookedDeparture: '2026-09-23T07:00:00.000Z',
+              bookedArrival: '2026-09-23T07:50:00.000Z',
+            },
+          ],
         }),
       }),
     );
@@ -487,8 +496,22 @@ describe('PlanTripFlow', () => {
         method: 'POST',
         body: JSON.stringify({
           legs: [
-            { trainUid: 'C11052', serviceDate: '2026-09-23', originCrs: 'EUS', destinationCrs: 'MKC' },
-            { trainUid: 'C22000', serviceDate: '2026-09-23', originCrs: 'MKC', destinationCrs: 'EDB' },
+            {
+              trainUid: 'C11052',
+              serviceDate: '2026-09-23',
+              originCrs: 'EUS',
+              destinationCrs: 'MKC',
+              bookedDeparture: '2026-09-23T07:00:00.000Z',
+              bookedArrival: '2026-09-23T07:50:00.000Z',
+            },
+            {
+              trainUid: 'C22000',
+              serviceDate: '2026-09-23',
+              originCrs: 'MKC',
+              destinationCrs: 'EDB',
+              bookedDeparture: '2026-09-23T08:10:00.000Z',
+              bookedArrival: '2026-09-23T12:00:00.000Z',
+            },
           ],
         }),
       }),
@@ -572,7 +595,14 @@ describe('PlanTripFlow', () => {
     const saved = fetchMock.mock.calls.find(([input]) => String(input).startsWith('/api/Journeys/itinerary'));
     const body = JSON.parse(String(saved?.[1]?.body)) as { legs: unknown[] };
     expect(body.legs).toEqual([
-      { trainUid: 'A11111', serviceDate: '2026-10-21', originCrs: 'MKC', destinationCrs: 'EUS' },
+      {
+        trainUid: 'A11111',
+        serviceDate: '2026-10-21',
+        originCrs: 'MKC',
+        destinationCrs: 'EUS',
+        bookedDeparture: '2026-10-21T08:00:00.000Z',
+        bookedArrival: '2026-10-21T08:50:00.000Z',
+      },
       {
         kind: 'untracked',
         transitMode: 'tube',
@@ -581,7 +611,14 @@ describe('PlanTripFlow', () => {
         plannedDeparture: '2026-10-21T08:50:00.000Z',
         plannedArrival: '2026-10-21T09:10:00.000Z',
       },
-      { trainUid: 'B22222', serviceDate: '2026-10-21', originCrs: 'KGX', destinationCrs: 'YRK' },
+      {
+        trainUid: 'B22222',
+        serviceDate: '2026-10-21',
+        originCrs: 'KGX',
+        destinationCrs: 'YRK',
+        bookedDeparture: '2026-10-21T09:30:00.000Z',
+        bookedArrival: '2026-10-21T11:30:00.000Z',
+      },
     ]);
   });
 
@@ -652,7 +689,16 @@ describe('PlanTripFlow', () => {
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({
-          legs: [{ trainUid: 'X12345', serviceDate: '2026-09-23', originCrs: 'CRE', destinationCrs: 'PRE' }],
+          legs: [
+            {
+              trainUid: 'X12345',
+              serviceDate: '2026-09-23',
+              originCrs: 'CRE',
+              destinationCrs: 'PRE',
+              bookedDeparture: '2026-09-23T09:00:00.000Z',
+              bookedArrival: '2026-09-23T10:15:00.000Z',
+            },
+          ],
         }),
       }),
     );

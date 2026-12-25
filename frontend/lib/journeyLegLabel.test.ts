@@ -104,8 +104,25 @@ describe('legRouteAndTime', () => {
   });
 });
 
+describe('a leg on a train that calls twice at its stations', () => {
+  const stops = [
+    stop({ crs: 'MKC', scheduledDeparture: '2026-09-22T09:31:00Z' }),
+    stop({ crs: 'EUS', scheduledArrival: '2026-09-22T10:00:00Z' }),
+    stop({ crs: 'MKC', scheduledDeparture: '2026-09-22T10:11:00Z' }),
+    stop({ crs: 'EUS', scheduledArrival: '2026-09-22T10:40:00Z' }),
+  ];
+  const calls = { boardStop: 2, alightStop: 3, departure: null, arrival: null };
+
+  it('shows the times of the calls the api serves', () => {
+    expect(legRouteAndTime('MKC', 'EUS', stops, noPin)).toBe('MKC to EUS · 10:31');
+    expect(legRouteAndTime('MKC', 'EUS', stops, noPin, calls)).toBe('MKC to EUS · 11:11');
+    const leg = { originCrs: 'MKC', destinationCrs: 'EUS', arrivedAtDestination: false, arrivedAt: null, calls };
+    expect(legDestinationArrivalLabel(leg, stops)).toBe('arrive est. 11:40');
+  });
+});
+
 describe('legDestinationArrivalLabel', () => {
-  const toYork = { originCrs: 'KGX', destinationCrs: 'YRK', arrivedAtDestination: false, arrivedAt: null };
+  const toYork = { originCrs: 'KGX', destinationCrs: 'YRK', arrivedAtDestination: false, arrivedAt: null, calls: null };
 
   it('labels a confirmed actual arrival without hedging', () => {
     const stops = [
@@ -142,6 +159,12 @@ describe('legDestinationArrivalLabel', () => {
     expect(legDestinationArrivalLabel(toYork, stops)).toBe('arrive 19:22');
     const arrived = { ...toYork, arrivedAtDestination: true, arrivedAt: '2026-09-22T19:40:00Z' };
     expect(legDestinationArrivalLabel(arrived, stops)).toBe('arrive 20:40');
+    // A leg with no origin of its own starts where the tracked train does.
+    const noOrigin = { ...toYork, originCrs: null };
+    expect(legDestinationArrivalLabel(noOrigin, stops)).toBe('arrive 18:00');
+    expect(legDestinationArrivalLabel({ ...noOrigin, trackedTrainState: { pinOriginCrs: 'KGX' } }, stops)).toBe(
+      'arrive 19:22',
+    );
   });
 
   it("uses the leg's own reported arrival when its stop shows none", () => {
