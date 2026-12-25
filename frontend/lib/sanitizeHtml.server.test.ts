@@ -10,13 +10,16 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 interface JsdomInstance {
   window: Window;
 }
-const { JSDOM } = createRequire(import.meta.url)('jsdom') as {
+// The copy isomorphic-dompurify loads, which need not be the one the tests
+// run on.
+const sanitizerRequire = createRequire(createRequire(import.meta.url).resolve('isomorphic-dompurify'));
+const { JSDOM } = sanitizerRequire('jsdom') as {
   JSDOM: { new (html: string): JsdomInstance; prototype: JsdomInstance };
 };
 
 const windowGetter = Object.getOwnPropertyDescriptor(JSDOM.prototype, 'window');
 const listenersAdded: string[] = [];
-const watched = new WeakSet<object>();
+const watched = new Set<object>();
 
 beforeAll(() => {
   vi.spyOn(JSDOM.prototype, 'window', 'get').mockImplementation(function (this: JsdomInstance) {
@@ -44,8 +47,9 @@ it('leaves no listener on the shared jsdom window', async () => {
   // Imported here so that the module's window is created under the spy.
   const { sanitizeDescription, sanitizeRichText } = await import('./sanitizeHtml');
 
-  // The spy does see a listener added to a jsdom window.
-  new JSDOM('<p></p>').window.addEventListener('click', () => undefined);
+  // The sanitizer's own window is watched, and the spy sees its listeners.
+  expect(watched.size).toBe(1);
+  for (const window of watched) (window as Window).addEventListener('click', () => undefined);
   expect(listenersAdded).toEqual(['click']);
   listenersAdded.length = 0;
 
