@@ -1512,11 +1512,14 @@ filters open), Plan a journey's modes and results, Account, Preferences
 the Journeys page, Regular journeys (the list, the new regular journey
 form and a regular journey's day), a group (and the owner's leave and
 delete dialogs), a group invite, New custom line, Data sources, Developers,
-the missed-train sheet's states, the TfL and tram pages and an Iarnród Éireann train. Every shot is four images in
+the missed-train sheet's states, the TfL and tram pages and an Iarnród Éireann train. Every one of these is four images in
 `frontend/e2e/visual-baselines/`, named `<shot>-<scheme>-<width>.png`, so
 that directory is the list: `ls frontend/e2e/visual-baselines | wc -l`
 counts them (rather than a number here, which goes stale with every new
-shot). It runs against the seeded e2e
+shot). Status, a station board, a journey, the Journeys page, a group and
+Track a train are also shot, in light only, at 320x568 and 844x390 (a small
+phone and a phone on its side), named `<shot>-light-<width>x<height>.png`.
+It runs against the seeded e2e
 stack (`frontend/e2e/fixtures/seed.sql`), in its own Playwright project
 (`visual`), which the ordinary e2e run skips.
 

@@ -1,11 +1,12 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 // Types only (erased): scripts/visual-tests.py ships this spec into its
 // container with nothing but @playwright/test beside it.
 import type { TripPlanItinerary, TripPlanLeg, TripPlanResponse, TripPlanTransitLeg } from '../lib/types';
 import type * as Api from '../lib/api-types';
 
 // Visual regression screenshots of the main pages, at phone (390px) and
-// desktop (1366px) widths, in the light and dark schemes.
+// desktop (1366px) widths, in the light and dark schemes, and of a few key
+// pages on a small phone and a phone on its side.
 //
 // Runs only in the `visual` Playwright project (playwright.config.ts), and
 // only inside the pinned Playwright container started by
@@ -232,6 +233,19 @@ const PRUNED_PAGES: ReadonlySet<string> = new Set([
 
 const WIDTHS = [390, 1366] as const;
 const SCHEMES = ['light', 'dark'] as const;
+
+/** A small phone, and a phone on its side. */
+const SMALL_SCREENS = [
+  [320, 568],
+  [844, 390],
+] as const;
+/** The pages shot at `SMALL_SCREENS`: some of `PAGES`, and Track a train's
+ * form. */
+const SMALL_SCREEN_NAMES: ReadonlySet<string> = new Set(['status', 'station-board', 'journey', 'journeys', 'group']);
+const SMALL_SCREEN_PAGES: typeof PAGES = [
+  ...PAGES.filter(([name]) => SMALL_SCREEN_NAMES.has(name)),
+  ['track', '/track'],
+];
 
 /** Regions whose content depends on the server's wall clock or the time the
  * stack was seeded, not on the code under test. Each is painted over with a
@@ -575,6 +589,54 @@ const TRAM_PLAN_STATIONS: Record<string, string> = {
   LDS: 'Leeds',
 };
 
+/** Opens a page with its session and fixed answers, and shoots the
+ * whole page as `<file>.png`. */
+async function shootPage(page: Page, context: BrowserContext, name: string, path: string, file: string) {
+  if (LOGGED_IN_PAGES.has(name)) {
+    test.skip(!SESSION_COOKIE, 'E2E_SESSION_COOKIE is unset');
+    await context.addCookies([sessionCookie(SESSION_COOKIE!)]);
+  }
+  if (PRUNED_PAGES.has(name)) {
+    test.skip(!SESSION_COOKIE, 'E2E_SESSION_COOKIE is unset (no seeded stack)');
+    await context.addCookies([sessionCookie(PRUNED_SESSION_COOKIE)]);
+  }
+  if (name === 'journeys-cancelled') {
+    test.skip(!SESSION_COOKIE, 'E2E_SESSION_COOKIE is unset (no seeded stack)');
+    await context.addCookies([sessionCookie(CANCELLED_SESSION_COOKIE)]);
+  }
+  if (UNPUBLISHED_TIMETABLE_PAGES.has(name)) {
+    await page.route('**/api/trains/search?*', (route) =>
+      route.fulfill({ status: 404, contentType: 'text/plain', body: 'no timetable published' }),
+    );
+  }
+  await page.clock.setFixedTime(FIXED_NOW);
+  await page.goto(path, { waitUntil: 'networkidle' });
+  await page.addStyleTag({ content: NO_MOTION_CSS });
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator('h1').first()).toBeVisible();
+
+  await expect(page).toHaveScreenshot(`${file}.png`, {
+    fullPage: true,
+    animations: 'disabled',
+    caret: 'hide',
+    mask: volatile(page),
+  });
+}
+
+// The key pages on a small phone and on a phone on its side, where rows wrap
+// and little fits above the fold. Light only: the shots above cover colour.
+for (const [width, height] of SMALL_SCREENS) {
+  test.describe(`light ${width}x${height}`, () => {
+    test.use({ colorScheme: 'light', contextOptions: { reducedMotion: 'reduce' }, viewport: { width, height } });
+
+    for (const [name, path] of SMALL_SCREEN_PAGES) {
+      test(name, async ({ page, context }) => {
+        await shootPage(page, context, name, path, `${name}-light-${width}x${height}`);
+      });
+    }
+  });
+}
+
 for (const scheme of SCHEMES) {
   for (const width of WIDTHS) {
     test.describe(`${scheme} ${width}px`, () => {
@@ -586,35 +648,7 @@ for (const scheme of SCHEMES) {
 
       for (const [name, path] of PAGES) {
         test(name, async ({ page, context }) => {
-          if (LOGGED_IN_PAGES.has(name)) {
-            test.skip(!SESSION_COOKIE, 'E2E_SESSION_COOKIE is unset');
-            await context.addCookies([sessionCookie(SESSION_COOKIE!)]);
-          }
-          if (PRUNED_PAGES.has(name)) {
-            test.skip(!SESSION_COOKIE, 'E2E_SESSION_COOKIE is unset (no seeded stack)');
-            await context.addCookies([sessionCookie(PRUNED_SESSION_COOKIE)]);
-          }
-          if (name === 'journeys-cancelled') {
-            test.skip(!SESSION_COOKIE, 'E2E_SESSION_COOKIE is unset (no seeded stack)');
-            await context.addCookies([sessionCookie(CANCELLED_SESSION_COOKIE)]);
-          }
-          if (UNPUBLISHED_TIMETABLE_PAGES.has(name)) {
-            await page.route('**/api/trains/search?*', (route) =>
-              route.fulfill({ status: 404, contentType: 'text/plain', body: 'no timetable published' }),
-            );
-          }
-          await page.clock.setFixedTime(FIXED_NOW);
-          await page.goto(path, { waitUntil: 'networkidle' });
-          await page.addStyleTag({ content: NO_MOTION_CSS });
-          await page.evaluate(() => document.fonts.ready);
-          await expect(page.locator('h1').first()).toBeVisible();
-
-          await expect(page).toHaveScreenshot(`${name}-${scheme}-${width}.png`, {
-            fullPage: true,
-            animations: 'disabled',
-            caret: 'hide',
-            mask: volatile(page),
-          });
+          await shootPage(page, context, name, path, `${name}-${scheme}-${width}`);
         });
       }
 
