@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { CORE_ROUTES, expectNoViolations, gotoOk } from './a11y-helpers';
-import { clippedOrOverflowing } from './narrow';
+import { clippedOrOverflowing, cutButtons, setTextSize } from './narrow';
 
 // Accessibility under user-environment settings that change what renders:
 // a 320px-wide viewport (WCAG 1.4.10 reflow: a 1280px window at 400% zoom),
@@ -14,6 +14,25 @@ test.describe('reflow at 320px (400% zoom)', () => {
       await gotoOk(page, path);
       await page.waitForLoadState('networkidle');
       expect(await clippedOrOverflowing(page)).toEqual([]);
+    });
+  }
+});
+
+// A 320px phone whose reader has doubled the browser's text size. The tables
+// on these pages are still wider than that (issue #514).
+const WIDE_TABLES = /^\/lines$|board/;
+
+test.describe('reflow at 320px with 200% text', () => {
+  test.use({ viewport: { width: 320, height: 800 } });
+  for (const [name, path] of CORE_ROUTES.filter(([route]) => !WIDE_TABLES.test(route))) {
+    test(name, async ({ page }) => {
+      await gotoOk(page, path);
+      await expect(page.locator('h1').first()).toBeVisible();
+      await setTextSize(page, 200);
+      await expect(async () => {
+        expect(await clippedOrOverflowing(page)).toEqual([]);
+        expect(await cutButtons(page.locator('main .mantine-Button-root'))).toEqual([]);
+      }).toPass({ timeout: 5_000 });
     });
   }
 });

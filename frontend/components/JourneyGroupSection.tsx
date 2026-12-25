@@ -192,7 +192,7 @@ export function JourneyGroupSection({ shares }: { shares: JourneyGroupShares }) 
                   <Button
                     variant="default"
                     size="sm"
-                    h={tokens.button.touch}
+                    mih={tokens.button.touch}
                     aria-label={`Unshare with ${group.name}`}
                     loading={pending.includes(group.id)}
                     onClick={() => void shares.unshare(group.id)}

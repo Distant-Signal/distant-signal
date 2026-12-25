@@ -288,8 +288,9 @@ export const tokens = {
     pageAction: 44,
   },
   /** Text `Button` heights, in px. `touch` is the 44px target of a page's
-   * one anonymous action (`LoginControl`'s button variant); the default
-   * `sm` button stays 36px. */
+   * one anonymous action (`LoginControl`'s button variant), given as `mih`
+   * so that the button can grow with a wrapped label; the default `sm`
+   * button stays 36px. */
   button: {
     touch: 44,
   },
