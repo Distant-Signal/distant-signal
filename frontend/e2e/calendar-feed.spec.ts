@@ -1,5 +1,6 @@
 import { testPublicId } from '../test/apiDefaults';
 import { test, expect, request as playwrightRequest, type BrowserContext, type Page } from '@playwright/test';
+import { chooseJourneyAction } from './journeyActions';
 
 // The opt-in calendar feed (app/account/preferences/CalendarFeedSection.tsx,
 // ds-api's docs/calendar-feed.md) and a journey's "Download calendar file" button.
@@ -96,9 +97,10 @@ test.describe('Calendar feed', () => {
   test('a journey downloads as a calendar file', async ({ page }) => {
     test.skip(!(await feedEnabled(page)), 'the api has the calendar feed off');
     await page.goto(`/journeys/${JOURNEY_ID}`);
-    const add = page.getByRole('button', { name: 'Download calendar file' });
-    await expect(add).toBeVisible();
-    const [download] = await Promise.all([page.waitForEvent('download'), add.click()]);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      chooseJourneyAction(page, 'Download calendar file'),
+    ]);
     // Named by the public id for a journey made since the api's cutover (2026-11-25), else by its number.
     expect([`journey-${JOURNEY_ID}.ics`, `journey-${testPublicId(Number(JOURNEY_ID))}.ics`]).toContain(
       download.suggestedFilename(),

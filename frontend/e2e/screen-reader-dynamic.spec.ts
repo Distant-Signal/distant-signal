@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { logIn, ownerHeaders, SESSION_COOKIE } from './screenReaderFixtures';
 import { REFRESH_INTERVAL_MS } from '../lib/refresh';
+import { journeyActionsButton } from './journeyActions';
 
 // The auto-refresh is silent to a screen reader, by design, and this test
 // documents that. Every `REFRESH_INTERVAL_MS` the root layout's AutoRefresh
@@ -53,7 +54,7 @@ test.describe('auto-refresh and screen readers', () => {
       await expect(places).toBeVisible();
 
       // Focus a control, scroll a little and watch every DOM change.
-      const focused = page.getByRole('button', { name: 'Delete journey', exact: true });
+      const focused = journeyActionsButton(page);
       await focused.focus();
       const before = await page.evaluate(() => {
         window.scrollTo(0, 40);
@@ -73,9 +74,9 @@ test.describe('auto-refresh and screen readers', () => {
           }
         }).observe(document.body, { subtree: true, childList: true, characterData: true });
         Object.assign(window, { __liveMutations: liveMutations, __textMutations: textMutations });
-        return { scrollY: window.scrollY, label: active.textContent.trim() };
+        return { scrollY: window.scrollY, label: active.getAttribute('aria-label') };
       });
-      expect(before.label).toBe('Delete journey');
+      expect(before.label).toBe('More actions for this journey');
       expect(before.scrollY).toBeGreaterThan(0);
 
       // The change, then the 30 seconds.

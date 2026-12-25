@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useImperativeHandle, useState, type Ref } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, Button, Modal, Stack, Text, TextInput } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
+import type { ConfirmActionButtonHandle } from './ConfirmActionButton';
 import { useNeedsLogin } from './useNeedsLogin';
 import { LoginControl } from './LoginControl';
 import type { CreateJourneyTemplateRequest, CreateJourneyTemplateResponse } from '@/lib/types';
@@ -24,7 +25,17 @@ import { regularJourneyHref } from '@/lib/regularJourneys';
  * the natural next stop, matching `AddJourneyLegButton`'s
  * `router.refresh()`-on-success posture but going further since a whole
  * new resource, not just an update to the current page, was created. */
-export function SaveAsTemplateButton({ journeyId }: { journeyId: string }) {
+export function SaveAsTemplateButton({
+  journeyId,
+  ref,
+  hideTrigger = false,
+}: {
+  journeyId: string;
+  ref?: Ref<ConfirmActionButtonHandle> | undefined;
+  /** Renders no button; the caller opens it through the ref
+   * (`JourneyActionsMenu`). */
+  hideTrigger?: boolean | undefined;
+}) {
   const router = useRouter();
   const [opened, { open, close }] = useDisclosure(false);
   const [customName, setCustomName] = useState('');
@@ -38,6 +49,8 @@ export function SaveAsTemplateButton({ journeyId }: { journeyId: string }) {
     needsLoginState.reset();
     open();
   }
+
+  useImperativeHandle(ref, () => ({ open: handleOpen }));
 
   async function handleSubmit() {
     setSubmitting(true);
@@ -75,9 +88,11 @@ export function SaveAsTemplateButton({ journeyId }: { journeyId: string }) {
 
   return (
     <>
-      <Button variant="default" size="xs" onClick={handleOpen}>
-        Make this a regular journey
-      </Button>
+      {!hideTrigger && (
+        <Button variant="default" size="xs" onClick={handleOpen}>
+          Make this a regular journey
+        </Button>
+      )}
       <Modal opened={opened} onClose={close} title="Make this a regular journey">
         <Stack>
           <Text size="sm">
