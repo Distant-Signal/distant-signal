@@ -12,14 +12,19 @@ const LONG_NAME = 'London Fenchurch Street';
 async function openFilters(page: Page): Promise<Locator> {
   await gotoOk(page, '/lines/c2c/timetable');
   const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Show timetable' }) });
+  await chooseStations(form, LONG_NAME);
+  return form;
+}
+
+/** Chooses a station as From and To, and gives it this name. */
+async function chooseStations(form: Locator, stationName: string): Promise<void> {
   for (const label of ['From', 'To']) {
     const field = form.getByRole('combobox', { name: label, exact: true });
     await field.selectOption({ index: 1 });
     await field.evaluate((select: HTMLSelectElement, name) => {
       select.selectedOptions[0]!.text = name;
-    }, LONG_NAME);
+    }, stationName);
   }
-  return form;
 }
 
 /** Chosen options wider than their select, which cuts them off. Their text
@@ -63,14 +68,28 @@ for (const width of PHONE_WIDTHS) {
   });
 }
 
-test('line timetable filters on a laptop: the button keeps to one line', async ({ page }) => {
+test('line timetable filters on a laptop: one row, the button on one line', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   const form = await openFilters(page);
   expect(await cutChoices(form)).toEqual([]);
+  const controls = form.locator('select, input:not([type="hidden"]), button[type="submit"]');
+  await expect(controls).toHaveCount(6);
+  const bottoms = await controls.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().bottom)));
+  expect(new Set(bottoms).size).toBe(1);
   const lines = await form.getByText('Show timetable', { exact: true }).evaluate((label) => {
     const range = document.createRange();
     range.selectNodeContents(label.firstChild!);
     return range.getClientRects().length;
   });
   expect(lines).toBe(1);
+});
+
+test("the line page's station picker on a laptop: a longer name isn't cut off", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await gotoOk(page, '/lines/c2c');
+  await page.getByText('Pick stations').click();
+  const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Show trains' }) });
+  await expect(form).toBeVisible();
+  await chooseStations(form, 'Chafford Hundred Lakeside');
+  expect(await cutChoices(form)).toEqual([]);
 });
