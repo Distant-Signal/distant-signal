@@ -1666,7 +1666,7 @@ have arrived" alert explicitly says "this is an inference, not a confirmed
 status from Network Rail". The timetable is a real `<table>` with an
 `aria-label` inside a `TableScrollContainer`, the progress diagram is a
 `role="group"` with a descriptive label, and its caption is always-visible
-text rather than a tooltip. "View on Real Time Trains ↗" is a credible
+text rather than a tooltip. The "View on" link to an outside site (since removed) is a credible
 external escape hatch for a product that admits its own data can lag.
 
 **`/trains` is the best form in the app** and should be the model for the
