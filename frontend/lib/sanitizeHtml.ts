@@ -1,4 +1,4 @@
-import DOMPurify from 'isomorphic-dompurify';
+import DOMPurify, { type Config } from 'isomorphic-dompurify';
 
 // Registered once at module load. `disruption.description` comes from the
 // Darwin/Knowledgebase feed already fully HTML-entity-decoded by the time
@@ -22,6 +22,17 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 
 const ALLOWED_TAGS = ['p', 'br', 'strong', 'b', 'em', 'i', 'ul', 'ol', 'li', 'a'];
 const ALLOWED_ATTR = ['href'];
+
+/** DOMPurify's output as a `body` element, or null when there is none: text
+ * with a `<frameset>` parses to a page without a body.
+ *
+ * Data and aria attributes are dropped. DOMPurify keeps both by default,
+ * whatever `ALLOWED_ATTR` says. Our own CSS acts on some data attributes
+ * (`data-visually-hidden` hides text), and aria ones can hide text from a
+ * screen reader or rename a link. */
+function sanitizeToBody(html: string, config: Config): Element | null {
+  return DOMPurify.sanitize(html, { ...config, ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false, RETURN_DOM: true });
+}
 
 /** Every element under `root` with one of `tags`, as a fixed list, so callers
  * may change the tree while they go through it.
@@ -57,7 +68,8 @@ function isInsideLink(node: Node): boolean {
  * new-tab marker (`markNewTabLinks`), added to DOMPurify's own DOM output
  * after sanitizing -- the same order `sanitizeRichText` uses. */
 export function sanitizeDescription(html: string): string {
-  const body = DOMPurify.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR, RETURN_DOM: true }) as unknown as Element;
+  const body = sanitizeToBody(html, { ALLOWED_TAGS, ALLOWED_ATTR });
+  if (body === null) return '';
   markNewTabLinks(body);
   return body.innerHTML;
 }
@@ -306,12 +318,12 @@ function linkifyPhoneNumbers(root: Element): void {
  * for. Both share this module's DOMPurify instance, so both get the same
  * `target="_blank" rel="noopener"` hardening on every surviving anchor. */
 export function sanitizeRichText(html: string): string {
-  const body = DOMPurify.sanitize(html, {
+  const body = sanitizeToBody(html, {
     ALLOWED_TAGS: RICH_TEXT_TAGS,
     ALLOWED_ATTR: RICH_TEXT_ATTR,
     ALLOWED_URI_REGEXP: RICH_TEXT_URI_REGEXP,
-    RETURN_DOM: true,
-  }) as unknown as Element;
+  });
+  if (body === null) return '';
   demoteHeadings(body);
   // Phone numbers first: a `tel:` anchor this creates must not then be
   // mistaken for a "raw URL as its own link text" case by the next pass

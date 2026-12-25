@@ -35,6 +35,33 @@ const HOSTILE = [
   '<p><strong><em>open</a></h2><b',
 ];
 
+// A frameset replaces the page's body, so DOMPurify returns null.
+it.each(['<frameset></frameset>', '<frameset><frame></frameset><p>x</p>'])('gives no text for %s', (html) => {
+  expect(sanitizeDescription(html)).toBe('');
+  expect(sanitizeRichText(html)).toBe('');
+});
+
+// Our own CSS acts on data attributes: `data-visually-hidden`
+// hides text on screen.
+it('drops data attributes', () => {
+  const html = '<p data-visually-hidden data-x="1">x <a data-icon="x" href="https://e.example">y</a></p>';
+  for (const out of [sanitizeDescription(html), sanitizeRichText(html)]) {
+    expect(out).toMatch(/^<p>x <a href="https:\/\/e\.example" target="_blank" rel="noopener">y /);
+  }
+});
+
+// Feed text can't hide itself from a screen reader or rename a link. The
+// marker is added after DOMPurify, so it keeps its own attributes.
+it('drops aria attributes from the text but not from the new-tab marker', () => {
+  const html =
+    '<p aria-hidden="true" role="none">x <a aria-label="Log in" aria-describedby="y" href="https://e.example">y</a></p>';
+  for (const out of [sanitizeDescription(html), sanitizeRichText(html)]) {
+    expect(out).toBe(`<p>x <a href="https://e.example" target="_blank" rel="noopener">y ${MARKER}</a></p>`);
+  }
+  expect(MARKER).toContain('aria-hidden="true"');
+  expect(MARKER).toContain('data-visually-hidden=""');
+});
+
 /** The new-tab marker the sanitizers add to a link: long, and always the same. */
 const MARKER =
   '<svg xmlns="http://www.w3.org/2000/svg" width="0.9em" height="0.9em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-icon="external-link"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg><span data-visually-hidden="">(opens in a new tab)</span>';
