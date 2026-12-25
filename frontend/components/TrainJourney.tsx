@@ -682,10 +682,10 @@ function expectedReportTime(expected: string, serviceDate: string): string {
  * now-redundant "no movement data" early return duplicating what
  * `TrainJourney` above already gates on via `resolutionStatus === 'resolved'`. */
 function JourneyDetails({ state }: { state: TrainJourneyState }) {
-  // "On time" under "Cancelled" is no news, and a cancelled train's delay of 0
-  // may only be the cancellation's own. Any other delay is the last one
-  // measured before the train was cancelled ("full" can also mean one that
-  // ran and has no stop list), so it stays, as does a part-cancelled train's.
+  // trust-consumer carries the last measured delay forward when a train is
+  // cancelled, so 0 means on time at its last report, and "on time" under
+  // "Cancelled" is no news. Any other delay stays ("full" can also mean a
+  // train that ran and has no stop list), as does a part-cancelled train's.
   const cancelled = state.status === 'cancelled';
   const delayMinutes =
     cancelled && state.delayMinutes === 0 && trainCancellation(state)?.kind === 'full' ? null : state.delayMinutes;
