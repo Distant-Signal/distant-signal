@@ -1,4 +1,5 @@
-import { Alert, Stack, Text, Title } from '@mantine/core';
+import { Alert, Text, Title } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { LoginControl } from '@/components/LoginControl';
@@ -25,13 +26,13 @@ export default async function RecentlyDeletedPage() {
   const session = await getSessionOrLoggedOut();
   if (!session.authenticated) {
     return (
-      <Stack p="lg" gap="md" maw={640}>
+      <PageColumn width="form">
         <Title order={1}>Recently deleted</Title>
         <Text>Log in to see the journeys you deleted recently.</Text>
         <LoginControl variant="button" title="Log in (needs a Distant Signal account)">
           Log in
         </LoginControl>
-      </Stack>
+      </PageColumn>
     );
   }
   if (!session.recentlyDeletedEnabled) notFound();
@@ -46,7 +47,7 @@ export default async function RecentlyDeletedPage() {
   if (!failed && data === null) notFound();
 
   return (
-    <Stack p="lg" gap="lg" maw={640}>
+    <PageColumn width="form" gap="lg">
       <Title order={1}>Recently deleted</Title>
       {data ? (
         <RecentlyDeletedJourneys data={data} now={new Date().toISOString()} />
@@ -63,6 +64,6 @@ export default async function RecentlyDeletedPage() {
           Back to journeys
         </TextLink>
       </Text>
-    </Stack>
+    </PageColumn>
   );
 }

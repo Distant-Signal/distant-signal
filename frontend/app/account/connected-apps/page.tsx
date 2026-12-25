@@ -1,4 +1,5 @@
 import { Stack, Text, Title } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import type { Metadata } from 'next';
 import { ConnectedAppsSection } from '@/components/ConnectedAppsSection';
 import { LoginControl } from '@/components/LoginControl';
@@ -22,7 +23,7 @@ export const metadata: Metadata = pageMetadata(
 export default async function ConnectedAppsPage() {
   const session = await getSessionOrLoggedOut();
   return (
-    <Stack p="lg" gap="lg" maw={640}>
+    <PageColumn width="form" gap="lg">
       <Title order={1}>Connected apps</Title>
       {session.authenticated ? (
         <>
@@ -42,6 +43,6 @@ export default async function ConnectedAppsPage() {
           </LoginControl>
         </Stack>
       )}
-    </Stack>
+    </PageColumn>
   );
 }

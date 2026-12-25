@@ -215,6 +215,7 @@ describe('sanitizeRichText', () => {
         );
       expect(attrs(fromSanitizer)).toEqual(attrs(fromComponent));
       expect(fromSanitizer.innerHTML).toBe(fromComponent.innerHTML);
+      expect(attrs(fromSanitizer.parentElement!)).toEqual(attrs(fromComponent.parentElement!));
     });
 
     it('only ever adds the marker, never input markup: a raw-URL anchor carrying hostile attributes is still stripped', () => {

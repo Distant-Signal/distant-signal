@@ -6,28 +6,31 @@ import { VisuallyHidden } from '@mantine/core';
  * that the link opens a new tab. The SVG is `aria-hidden`; the
  * `VisuallyHidden` text carries that meaning into the link's accessible
  * name instead. Same inline-SVG pattern as `InfoIcon.tsx`, sized in `em`
- * so it follows the link's own font size. */
+ * so it follows the link's own font size. The span round it keeps a full
+ * stop after the link on the icon's line (`app/globals.css`). */
 export function ExternalLinkIcon() {
   return (
     <>
       {' '}
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        width="0.9em"
-        height="0.9em"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-        data-icon="external-link"
-      >
-        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-        <polyline points="15 3 21 3 21 9" />
-        <line x1="10" y1="14" x2="21" y2="3" />
-      </svg>
+      <span data-external-link-marker="" aria-hidden="true">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="0.9em"
+          height="0.9em"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          data-icon="external-link"
+        >
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+          <polyline points="15 3 21 3 21 9" />
+          <line x1="10" y1="14" x2="21" y2="3" />
+        </svg>
+      </span>
       <VisuallyHidden>(opens in a new tab)</VisuallyHidden>
     </>
   );

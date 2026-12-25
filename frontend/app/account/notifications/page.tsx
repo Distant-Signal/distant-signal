@@ -1,4 +1,5 @@
-import { Stack, Title } from '@mantine/core';
+import { Title } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import type { Metadata } from 'next';
 import { getAllLines, getPreferences, getSessionOrLoggedOut } from '@/lib/api';
 import { pageMetadata } from '@/lib/pageMetadata';
@@ -23,10 +24,10 @@ export default async function NotificationsPage() {
   const session = await getSessionOrLoggedOut();
   if (!session.authenticated) {
     return (
-      <Stack p="lg" gap="lg" maw={640}>
+      <PageColumn width="form" gap="lg">
         <Title order={1}>Notifications</Title>
         <AccountSettingsLoginPrompt />
-      </Stack>
+      </PageColumn>
     );
   }
   // Each read degrades on its own: no line names falls back to the ids.
@@ -40,10 +41,10 @@ export default async function NotificationsPage() {
   }));
 
   return (
-    <Stack p="lg" gap="lg" maw={640}>
+    <PageColumn width="form" gap="lg">
       <Title order={1}>Notifications</Title>
       <NotificationSettings pinnedLines={pinnedLines} />
       <WebhooksSection />
-    </Stack>
+    </PageColumn>
   );
 }

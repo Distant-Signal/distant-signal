@@ -1,4 +1,5 @@
-import { Stack, Text, Title } from '@mantine/core';
+import { Text, Title } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import type { Metadata } from 'next';
 import { ConnectAppConsent } from '@/components/ConnectAppConsent';
 import { LoginControl } from '@/components/LoginControl';
@@ -28,20 +29,20 @@ export default async function ConnectAppPage({
 
   if (!session.authenticated) {
     return (
-      <Stack p="lg" gap="md" maw={640}>
+      <PageColumn width="form">
         <Title order={1}>Connect an app</Title>
         <Text>Log in to Distant Signal first. You&apos;ll come back here to choose what the app may do.</Text>
         <LoginControl variant="button" title="Log in (needs a Distant Signal account)">
           Log in
         </LoginControl>
-      </Stack>
+      </PageColumn>
     );
   }
 
   return (
-    <Stack p="lg" gap="md" maw={640}>
+    <PageColumn width="form">
       <Title order={1}>Connect an app</Title>
       <ConnectAppConsent client={client} requestedScopes={requestedScopes} />
-    </Stack>
+    </PageColumn>
   );
 }

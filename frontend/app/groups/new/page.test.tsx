@@ -30,11 +30,10 @@ describe('NewGroupPage', () => {
     expect(screen.getByText("You'll get an invite link to share as soon as it's created.")).toBeInTheDocument();
   });
 
-  // On top of the `<main>` width fix: a one-field form stretching the full
-  // content width reads as unfinished.
-  it('caps the content width at 480px', () => {
+  // A one-field form stretching the full content width reads as unfinished.
+  it('is as wide as every other form page', () => {
     renderWithMantine(<NewGroupPage />);
     const stack = screen.getByRole('heading', { name: 'Create a group', level: 1 }).closest('.mantine-Stack-root');
-    expect(inlineStyle(stack, 'max-width')).toBe('calc(30rem * var(--mantine-scale))');
+    expect(inlineStyle(stack, 'max-width')).toBe('calc(40rem * var(--mantine-scale))');
   });
 });

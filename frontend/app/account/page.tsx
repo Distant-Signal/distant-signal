@@ -1,4 +1,5 @@
 import { Button, Card, Stack, Text, Title } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import { SectionTitle } from '@/components/SectionTitle';
 import type { Metadata } from 'next';
 import { getSessionOrLoggedOut } from '@/lib/api';
@@ -27,18 +28,18 @@ export default async function AccountPage() {
 
   if (!session.authenticated) {
     return (
-      <Stack p="lg" gap="md" maw={640}>
+      <PageColumn width="form">
         <Title order={1}>Account &amp; data</Title>
         <Text>Log in to download your data or delete your account.</Text>
         <LoginControl variant="button" title="Log in (needs a Distant Signal account)">
           Log in
         </LoginControl>
-      </Stack>
+      </PageColumn>
     );
   }
 
   return (
-    <Stack p="lg" gap="lg" maw={640}>
+    <PageColumn width="form" gap="lg">
       <Title order={1}>Account &amp; data</Title>
 
       <Card withBorder component="section" aria-labelledby="download-heading">
@@ -102,6 +103,6 @@ export default async function AccountPage() {
           <DeleteAccountButton />
         </Stack>
       </Card>
-    </Stack>
+    </PageColumn>
   );
 }

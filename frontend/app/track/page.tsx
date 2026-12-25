@@ -1,4 +1,5 @@
-import { Stack, Title, Text } from '@mantine/core';
+import { Title, Text } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import { loadRouteShortcuts } from '@/lib/routeShortcutsServer';
 import type { Metadata } from 'next';
 import { TrackTrainForm } from '@/components/TrackTrainForm';
@@ -107,7 +108,7 @@ export default async function TrackPage({
   const routeShortcuts = await loadRouteShortcuts();
 
   return (
-    <Stack p="lg" gap="md">
+    <PageColumn width="form">
       <Title order={1}>Track a train</Title>
       {/* The mode-aware "Pin a specific train" / "Not sure which train yet?" sentence lives inside
           `TrackTrainForm`, where it can react to the client-side mode toggle. */}
@@ -133,6 +134,6 @@ export default async function TrackPage({
         routeShortcuts={routeShortcuts}
       />
       <DataCredits credits={TRAIN_CREDITS} />
-    </Stack>
+    </PageColumn>
   );
 }

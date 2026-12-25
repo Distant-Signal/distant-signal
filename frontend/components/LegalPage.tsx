@@ -1,4 +1,5 @@
 import { Alert, Stack, Text, Title } from '@mantine/core';
+import { PageColumn } from './PageColumn';
 import { SectionTitle } from './SectionTitle';
 import { TextLink } from './TextLink';
 import { notFound } from 'next/navigation';
@@ -13,16 +14,12 @@ export function requireLegalPages(): 'preview' | 'published' {
   return mode;
 }
 
-/** Max width of a long reading page: the legal pages and `/attribution`
- * (docs/style-guide.md "Page widths"). */
-export const READING_PAGE_WIDTH = 760;
-
 /** Shared shell for the draft legal pages (`/privacy`, `/terms`,
  * `/cookies`, `/contact`). DRAFT: see `lib/legal.ts` -- operator and legal
  * review required before `LEGAL_PAGES_PUBLISHED` is turned on. */
 export function LegalPage({ title, draft, children }: { title: string; draft: boolean; children: ReactNode }) {
   return (
-    <Stack p="lg" gap="md" maw={READING_PAGE_WIDTH}>
+    <PageColumn width="reading">
       <Title order={1}>{title}</Title>
       {draft && (
         <Alert color="orange" variant="light" title="Draft, not yet published" data-legal-draft>
@@ -34,7 +31,7 @@ export function LegalPage({ title, draft, children }: { title: string; draft: bo
         Last reviewed: {LEGAL_CONFIG.LAST_UPDATED}
       </Text>
       {children}
-    </Stack>
+    </PageColumn>
   );
 }
 

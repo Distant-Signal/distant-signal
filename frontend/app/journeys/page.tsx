@@ -1,6 +1,7 @@
 import { journeyRef, publicRef, trackingRef } from '@/lib/publicId';
 import { Suspense } from 'react';
 import { Group, Stack, Text, Title } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import { TrackEmptyState } from '@/components/TrackEmptyState';
 import { SectionTitle } from '@/components/SectionTitle';
 import { CardTitleLink, ClickableCard, StaticCard } from '@/components/ClickableCard';
@@ -129,13 +130,13 @@ export default async function JourneysPage() {
       // every logged-out visitor who taps it lands here. The header offers
       // what they can start without logging in first: planning a journey
       // (it asks them to log in when they save it) and a train search.
-      <Stack p="lg" gap="md" maw={640}>
+      <PageColumn width="form">
         <JourneysHeader />
         <Text>Log in to see your journeys and how your trains ran.</Text>
         <LoginControl variant="button" title="Log in (needs a Distant Signal account)">
           Log in
         </LoginControl>
-      </Stack>
+      </PageColumn>
     );
   }
 

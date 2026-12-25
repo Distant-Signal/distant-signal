@@ -1,8 +1,8 @@
 import { Stack, Text, Title } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import type { Metadata } from 'next';
 import { OpenDataAttributionDetails } from '@/components/OpenDataAttribution';
 import { getTransitNetworks } from '@/lib/api';
-import { READING_PAGE_WIDTH } from '@/components/LegalPage';
 import { pageMetadata } from '@/lib/pageMetadata';
 import { SectionTitle } from '@/components/SectionTitle';
 import { TextLink } from '@/components/TextLink';
@@ -26,7 +26,7 @@ export default async function AttributionPage() {
   // The tram networks shown ([] by default): their sources are credited too.
   const transit = await getTransitNetworks();
   return (
-    <Stack p="lg" gap="lg" maw={READING_PAGE_WIDTH}>
+    <PageColumn width="reading" gap="lg">
       <Title order={1}>Data sources and licences</Title>
       <OpenDataAttributionDetails transitNetworks={transit.map((network) => network.id)} />
       {/* AGPL-3.0 §13 (lib/sourceCode.ts): the footer links the source on
@@ -51,6 +51,6 @@ export default async function AttributionPage() {
           names the repository and exact commit behind each part of this site.
         </Text>
       </Stack>
-    </Stack>
+    </PageColumn>
   );
 }

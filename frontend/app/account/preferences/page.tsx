@@ -1,4 +1,5 @@
-import { Stack, Title } from '@mantine/core';
+import { Title } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import type { Metadata } from 'next';
 import { ConnectedApps } from '@/components/ConnectedApps';
 import { getCalendarFeedStatus, getConnectedApps, getPreferences, getSessionOrLoggedOut, getTimeAway } from '@/lib/api';
@@ -71,7 +72,7 @@ export default async function PreferencesPage() {
     session.authenticated && session.calendarFeedEnabled ? await getCalendarFeedStatus().catch(() => null) : null;
 
   return (
-    <Stack p="lg" gap="lg" maw={640}>
+    <PageColumn width="form" gap="lg">
       <Title order={1}>Preferences</Title>
       <AppearanceSection />
       <UsageAnalyticsSection
@@ -96,6 +97,6 @@ export default async function PreferencesPage() {
       ) : (
         <AccountSettingsLoginPrompt />
       )}
-    </Stack>
+    </PageColumn>
   );
 }

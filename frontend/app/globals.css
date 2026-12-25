@@ -1591,6 +1591,16 @@ a[data-text-link-tone='inherit'] {
   text-decoration-color: currentColor;
 }
 
+/* A line of prose: about 70 characters of body text. Narrow pages get the
+   same from `PageColumn`; this is for prose on a full-width page. */
+:root {
+  --ds-measure: 35rem;
+}
+
+.ds-measure {
+  max-width: var(--ds-measure);
+}
+
 /* Links inside sanitized incident HTML. These anchors come from external
    Knowledgebase copy, not from Mantine's `Anchor` or this app's
    `TextLink`, so nothing had ever set their colour: they rendered
@@ -2415,6 +2425,18 @@ h1 {
 /* `ExternalLinkIcon` sits on the text baseline's x-height. */
 svg[data-icon='external-link'] {
   vertical-align: -0.1em;
+}
+
+/* Browsers may break a line after an image, which left a full stop after
+   the link alone on the next line. The no-break character (a word joiner,
+   no width) ties the icon to what follows; `nowrap` is for Firefox, which
+   otherwise breaks after an image whatever comes next. */
+[data-external-link-marker] {
+  white-space: nowrap;
+}
+
+[data-external-link-marker]::after {
+  content: '\2060';
 }
 
 /* `/lines` table: sortable column headers and the "Show all lines" text
