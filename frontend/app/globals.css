@@ -2353,6 +2353,33 @@ h1 {
    has no prop for, then a named class of its own here.
    --------------------------------------------------------------------- */
 
+/* A word longer than the page (an email address, a link's address, or any
+   long one in large text) breaks rather than widening it. `break-word` leaves
+   a column's or a button's minimum width as it was; a list item's text sits in
+   a box as wide as its longest word, so it takes `anywhere`. */
+main {
+  overflow-wrap: break-word;
+}
+
+main .mantine-List-itemLabel {
+  overflow-wrap: anywhere;
+}
+
+/* A page's button keeps its height while its label fits on one line. In large
+   text the label wraps and the button grows, rather than cutting it.
+   `:where()` keeps this as weak as one class, so a button's own class wins. */
+:where(main) .mantine-Button-root {
+  height: auto;
+  min-height: var(--button-height);
+  max-width: 100%;
+  padding-block: 0.15rem;
+}
+
+:where(main) .mantine-Button-label {
+  line-height: 1.3;
+  white-space: normal;
+}
+
 /* Helpers, one property each (or one well-known reset). */
 .ds-nowrap {
   white-space: nowrap;
@@ -2744,6 +2771,13 @@ svg[data-icon='external-link'] {
 
 .journeyProgressNode [data-platform-badge] .mantine-Badge-label {
   white-space: normal;
+}
+
+/* Any segmented control with larger text: the options go onto further lines
+   when they don't fit side by side, rather than widening the page. */
+.mantine-SegmentedControl-root.mantine-SegmentedControl-root {
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 /* `JourneyCreationFlow`'s "How do you want to start this journey?" choice,

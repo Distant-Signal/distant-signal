@@ -8,6 +8,8 @@
   min-height: 44px;
   font: inherit;
   text-align: start;
+  /* "Accessibility & facilities" is wider than a 320px page at 200% text. */
+  overflow-wrap: anywhere;
 }
 
 .chevron {
