@@ -33,7 +33,7 @@ export function TrainOperatorSelect({
       // `nothingFoundMessage`, leaving the input `aria-expanded="true"`
       // over nothing.
       nothingFoundMessage={noOptionsFound('No matching operators')}
-      clearButtonProps={{ 'aria-label': 'Clear operator filter', className: 'iconHitArea24' }}
+      clearButtonProps={{ 'aria-label': 'Clear operator filter' }}
       {...(comboboxProps && { comboboxProps })}
     />
   );

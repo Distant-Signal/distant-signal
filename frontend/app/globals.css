@@ -975,83 +975,65 @@ body[data-pride='lesbian'] .siteNav::after {
   }
 }
 
-/* `components/Wordmark.tsx`'s `data-site-title` hook (see
-   `app/layout.tsx`) -- the site name itself goes rainbow-gradient text
-   while pride mode is on. `background-clip: text` needs `color: transparent`
-   to reveal the gradient rather than painting solid text over it. */
-body[data-pride='rainbow'] [data-site-title] {
+/* `components/Wordmark.tsx`'s `data-site-title` hook: a line of the flag
+   under the site name while pride mode is on. The name itself keeps the
+   text colour. Painting the letters with the flag lost the ones under a
+   white or pale stripe in light mode, and under a black one in dark. */
+body[data-pride] [data-site-title] {
+  position: relative;
+}
+
+body[data-pride] [data-site-title]::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+}
+
+body[data-pride='rainbow'] [data-site-title]::after {
   background: var(--ds-pride-rainbow);
   background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
-body[data-pride='trans'] [data-site-title] {
+body[data-pride='trans'] [data-site-title]::after {
   background: var(--ds-pride-trans);
   background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
-body[data-pride='nonbinary'] [data-site-title] {
+body[data-pride='nonbinary'] [data-site-title]::after {
   background: var(--ds-pride-nonbinary);
   background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
-body[data-pride='bisexual'] [data-site-title] {
+body[data-pride='bisexual'] [data-site-title]::after {
   background: var(--ds-pride-bisexual);
   background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
-body[data-pride='pansexual'] [data-site-title] {
+body[data-pride='pansexual'] [data-site-title]::after {
   background: var(--ds-pride-pansexual);
   background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
-body[data-pride='asexual'] [data-site-title] {
+body[data-pride='asexual'] [data-site-title]::after {
   background: var(--ds-pride-asexual);
   background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
-body[data-pride='sapphic'] [data-site-title] {
+body[data-pride='sapphic'] [data-site-title]::after {
   background: var(--ds-pride-sapphic);
   background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
-body[data-pride='lesbian'] [data-site-title] {
+body[data-pride='lesbian'] [data-site-title]::after {
   background: var(--ds-pride-lesbian);
   background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  body[data-pride='rainbow'] [data-site-title],
-  body[data-pride='trans'] [data-site-title],
-  body[data-pride='nonbinary'] [data-site-title],
-  body[data-pride='bisexual'] [data-site-title],
-  body[data-pride='pansexual'] [data-site-title],
-  body[data-pride='asexual'] [data-site-title],
-  body[data-pride='sapphic'] [data-site-title],
-  body[data-pride='lesbian'] [data-site-title] {
+  body[data-pride] [data-site-title]::after {
     animation: pride-shimmer 4s linear infinite;
   }
 }
@@ -2086,6 +2068,38 @@ a[data-text-link-tone='inherit'] {
   overscroll-behavior: contain;
 }
 
+/* The panel's "Show N" button: at the foot of the popover or sheet whether
+   or not the fields fit, so there is always a way on, and its rule shows
+   that they carry on underneath. It takes over the bottom padding of what
+   it sits in. */
+.listFilterPanel.listFilterPanel,
+.listFilterSheet .listFilterSheetBody {
+  padding-bottom: 0;
+}
+
+.listFilterFoot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-inline: calc(var(--mantine-spacing-md) * -1);
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md)
+    calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--mantine-color-default-border);
+  background-color: var(--mantine-color-body);
+}
+
+/* The popover's own dark colour is a step lighter than the page's. */
+[data-mantine-color-scheme='dark'] .listFilterPanel .listFilterFoot {
+  background-color: var(--mantine-color-dark-6);
+}
+
+/* A field reached with Tab stops clear of the foot and the sheet's title
+   (WCAG 2.4.11). */
+.listFilterPanelScroll,
+.listFilterSheet {
+  scroll-padding-block: 4rem 6rem;
+}
+
 /* The phone sheet's "Filters" title, drawn like the popover's h5 title. */
 .listFilterSheetTitle {
   font-size: var(--mantine-h5-font-size);
@@ -2095,7 +2109,8 @@ a[data-text-link-tone='inherit'] {
 
 /* The phone filters sheet (`ListFilterBar`'s bottom `Drawer`): rounded
    top corners so it reads as a sheet, only as tall as its contents (capped
-   so the page stays visible behind it), and clear of the home indicator.
+   so the page stays visible behind it). Its foot keeps clear of the home
+   indicator.
    Doubled class to outrank Mantine's own `height` rule for the drawer
    content, which only takes named sizes. */
 .listFilterSheet.listFilterSheet {
@@ -2103,7 +2118,6 @@ a[data-text-link-tone='inherit'] {
   border-top-left-radius: var(--mantine-radius-lg);
   border-top-right-radius: var(--mantine-radius-lg);
   max-height: 85dvh;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 /* `app/lines/AllLinesTable.tsx`'s table at phone width (three columns:
@@ -2192,8 +2206,8 @@ a[data-text-link-tone='inherit'] {
    is a floor, not a fixed size.
    Requires the host to (a) establish a positioning context, which this
    rule provides via `position: relative`, and (b) NOT clip overflowing
-   content -- `CloseButton` (used for the incident date-clear "×" this was
-   introduced for) satisfies both, unlike `ActionIcon`, whose root sets
+   content. A clear button in a field doesn't need this: it is 24px itself
+   (`InputClearButton` in `lib/theme.ts`). `ActionIcon`'s root sets
    `overflow: hidden` and so cannot use this: those controls are instead
    grown directly via their own `size` prop (see `PinToggle.tsx`/
    `ShareButton.tsx`/`GroupInviteLinkCard.tsx`), which is safe there

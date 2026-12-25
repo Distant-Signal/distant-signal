@@ -128,6 +128,9 @@ const variantColorResolver: VariantColorsResolver = (input) => {
   return resolved;
 };
 
+/** The clear button inside a field, in px: WCAG 2.5.8's minimum target. */
+const CLEAR_BUTTON_SIZE = 24;
+
 export const theme = createTheme({
   primaryColor: 'grape',
 
@@ -243,6 +246,13 @@ export const theme = createTheme({
         closeButtonProps: { 'aria-label': 'Close' },
       },
     },
+    // The clear button of every `clearable` field. Mantine sizes it from
+    // the field, 22px in a default one, under the 24px minimum target.
+    InputClearButton: {
+      defaultProps: {
+        size: CLEAR_BUTTON_SIZE,
+      },
+    },
   },
 });
 
@@ -278,10 +288,13 @@ export const tokens = {
     titleLineClamp: 2,
     reasonLineClamp: 3,
   },
-  /** `ActionIcon` sizes, in px. `field` sits flush beside a 36px input
+  /** Icon button sizes, in px. `clear` is the clear button inside a field
+   * (the theme gives it to Mantine's own `clearable` fields; a hand-placed
+   * `CloseButton` takes it from here); `field` sits flush beside a 36px input
    * (`CopyableLink`); `pageAction` is the 44px touch target for the two
    * actions a returning visitor taps most, pin and share. */
   iconButton: {
+    clear: CLEAR_BUTTON_SIZE,
     field: 36,
     pageAction: 44,
   },

@@ -303,8 +303,7 @@ export function IncidentSearchForm({
         : `${countLabel(total, INCIDENT_NOUN)} ${total === 1 ? 'matches' : 'match'}.`;
   // Every `clearable` field below carries an explicit `clearButtonProps`
   // aria-label (Mantine's own clear button has no accessible name, which
-  // axe's `button-name` flags) and `iconHitArea24` (globals.css), which pads
-  // the 22px button to the 24px WCAG target-size floor.
+  // axe's `button-name` flags).
   //
   // Option lists and the date picker render inside the panel
   // (`withinPortal: false`): a portalled dropdown counts as outside the
@@ -324,7 +323,7 @@ export function IncidentSearchForm({
         // `nothingFoundMessage`, leaving the input `aria-expanded="true"`
         // over nothing.
         nothingFoundMessage={noOptionsFound('No matching operators')}
-        clearButtonProps={{ 'aria-label': 'Clear operator filter', className: 'iconHitArea24' }}
+        clearButtonProps={{ 'aria-label': 'Clear operator filter' }}
         comboboxProps={{ withinPortal: false }}
       />
       <Select
@@ -337,7 +336,7 @@ export function IncidentSearchForm({
         searchable
         clearable
         nothingFoundMessage={noOptionsFound('No matching lines')}
-        clearButtonProps={{ 'aria-label': 'Clear line filter', className: 'iconHitArea24' }}
+        clearButtonProps={{ 'aria-label': 'Clear line filter' }}
         comboboxProps={{ withinPortal: false }}
       />
       <ChipRow
@@ -361,7 +360,7 @@ export function IncidentSearchForm({
             value={fromDate}
             onChange={setFromDate}
             clearable
-            clearButtonProps={{ 'aria-label': 'Clear the from date', className: 'iconHitArea24' }}
+            clearButtonProps={{ 'aria-label': 'Clear the from date' }}
             popoverProps={{ withinPortal: false }}
           />
           <DatePickerInput
@@ -371,7 +370,7 @@ export function IncidentSearchForm({
             value={toDate}
             onChange={setToDate}
             clearable
-            clearButtonProps={{ 'aria-label': 'Clear the to date', className: 'iconHitArea24' }}
+            clearButtonProps={{ 'aria-label': 'Clear the to date' }}
             popoverProps={{ withinPortal: false }}
           />
         </Group>
