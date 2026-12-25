@@ -265,13 +265,11 @@ export const tokens = {
   },
   /** A status tile: a big count over its label (`/status`'s top strip).
    * The tile is a `card.link` when it links somewhere, and `card.static`
-   * (dimmed) when its count is zero and there is nothing to drill into. */
+   * (dimmed) when its count is zero and there is nothing to drill into.
+   * `.statusTile` in `globals.css` has its spacing and label size. */
   statusTile: {
-    padding: 'lg',
-    gap: 4,
     valueSize: 'xl',
     valueWeight: 700,
-    labelSize: 'sm',
   },
   /** Status cards (`LineStatusCard`, `OperatorStatusCard`): roomy padding,
    * a two-line title and a three-line reason. */

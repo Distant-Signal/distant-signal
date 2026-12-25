@@ -2303,25 +2303,45 @@ a[data-text-link-tone='inherit'] {
   }
 }
 
-/* `components/StatusTile.tsx`, the /status counter tiles. Five tiles never
-   fill a two-column phone grid, so below `sm` each is a compact row (count,
-   label, then the "View lines" cue at the far end) in a one-column list;
-   from `sm` up, count over label, centred, five across. The count's colour
-   is its severity group's (`--ds-severity-*-text`), set by `StatusTile`. */
-.statusTile {
-  display: flex;
-  align-items: center;
-  gap: var(--mantine-spacing-sm);
-  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+/* `components/StatusTile.tsx`, the /status counter tiles: count over label,
+   centred. Below `sm` they are two over three on a six-column grid, small
+   enough that the lines to watch start in the first phone screen; from `sm`
+   up, five across. The count's colour is its severity group's
+   (`--ds-severity-*-text`), set by `StatusTile`. */
+.statusTilesStrip {
+  container: status-tiles / inline-size;
 }
 
-.statusTile__count {
-  min-width: 2ch;
+.statusTiles > * {
+  grid-column: span 2;
+}
+
+.statusTiles > :nth-child(-n + 2) {
+  grid-column: span 3;
+}
+
+.statusTile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  padding: var(--mantine-spacing-xs) 4px;
   text-align: center;
 }
 
+/* No room for the "View lines" cue on a phone: a linked tile's label is in
+   the link colour instead. */
+.statusTile__label {
+  font-size: var(--mantine-font-size-xs);
+  line-height: var(--mantine-line-height-xs);
+}
+
+.statusTile__label a {
+  color: var(--mantine-color-anchor);
+}
+
 .statusTile__cue {
-  margin-inline-start: auto;
+  display: none;
 }
 
 @media (min-width: $mantine-breakpoint-sm) {
@@ -2330,18 +2350,48 @@ a[data-text-link-tone='inherit'] {
      sat the linked tiles' counts higher than the zero tiles' on the same
      row. Count and label start at the same height in every tile; the cue
      drops to the bottom edge. */
+  .statusTiles > :nth-child(n) {
+    grid-column: auto;
+  }
+
   .statusTile {
-    flex-direction: column;
-    justify-content: flex-start;
     gap: 4px;
-    height: 100%;
     padding: var(--mantine-spacing-lg) var(--mantine-spacing-sm);
-    text-align: center;
+  }
+
+  .statusTile__label {
+    font-size: var(--mantine-font-size-sm);
+    line-height: var(--mantine-line-height-sm);
+  }
+
+  .statusTile__label a {
+    color: inherit;
   }
 
   .statusTile__cue {
-    margin-inline-start: 0;
+    display: block;
     margin-block-start: auto;
+  }
+}
+
+/* Larger text: three across need about 17rem ("Informational" is the widest
+   label there) and two about 14rem ("Severe disruption"). With less they go
+   two, two and one, then one to a row, rather than cutting a label. Rem in a
+   container query follows the text size; the strip is 17.5rem on a 320px
+   phone at the normal size. */
+@container status-tiles (max-width: 17rem) {
+  .statusTiles > :nth-child(n) {
+    grid-column: span 3;
+  }
+
+  .statusTiles > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container status-tiles (max-width: 14rem) {
+  .statusTiles > :nth-child(n) {
+    grid-column: 1 / -1;
   }
 }
 

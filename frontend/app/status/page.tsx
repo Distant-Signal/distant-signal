@@ -103,13 +103,17 @@ export default async function NetworkStatusPage() {
         {overview.lastUpdated && <LastUpdated timestamp={overview.lastUpdated} />}
       </Stack>
 
-      {/* Five tiles: one compact row each on a phone, five across from
-          `sm` up, so no tile is ever left alone on a row (StatusTile). */}
-      <SimpleGrid cols={{ base: 1, sm: 5 }} spacing={{ base: 'xs', sm: 'md' }} data-counter-tiles>
-        {SEVERITY_GROUPS_WORST_FIRST.map((group) => (
-          <SeverityCounterTile key={group} group={group} count={overview.counts[group]} />
-        ))}
-      </SimpleGrid>
+      {/* Five tiles: two over three on a phone (the two disruption counts
+          first), five across from `sm` up, so every row is full and the
+          lines to watch start in the first phone screen (`.statusTiles`).
+          The strip is what larger text is measured against. */}
+      <div className="statusTilesStrip">
+        <SimpleGrid cols={{ base: 6, sm: 5 }} spacing={{ base: 'xs', sm: 'md' }} className="statusTiles">
+          {SEVERITY_GROUPS_WORST_FIRST.map((group) => (
+            <SeverityCounterTile key={group} group={group} count={overview.counts[group]} />
+          ))}
+        </SimpleGrid>
+      </div>
 
       <WorstLinesSection worstFirst={overview.worstFirst} />
 
