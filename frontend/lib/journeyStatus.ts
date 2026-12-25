@@ -12,6 +12,7 @@ type LegTrainDetail = JourneyLegDetail['trainDetail'];
 export const TRAIN_LEG_BLANKS = {
   arrivedAtDestination: false,
   arrivedAt: null,
+  calls: null,
   transitMode: null,
   lineName: null,
   plannedDeparture: null,
