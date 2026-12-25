@@ -318,13 +318,13 @@ used, rather than as a literal in a component.
   yourself." `ShareButton` uses the same hook at the 44px page-action size.
   Every public canonical page (station, line, stop, incident, train) has one
   in its header, right of the title and after the pin where there is one. On
-  station, line and stop pages that header is `PageHeader`. A
+  station, line, stop and journey pages that header is `PageHeader`. A
   page whose URL can carry view state (`?date=`, `?cursor=`) passes `path`, its
   clean path, so the shared link has none of it.
 - **ShareJourneyControl** (`components/ShareJourneyControl.tsx`): the
   journey page's owner-only share control, in the same pattern, placed in the
   page header, right of the title (a page-level control like `ShareButton`
-  on other pages), not among the action buttons: one 44px
+  on other pages), before the actions menu: one 44px
   outline gray share icon ("Share this journey") that opens a popup of the
   same title. The popup holds the link section (`JourneyLinkSection`: "Anyone
   with the link can view this journey." and "Create link", or the
@@ -488,14 +488,20 @@ used, rather than as a literal in a component.
   mounts the theme's `Tooltip` and behaves the same, so a page of rows
   doesn't set up hundreds of closed tooltips while it hydrates. A one-off
   tooltip stays a plain `Tooltip`.
-- **PageHeader** (`components/PageHeader.tsx`): the top of a station, line
-  or stop page. The h1 takes the room the pin and share buttons leave and
+- **PageHeader** (`components/PageHeader.tsx`): the top of a station, line,
+  stop or journey page. The h1 takes the room the pin and share buttons leave and
   wraps beside them, never in the middle of a word: when its longest word
   doesn't fit, the buttons go under it together. `ShareButton` goes inside
-  `PinToggle`, which keeps the two on one row. Status, then links, go under
+  `PinToggle`, and a journey's share icon inside `JourneyActionsMenu`, which
+  keeps the two on one row. Status, then links, go under
   the title. Don't write a `Group`
   of a title and its buttons on a page: it wraps the buttons onto a row of
   their own.
+- **JourneyActionsMenu** (`components/JourneyActionsMenu.tsx`): everything a
+  journey's owner can do to it, in one "More actions for this journey" menu
+  after the share icon, so the status is the first thing under the name. A
+  new journey action is an item there, not a button. Deleting is last, under
+  a divider.
 - **InlineList** (`components/InlineList.tsx`): short items in a row with a
   dot between them ("On this page"). The dots are CSS, so none starts or
   ends a line. Don't put a "·" element between wrapping items.

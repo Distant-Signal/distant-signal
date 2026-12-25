@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { londonDate } from './dates';
+import { chooseJourneyAction } from './journeyActions';
 
 // Editing an untracked leg in place and adding a leg at the start of a
 // journey (spec docs/superpowers/specs/2026-10-20-untracked-legs-and-tracked-train-states-design.md
@@ -65,7 +66,7 @@ test.describe('edit and insert journey legs', () => {
     // Add a walk at the start, ending where the Tube leg starts. "Victoria"
     // (no TfL stop picked) is no station's exact name, so the dialog opens
     // on "Tube, bus or walk" rather than the time-window train search.
-    await main.getByRole('button', { name: 'Add a leg at the start' }).click();
+    await chooseJourneyAction(page, 'Add a leg at the start');
     const add = page.getByRole('dialog', { name: 'Add a leg at the start' });
     await expect(add.getByRole('radio', { name: 'Tube, bus or walk' })).toBeChecked();
     await expect(add.getByRole('combobox', { name: 'To (optional)' })).toHaveValue('Victoria');

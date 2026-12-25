@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
 import JourneyDetailPage, { generateMetadata } from './page';
 import * as api from '@/lib/api';
@@ -159,6 +159,16 @@ function baseJourney(overrides: Partial<JourneyDetail> = {}): JourneyDetail {
 
 async function renderPage(id = testPublicId(167)) {
   return renderWithMantine(await JourneyDetailPage({ params: Promise.resolve({ id }) }));
+}
+
+/** The owner's actions menu beside the name. */
+const actionsButton = () => screen.queryByRole('button', { name: 'More actions for this journey' });
+/** An item of the open menu. `hidden`: jsdom measures everything 0x0, so
+ * floating-ui hides the dropdown (see AccountMenu.test.tsx). */
+const action = (name: string) => screen.queryByRole('menuitem', { name, hidden: true });
+async function openActions() {
+  if (action('Delete journey') === null) fireEvent.click(actionsButton()!);
+  await screen.findByRole('menuitem', { name: 'Delete journey', hidden: true });
 }
 
 describe('JourneyDetailPage ids in the URL', () => {
@@ -517,7 +527,8 @@ describe('JourneyDetailPage "Add a leg" gating (M16)', () => {
     renderWithMantine(await JourneyDetailPage({ params: Promise.resolve({ id: testPublicId(167) }) }));
     await screen.findAllByText(/No scheduled trains match this window\./);
 
-    expect(screen.queryByRole('button', { name: 'Add a leg' })).not.toBeInTheDocument();
+    await openActions();
+    expect(action('Add a leg')).toBeNull();
   });
 
   it('shows "Add a leg" once the last leg has a matched train', async () => {
@@ -527,7 +538,8 @@ describe('JourneyDetailPage "Add a leg" gating (M16)', () => {
 
     renderWithMantine(await JourneyDetailPage({ params: Promise.resolve({ id: testPublicId(167) }) }));
 
-    expect(screen.getByRole('button', { name: 'Add a leg' })).toBeInTheDocument();
+    await openActions();
+    expect(action('Add a leg')).not.toBeNull();
   });
 
   it('never shows "Add a leg" to a non-owning group member, matched or not', async () => {
@@ -540,7 +552,7 @@ describe('JourneyDetailPage "Add a leg" gating (M16)', () => {
 
     renderWithMantine(await JourneyDetailPage({ params: Promise.resolve({ id: testPublicId(167) }) }));
 
-    expect(screen.queryByRole('button', { name: 'Add a leg' })).not.toBeInTheDocument();
+    expect(actionsButton()).not.toBeInTheDocument();
   });
 });
 
@@ -552,13 +564,14 @@ describe('JourneyDetailPage "Delete journey" button', () => {
   it('renders for the owner', async () => {
     vi.mocked(api.getJourney).mockResolvedValue(baseJourney({ isOwner: true }));
     await renderPage();
-    expect(screen.getByRole('button', { name: 'Delete journey' })).toBeInTheDocument();
+    await openActions();
+    expect(action('Delete journey')).not.toBeNull();
   });
 
   it('does not render for a non-owner shared-group viewer', async () => {
     vi.mocked(api.getJourney).mockResolvedValue(baseJourney({ isOwner: false }));
     await renderPage();
-    expect(screen.queryByRole('button', { name: 'Delete journey' })).not.toBeInTheDocument();
+    expect(actionsButton()).not.toBeInTheDocument();
   });
 });
 
@@ -578,14 +591,15 @@ describe('JourneyDetailPage share icon', () => {
     expect(screen.queryByRole('button', { name: 'Share this journey' })).not.toBeInTheDocument();
   });
 
-  it('sits beside the title, not in the action row', async () => {
+  it('sits beside the title, before the actions menu', async () => {
     vi.mocked(api.getJourney).mockResolvedValue(baseJourney({ isOwner: true }));
     await renderPage();
     const share = screen.getByRole('button', { name: 'Share this journey' });
     const heading = screen.getByRole('heading', { level: 1 });
-    expect(heading.parentElement).toContainElement(share);
-    const deleteButton = screen.getByRole('button', { name: 'Delete journey' });
-    expect(heading.parentElement).not.toContainElement(deleteButton);
+    const header = heading.parentElement?.parentElement;
+    expect(header).toContainElement(share);
+    expect(header).toContainElement(actionsButton());
+    expect(share.compareDocumentPosition(actionsButton()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
@@ -598,7 +612,8 @@ describe('JourneyDetailPage "Download calendar file" button', () => {
     vi.mocked(api.getSessionOrLoggedOut).mockResolvedValueOnce({ calendarFeedEnabled: true } as never);
     vi.mocked(api.getJourney).mockResolvedValue(baseJourney({ isOwner: true }));
     await renderPage();
-    expect(screen.getByRole('button', { name: 'Download calendar file' })).toBeInTheDocument();
+    await openActions();
+    expect(action('Download calendar file')).not.toBeNull();
   });
 
   it("saves the file when the api has it, and says so when it hasn't", async () => {
@@ -609,25 +624,29 @@ describe('JourneyDetailPage "Download calendar file" button', () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response('no journey with that id', { status: 404 }));
     const createObjectURL = vi.fn(() => 'blob:x');
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
-    fireEvent.click(screen.getByRole('button', { name: 'Download calendar file' }));
+    await openActions();
+    fireEvent.click(action('Download calendar file')!);
     expect(
       await screen.findByText("Couldn't download the calendar file. It may have been removed."),
     ).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith(`/api/Journeys/${id}/calendar.ics`);
     expect(createObjectURL).not.toHaveBeenCalled();
     vi.mocked(fetch).mockResolvedValueOnce(new Response('BEGIN:VCALENDAR', { status: 200 }));
-    fireEvent.click(screen.getByRole('button', { name: 'Download calendar file' }));
+    await openActions();
+    fireEvent.click(action('Download calendar file')!);
     await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
   });
 
   it('is not offered while the feed is off, or to a non-owner', async () => {
     vi.mocked(api.getJourney).mockResolvedValue(baseJourney({ isOwner: true }));
     await renderPage();
-    expect(screen.queryByRole('button', { name: 'Download calendar file' })).not.toBeInTheDocument();
+    await openActions();
+    expect(action('Download calendar file')).toBeNull();
+    cleanup();
     vi.mocked(api.getSessionOrLoggedOut).mockResolvedValueOnce({ calendarFeedEnabled: true } as never);
     vi.mocked(api.getJourney).mockResolvedValue(baseJourney({ isOwner: false }));
     await renderPage();
-    expect(screen.queryByRole('button', { name: 'Download calendar file' })).not.toBeInTheDocument();
+    expect(actionsButton()).not.toBeInTheDocument();
   });
 });
 
@@ -636,13 +655,15 @@ describe('JourneyDetailPage "Track this journey again" button', () => {
     vi.stubGlobal('fetch', vi.fn());
   });
 
-  it('renders for the owner', async () => {
+  it('is in the menu for the owner', async () => {
     vi.mocked(api.getJourney).mockResolvedValue(baseJourney({ isOwner: true }));
     await renderPage();
-    expect(screen.getByRole('button', { name: 'Track this journey again' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Track this journey again' })).not.toBeInTheDocument();
+    await openActions();
+    expect(action('Track this journey again')).not.toBeNull();
   });
 
-  it('renders for a non-owner shared-group viewer too', async () => {
+  it('is a button for a non-owner shared-group viewer', async () => {
     vi.mocked(api.getJourney).mockResolvedValue(baseJourney({ isOwner: false }));
     await renderPage();
     expect(screen.getByRole('button', { name: 'Track this journey again' })).toBeInTheDocument();
@@ -696,7 +717,8 @@ describe('JourneyDetailPage: untracked legs', () => {
     expect(screen.queryByText(/needs a train/)).not.toBeInTheDocument();
     expect(screen.queryByText(/pick a train/i)).not.toBeInTheDocument();
     // "Add a leg" follows an untracked last leg.
-    expect(screen.getByRole('button', { name: 'Add a leg' })).toBeInTheDocument();
+    await openActions();
+    expect(action('Add a leg')).not.toBeNull();
   });
 
   it("works out the change from a late train's estimated arrival to the next leg", async () => {
@@ -928,7 +950,7 @@ describe('JourneyDetailPage following', () => {
     await renderPage();
     expect(screen.getByText('Shared by Olive')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Unfollow' })).toBeInTheDocument();
-    for (const name of ['Delete journey', 'Add a leg', 'Change train']) {
+    for (const name of ['More actions for this journey', 'Change train']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
   });

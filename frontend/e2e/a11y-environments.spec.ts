@@ -10,6 +10,7 @@ import {
 } from './a11y-helpers';
 import { logInAs, MISS_SESSION_COOKIE, PAIR_GROUP } from './missFixtures';
 import { clippedOrOverflowing, largeTextProblems, setTextSize } from './narrow';
+import { chooseJourneyAction } from './journeyActions';
 
 // Accessibility under user-environment settings that change what renders:
 // a 320px-wide viewport (WCAG 1.4.10 reflow: a 1280px window at 400% zoom),
@@ -60,13 +61,14 @@ test.describe('reflow at 320px with 200% text', () => {
       });
     }
 
-    for (const [button, title] of [
-      ['Add a leg', 'Add a leg to this journey'],
-      ['Share this journey', 'Share this journey'],
+    const share = (page: Page) => page.getByRole('button', { name: 'Share this journey', exact: true }).click();
+    for (const [title, open] of [
+      ['Add a leg to this journey', (page: Page) => chooseJourneyAction(page, 'Add a leg')],
+      ['Share this journey', share],
     ] as const) {
       test(`the "${title}" dialog`, async ({ page }) => {
         await gotoOk(page, `/journeys/${testPublicId(1)}`);
-        await page.getByRole('button', { name: button, exact: true }).click();
+        await open(page);
         await expect(page.getByRole('dialog', { name: title })).toBeVisible();
         await expectLargeTextFits(page);
       });
