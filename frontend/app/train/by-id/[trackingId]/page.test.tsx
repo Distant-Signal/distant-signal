@@ -149,6 +149,20 @@ describe('TrackedTrainByIdPage success path', () => {
     expect(screen.getByRole('button', { name: 'Stop tracking' })).toBeInTheDocument();
   });
 
+  it('says how the train is doing before its buttons', async () => {
+    vi.mocked(api.getTrackedTrainById).mockResolvedValue(
+      trackedTrainState({ resolutionStatus: 'pending', trainUid: null, notificationsEnabled: true }),
+    );
+    await renderPage();
+    const status = screen.getByText('Waiting to hear from Network Rail');
+    for (const control of [
+      screen.getByRole('button', { name: 'Stop tracking' }),
+      screen.getByRole('switch', { name: /Notify me about this train/ }),
+    ]) {
+      expect(status.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
   // DS-124: a tracked train is a one-leg journey; the page links to it.
   it('links to the train’s own journey', async () => {
     vi.mocked(api.getTrackedTrainById).mockResolvedValue(
