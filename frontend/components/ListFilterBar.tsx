@@ -87,7 +87,7 @@ export function countLabel(count: number, noun: ListNoun): string {
  * search and filters"): one row holding a search box and a "Filters"
  * button with a count of active filters. The filters themselves
  * (`children`) live behind the button, in a popover from `sm` up and a
- * bottom sheet below it, so the bar costs one input's height instead of a
+ * bottom sheet below it or in a short window, so the bar costs one input's height instead of a
  * whole block of controls.
  *
  * Variants, by what is passed:
@@ -155,7 +155,10 @@ export function ListFilterBar({
   // alike) is the popover branch; by the time anyone can press the button
   // the real value is in. Only the container differs between the two, not
   // the button, so nothing in the bar shifts when this resolves.
-  const isPhone = useMediaQuery(`(max-width: calc(${theme.breakpoints.sm} - 0.0625em))`);
+  //
+  // A short window gets the sheet too: a phone on its side, or a laptop
+  // zoomed in, has no room for a popover under the button.
+  const asSheet = useMediaQuery(`(max-width: calc(${theme.breakpoints.sm} - 0.0625em)), (max-height: 30em)`);
   const reduceMotion = useReducedMotion();
   const [opened, { toggle, close }] = useDisclosure(false);
   const panelId = useId();
@@ -194,27 +197,31 @@ export function ListFilterBar({
   const panel = (
     <Stack gap="md">
       {children}
-      <Group justify="space-between" align="center" wrap="nowrap">
-        {activeCount > 0 && onClearFilters ? (
-          <UnstyledButton onClick={onClearFilters} className="textButton">
-            Clear filters
-          </UnstyledButton>
-        ) : (
-          <span />
-        )}
-        <Button onClick={closeAndReturnFocus} size="sm">
-          {matchCount === 0
-            ? 'Close'
-            : matchCount === null
-              ? `Show ${noun.other}`
-              : `Show ${countLabel(matchCount, noun)}`}
-        </Button>
-      </Group>
       {matchCount === 0 && (
         <Text size="sm" c="dimmed">
           No {noun.other} match these filters.
         </Text>
       )}
+      {/* Stays in view while the fields scroll behind it. No message goes in
+          it: growing as a filter is chosen, it would cover that filter. */}
+      <div className="listFilterFoot">
+        <Group justify="space-between" align="center" gap="xs">
+          {activeCount > 0 && onClearFilters ? (
+            <UnstyledButton onClick={onClearFilters} className="textButton">
+              Clear filters
+            </UnstyledButton>
+          ) : (
+            <span />
+          )}
+          <Button onClick={closeAndReturnFocus} size="sm">
+            {matchCount === 0
+              ? 'Close'
+              : matchCount === null
+                ? `Show ${noun.other}`
+                : `Show ${countLabel(matchCount, noun)}`}
+          </Button>
+        </Group>
+      </div>
     </Stack>
   );
 
@@ -233,7 +240,7 @@ export function ListFilterBar({
       onClick={toggle}
       aria-expanded={opened}
       aria-haspopup="dialog"
-      aria-controls={opened && !isPhone ? panelId : undefined}
+      aria-controls={opened && !asSheet ? panelId : undefined}
       aria-describedby={countId}
       flex="0 0 auto"
     >
@@ -279,7 +286,7 @@ export function ListFilterBar({
           {searchBox}
           {hasPanel && (
             <Popover
-              opened={opened && !isPhone}
+              opened={opened && !asSheet}
               onDismiss={close}
               position="bottom-end"
               width={panelWidth}
@@ -299,7 +306,7 @@ export function ListFilterBar({
                 id={panelId}
                 role="dialog"
                 aria-labelledby={titleId}
-                className={scrollablePanel ? 'listFilterPanelScroll' : undefined}
+                className={scrollablePanel ? 'listFilterPanel listFilterPanelScroll' : 'listFilterPanel'}
                 onKeyDown={(event) => {
                   if (event.key !== 'Escape') return;
                   // A combobox whose list was open has just closed it.
@@ -328,12 +335,12 @@ export function ListFilterBar({
       </Box>
       {hasPanel && (
         <Drawer
-          opened={opened && isPhone}
+          opened={opened && asSheet}
           onClose={close}
           position="bottom"
           title="Filters"
           transitionProps={transitionProps}
-          classNames={{ content: 'listFilterSheet', title: 'listFilterSheetTitle' }}
+          classNames={{ content: 'listFilterSheet', title: 'listFilterSheetTitle', body: 'listFilterSheetBody' }}
         >
           {panel}
         </Drawer>
