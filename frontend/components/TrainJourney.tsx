@@ -57,6 +57,7 @@ export function TrainJourney({
   legDestinationCrs,
   legArrival,
   notes,
+  ownerControls,
 }: {
   state: TrainJourneyState;
   /** Where the journey leg's train detail comes from (`trainDetail` on a
@@ -94,6 +95,10 @@ export function TrainJourney({
    * change"), shown under its status, so a cancellation always comes first.
    * Not shown once the leg has arrived or the train was pruned. */
   notes?: ReactNode;
+  /** What the train's owner can do about it (rename, stop tracking,
+   * notifications), shown once the status, the last report and the delay
+   * have said how it is doing. Not shown once the leg has arrived. */
+  ownerControls?: ReactNode;
 }) {
   // See `JourneyTimeline.tsx`'s own doc comment on `JourneyEndpointNames`
   // -- the tracked pin's own origin/destination, always known
@@ -181,6 +186,7 @@ export function TrainJourney({
           {KEPT_DETAIL_NOTE}
           {trainDetail === 'snapshot' ? ' The booked timetable is shown.' : ''}
         </Text>
+        {ownerControls}
         {visibleJourneyStops && (
           <JourneyTimeline
             stops={visibleJourneyStops}
@@ -236,6 +242,7 @@ export function TrainJourney({
       <Stack gap="sm">
         <TimetableOnlyMessage state={state} suppressTrainUidHeading={suppressTrainUidHeading} />
         {notes}
+        {ownerControls}
         {visibleJourneyStops && (
           <JourneyTimeline
             stops={visibleJourneyStops}
@@ -269,6 +276,7 @@ export function TrainJourney({
           to summarise: "No movement data reported yet" would only restate
           the waiting the planned copy deliberately holds back. */}
       {state.resolutionStatus === 'resolved' && state.trackingPhase !== 'planned' && <JourneyDetails state={state} />}
+      {ownerControls}
       {visibleJourneyStops && (
         <JourneyProgress
           stops={visibleJourneyStops}

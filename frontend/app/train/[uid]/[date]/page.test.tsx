@@ -463,6 +463,18 @@ describe('TrackedTrainByUidPage tracking overlay', () => {
     expect(api.getTrackedTrainById).not.toHaveBeenCalled();
   });
 
+  it("puts a running train's delay before the owner's buttons", async () => {
+    vi.mocked(api.getMyTrackedTrains).mockResolvedValue([trackedTrainListItem()]);
+    vi.mocked(api.getTrainByUidAndDateForViewer).mockResolvedValue(
+      publicTrainState({ delayMinutes: 12, journeyStops: [ORIGIN_STOP] }),
+    );
+    await renderPage();
+    const stop = screen.getByRole('button', { name: 'Stop tracking' });
+    expect(screen.getByText('Delay:').compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const stops = screen.getByRole('table', { name: 'Journey timeline' });
+    expect(stop.compareDocumentPosition(stops) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   // Finding 1: a renamed/pinned train's custom name must show on the
   // overlay -- `toJourneyState(train)` alone hardcodes `customName: null`
   // (there's nothing per-subscriber on the public response to read it
@@ -968,6 +980,16 @@ describe('a pruned train served from a journey leg (DS-638)', () => {
     expect(screen.queryByText(/Last reported/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Track this/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /share/i })).not.toBeInTheDocument();
+  });
+
+  it("puts the owner's buttons between the outcome and the stops", async () => {
+    vi.mocked(api.getMyTrackedTrains).mockResolvedValue([trackedTrainListItem()]);
+    await renderPage();
+    const stop = screen.getByRole('button', { name: 'Stop tracking' });
+    const outcome = screen.getByText('This train arrived at Woking.');
+    expect(outcome.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const stops = screen.getByRole('table', { name: 'Journey timeline' });
+    expect(stop.compareDocumentPosition(stops) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('passes the share token to the fetch on a share-link route', async () => {

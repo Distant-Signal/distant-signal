@@ -508,6 +508,9 @@ used, rather than as a literal in a component.
 - **InlineList** (`components/InlineList.tsx`): short items in a row with a
   dot between them ("On this page"). The dots are CSS, so none starts or
   ends a line. Don't put a "·" element between wrapping items.
+- **A tracked train's buttons** (`TrackedTrainOwnerControls`, the
+  notification switch) go in `TrainJourneyPanel`'s `ownerControls`,
+  under the train's status, last report and delay, and above its stops.
 - **Wordmark** (`components/Wordmark.tsx`) and `lib/brand.ts`: the signal
   arm (one geometry, checked against `app/icon.svg`) beside the name.
   `data-site-title` (the pride hook) stays on the name only.
