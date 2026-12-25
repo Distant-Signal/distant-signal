@@ -486,6 +486,9 @@ used, rather than as a literal in a component.
   mounts the theme's `Tooltip` and behaves the same, so a page of rows
   doesn't set up hundreds of closed tooltips while it hydrates. A one-off
   tooltip stays a plain `Tooltip`.
+- **A tracked train's buttons** (`TrackedTrainOwnerControls`, the
+  notification switch) go in `TrainJourneyPanel`'s `notes`, under the
+  train's status and never above it.
 - **Wordmark** (`components/Wordmark.tsx`) and `lib/brand.ts`: the signal
   arm (one geometry, checked against `app/icon.svg`) beside the name.
   `data-site-title` (the pride hook) stays on the name only.

@@ -334,6 +334,20 @@ export async function renderTrainPage(uid: string, date: string, shareToken: str
     ? { ...toJourneyState(train), customName: match.customName }
     : toJourneyState(train);
 
+  // `afterDelete="refresh"` -- unlike `/train/by-id/[trackingId]`
+  // (`TrackedTrainOwnerControls`'s default `'redirect'` caller), THIS page's
+  // URL (the train's real `(uid, date)` identity) stays perfectly valid once
+  // the tracking subscription is deleted: it should stay put and re-run this
+  // Server Component's own `getMyTrackedTrains()` fetch, which will no longer
+  // include this row, flipping `match` back to `null` and bringing back
+  // `TrackThisTrainButton` in the header -- see `DeleteTrainButton`'s own doc
+  // comment for why this is a plain prop rather than an `onDeleted` callback.
+  const ownerControls = match && (
+    <Group gap="sm">
+      <TrackedTrainOwnerControls train={match} afterDelete="refresh" />
+    </Group>
+  );
+
   return (
     <Stack p="lg" gap="md">
       <Group justify="space-between">
@@ -353,19 +367,7 @@ export async function renderTrainPage(uid: string, date: string, shareToken: str
           </Stack>
         </Group>
         <Group gap="sm">
-          {match ? (
-            // `afterDelete="refresh"` -- unlike `/train/by-id/[trackingId]`
-            // (`TrackedTrainOwnerControls`'s default `'redirect'` caller),
-            // THIS page's URL (the train's real `(uid, date)` identity)
-            // stays perfectly valid once the tracking subscription is
-            // deleted: it should stay put and re-run this Server
-            // Component's own `getMyTrackedTrains()` fetch, which will no
-            // longer include this row, flipping `match` back to `null` and
-            // swapping this branch for `TrackThisTrainButton` below -- see
-            // `DeleteTrainButton`'s own doc comment for why this is a plain
-            // prop rather than an `onDeleted` callback.
-            <TrackedTrainOwnerControls train={match} afterDelete="refresh" />
-          ) : snapshot ? null : (
+          {match || snapshot ? null : (
             // Shown to EVERY visitor, logged in or not -- the shared
             // "show the control to everyone, prompt on the real 401"
             // posture `PinToggle`/`TrackTrainForm` already establish via
@@ -388,15 +390,18 @@ export async function renderTrainPage(uid: string, date: string, shareToken: str
           on that prop. `by-id`'s own `<h1>` reads "Tracking
           Train {trackingId}" instead (a different identifier), so it
           omits this prop and keeps its own "Train {trainUid}" line. */}
-      {/* `notes` go under the train's status, so neither ever sits above a
-          cancellation. `ProvisionalTimetableNote`: far-ahead service dates only
+      {/* `notes` go under the train's status, so neither they nor the
+          owner's buttons ever sit above a cancellation. `ProvisionalTimetableNote`: far-ahead service dates only
           (`provisional`), when late timetable changes may still land. */}
       {snapshot ? (
         // A pruned train, from a journey leg's own copy (DS-638): its
         // booked timetable and recorded outcome, with the same note the
         // journey legs carry. No live board, estimates, reasons or
         // operator exist to show, and nothing here refreshes.
-        <TrainJourney state={journeyState} trainDetail="snapshot" suppressTrainUidHeading />
+        <>
+          <TrainJourney state={journeyState} trainDetail="snapshot" suppressTrainUidHeading />
+          {ownerControls}
+        </>
       ) : (
         <>
           <TrainJourneyPanel
@@ -404,6 +409,7 @@ export async function renderTrainPage(uid: string, date: string, shareToken: str
             suppressTrainUidHeading
             notes={
               <>
+                {ownerControls}
                 <ProvisionalTimetableNote provisional={train.provisional} />
                 {/* A live train with no stops (added at short notice): says why only
                     its position and delay show. */}
