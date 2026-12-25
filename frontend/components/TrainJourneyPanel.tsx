@@ -11,20 +11,27 @@ import type { TrainJourneyState } from '@/lib/types';
  * `app/train/by-id/[trackingId]`) render this ONE component, so they can't
  * drift apart on what goes with the journey.
  *
- * `suppressTrainUidHeading` and `notes` pass straight through to
+ * `suppressTrainUidHeading`, `notes` and `ownerControls` pass straight through to
  * `TrainJourney` -- see that component's own doc comments. */
 export function TrainJourneyPanel({
   state,
   suppressTrainUidHeading,
   notes,
+  ownerControls,
 }: {
   state: TrainJourneyState;
   suppressTrainUidHeading?: boolean | undefined;
   notes?: ReactNode;
+  ownerControls?: ReactNode;
 }) {
   return (
     <>
-      <TrainJourney state={state} suppressTrainUidHeading={suppressTrainUidHeading} notes={notes} />
+      <TrainJourney
+        state={state}
+        suppressTrainUidHeading={suppressTrainUidHeading}
+        notes={notes}
+        ownerControls={ownerControls}
+      />
       {state.journeyStops && <WorkingTimetable stops={state.journeyStops} />}
     </>
   );

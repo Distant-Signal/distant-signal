@@ -95,36 +95,40 @@ export default async function TrackedTrainByIdPage({ params }: { params: Promise
 
   return (
     <Stack p="lg" gap="md">
-      <Group justify="space-between">
-        <Stack gap={2}>
-          <Title order={1}>
-            {state.customName ??
-              trainName({
-                // `GET /Train/{trackingId}` doesn't send the pin's own
-                // departure: read it off the stop list.
-                departure: state.journeyStops?.find((stop) => stop.crs === state.pinOriginCrs)?.scheduledDeparture,
-                origin: state.pinOriginName ?? state.pinOriginCrs,
-                destination:
-                  state.pinDestinationName ??
-                  state.pinDestinationCrs ??
-                  state.scheduleDestinationName ??
-                  state.scheduleDestinationCrs,
-              }) ??
-              'Tracked train'}
-          </Title>
-          <Text size="sm" c="dimmed">
-            {trainIdentifiers({ headcode: null, uid: state.trainUid }) ?? 'Not matched to a train yet'}
-          </Text>
-          <TrainOperator name={state.operatorName} code={state.operatorCode} />
-        </Stack>
-        <Group gap="xs">
-          <TrackedTrainOwnerControls train={state} />
-        </Group>
-      </Group>
-      {state.notificationsEnabled !== undefined && (
-        <TrainNotificationsSwitch trackingId={trackingRef(state)} initiallyEnabled={state.notificationsEnabled} />
-      )}
-      <TrainJourneyPanel state={state} />
+      <Stack gap={2}>
+        <Title order={1}>
+          {state.customName ??
+            trainName({
+              // `GET /Train/{trackingId}` doesn't send the pin's own
+              // departure: read it off the stop list.
+              departure: state.journeyStops?.find((stop) => stop.crs === state.pinOriginCrs)?.scheduledDeparture,
+              origin: state.pinOriginName ?? state.pinOriginCrs,
+              destination:
+                state.pinDestinationName ??
+                state.pinDestinationCrs ??
+                state.scheduleDestinationName ??
+                state.scheduleDestinationCrs,
+            }) ??
+            'Tracked train'}
+        </Title>
+        <Text size="sm" c="dimmed">
+          {trainIdentifiers({ headcode: null, uid: state.trainUid }) ?? 'Not matched to a train yet'}
+        </Text>
+        <TrainOperator name={state.operatorName} code={state.operatorCode} />
+      </Stack>
+      <TrainJourneyPanel
+        state={state}
+        ownerControls={
+          <>
+            <Group gap="xs">
+              <TrackedTrainOwnerControls train={state} />
+            </Group>
+            {state.notificationsEnabled !== undefined && (
+              <TrainNotificationsSwitch trackingId={trackingRef(state)} initiallyEnabled={state.notificationsEnabled} />
+            )}
+          </>
+        }
+      />
       <Group gap={4}>
         <LastUpdated timestamp={renderedAt} />
         <Text size="xs" c="dimmed">
