@@ -112,8 +112,8 @@ export function groupJourneyNameInput(journey: GroupJourney): JourneyNameInput {
     destination: { crs: journey.lastDestinationCrs, name: journey.lastDestinationName },
     serviceDate: journey.serviceDate,
     legCount: journey.legCount,
-    // The row's train is its first TRAIN leg's, which is the first leg
-    // only for certain on a one-leg journey.
+    // The row's train is the current leg's, which is the first leg only for
+    // certain on a one-leg journey.
     trainUid: journey.legCount === 1 ? journey.trainUid : null,
   };
 }

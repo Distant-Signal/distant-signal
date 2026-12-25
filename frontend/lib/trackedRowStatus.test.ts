@@ -319,6 +319,54 @@ describe('groupJourneyRowStatus: a group row says what the owner sees', () => {
     expect(groupJourneyRowStatus(shared(older), TODAY)).toMatchObject({ kind: 'noReport', finished: true });
   });
 
+  // #471: the row moves on with the traveller, so its leg can be a walk
+  // between two trains.
+  it('a walk between two trains reads as the walk, not as a finished or missing train', () => {
+    const walk = {
+      kind: 'untracked' as const,
+      transitMode: 'walk' as const,
+      legCount: 3,
+      resolutionStatus: null,
+      trainUid: null,
+      status: null,
+      delayMinutes: null,
+      trackingPhase: null,
+    };
+    expect(groupJourneyRowStatus(shared({ ...walk, untrackedStatus: 'inProgress' }), TODAY)).toMatchObject({
+      kind: 'untrackedInProgress',
+      finished: false,
+    });
+    expect(groupJourneyRowStatus(shared({ ...walk, untrackedStatus: 'planned' }), TODAY)).toMatchObject({
+      finished: false,
+    });
+    // Only the last leg is shown once it is over.
+    expect(groupJourneyRowStatus(shared({ ...walk, untrackedStatus: 'done' }), TODAY)).toMatchObject({
+      finished: true,
+    });
+  });
+
+  it("yesterday's walk stays open past midnight until it is done", () => {
+    const walk = {
+      kind: 'untracked' as const,
+      transitMode: 'walk' as const,
+      resolutionStatus: null,
+      trainUid: null,
+      status: null,
+      delayMinutes: null,
+      trackingPhase: null,
+      serviceDate: PAST,
+      legServiceDate: PAST,
+    };
+    const status = (overrides: Partial<GroupJourney>) =>
+      groupJourneyRowStatus(shared({ ...walk, ...overrides }), TODAY);
+    expect(status({ untrackedStatus: 'planned' })).toMatchObject({ kind: 'untrackedPlanned', finished: false });
+    expect(status({ untrackedStatus: 'inProgress' })).toMatchObject({ kind: 'untrackedInProgress', finished: false });
+    expect(status({ untrackedStatus: 'done' })).toMatchObject({ kind: 'completed', finished: true });
+    // A leg from before yesterday is over, whatever its clock says.
+    const older = { serviceDate: '2026-10-19', legServiceDate: '2026-10-19' };
+    expect(status({ ...older, untrackedStatus: 'inProgress' })).toMatchObject({ kind: 'completed', finished: true });
+  });
+
   // DS-199's rule, as on the Journeys and home lists.
   it('a leg with no train picked asks only the owner or a follower for one', () => {
     const open = { resolutionStatus: null, status: null };

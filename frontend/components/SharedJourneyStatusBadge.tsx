@@ -11,10 +11,10 @@ const UNTRACKED_GROUP: Record<UntrackedStatus, LegStatusGroup> = {
 };
 
 /** The status badge for a journey shared into a group (`GroupJourney`),
- * which summarises one leg: the journey's first train leg, else its first
- * leg. Reads the same as the owner's own pages:
+ * which summarises one leg: the one the traveller is on now, else the last,
+ * and before their first train that train. Reads the same as the owner's own pages:
  *
- * - a journey of untracked legs only (walk, Tube) shows that leg's
+ * - an untracked leg (walk, Tube) after a train, or with no train, shows its
  *   clock-only state ("Planned", "In progress (not live tracked)",
  *   "Done");
  * - a train leg with no train picked yet asks for one, in the action
