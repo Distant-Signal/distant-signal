@@ -95,7 +95,8 @@ export default async function TrainsPage({ searchParams }: { searchParams: Promi
   return (
     <Stack p="lg" gap="md">
       <Title order={1}>Trains</Title>
-      <Text c="dimmed">
+      {/* On a phone it makes way for the results (`globals.css`). */}
+      <Text c="dimmed" className="trainsIntro">
         Timetables for the whole network. See what leaves or arrives at a station, the trains between two stations, or
         one train by its headcode or UID.
       </Text>

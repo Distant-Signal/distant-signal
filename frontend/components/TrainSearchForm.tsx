@@ -281,6 +281,9 @@ export function TrainSearchForm({
   const toValid = toTime.trim() === '' || TIME_PATTERN.test(toTime.trim());
   const arrivalFromValid = arrivalFrom.trim() === '' || TIME_PATTERN.test(arrivalFrom.trim());
   const arrivalToValid = arrivalTo.trim() === '' || TIME_PATTERN.test(arrivalTo.trim());
+  const timeProblems = [fromValid, toValid, !between || arrivalFromValid, !between || arrivalToValid].filter(
+    (valid) => !valid,
+  ).length;
   /** The arrival pair only counts between two stations, mirroring exactly
    * what `searchParams()` itself sends. */
   const timesComplete =
@@ -479,7 +482,7 @@ export function TrainSearchForm({
   function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
     // A problem in the advanced options shows on its field: open them.
-    if (Object.keys(stopErrors).length > 0) setAdvancedOpened(true);
+    if (Object.keys(stopErrors).length + timeProblems > 0) setAdvancedOpened(true);
     if (filtersValid) setLive(true);
   }
 
@@ -544,9 +547,7 @@ export function TrainSearchForm({
 
   const timeNoun = arrivals ? 'arrival' : 'departure';
 
-  /** Every field but the station (or stations): the rest of the full form,
-   * then the panel. */
-  const otherFields = (
+  const dateField = (
     <>
       {/* `clearButtonProps`: Mantine's `clearable` clear button ships with
           no accessible name, so axe's `button-name` fires (critical) as
@@ -564,6 +565,11 @@ export function TrainSearchForm({
         clearButtonProps={{ 'aria-label': 'Clear the date' }}
         {...(inPanel && { popoverProps: { withinPortal: false } })}
       />
+    </>
+  );
+
+  const operatorAndTimes = (
+    <>
       <TrainOperatorSelect
         data={operatorOptions}
         value={operators}
@@ -645,7 +651,42 @@ export function TrainSearchForm({
           </Stack>
         </Group>
       )}
+    </>
+  );
+
+  const timeSummaries = [
+    [`Earliest ${timeNoun}`, fromTime],
+    [`Latest ${timeNoun}`, toTime],
+    ...(between
+      ? [
+          ['Earliest arrival', arrivalFrom],
+          ['Latest arrival', arrivalTo],
+        ]
+      : []),
+  ].flatMap(([label, time]) => (time?.trim() ? [`${label} ${time.trim()}`] : []));
+
+  /** Every field but the station (or stations). The panel, once there are
+   * results, shows them all. Before the first search only the date is on the
+   * form, with the rest in "Advanced options", so that a phone shows the
+   * Search button without scrolling. */
+  const otherFields = (
+    <>
+      {dateField}
+      {inPanel && operatorAndTimes}
       <TrainsAdvancedOptions
+        leading={
+          inPanel
+            ? undefined
+            : {
+                fields: operatorAndTimes,
+                problems: timeProblems,
+                count: (operators.length > 0 ? 1 : 0) + timeSummaries.length,
+                summary: [
+                  ...(operators.length > 0 ? [operators.map((code) => operatorNames?.[code] ?? code).join(', ')] : []),
+                  ...timeSummaries,
+                ].join(' · '),
+              }
+        }
         filters={stopFilters}
         onChange={setStopFilters}
         names={stopLabels}
@@ -731,7 +772,7 @@ export function TrainSearchForm({
 
   if (live) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" data-trains-live>
         {boardSwitch}
         <ListFilterBar
           search={

@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { Stack, Text, type ComboboxProps } from '@mantine/core';
 import { AdvancedOptionsDisclosure, STOP_LIST_FIELDS } from './AdvancedOptionsDisclosure';
 import { StationField } from './StationField';
@@ -56,6 +57,7 @@ export function TrainsAdvancedOptions({
   earlierScope,
   arrivals = false,
   comboboxProps,
+  leading,
 }: {
   filters: TrainStopFilters;
   onChange: (filters: TrainStopFilters) => void;
@@ -74,16 +76,20 @@ export function TrainsAdvancedOptions({
   arrivals?: boolean | undefined;
   /** Each picker's `comboboxProps` (see `StationListPicker`). */
   comboboxProps?: ComboboxProps | undefined;
+  /** The operator and times, before the first search: fields to put above
+   * the station lists, how many are set or need fixing, and what they say. */
+  leading?: { fields: ReactNode; count: number; problems: number; summary: string } | undefined;
 }) {
   return (
     <AdvancedOptionsDisclosure
-      count={countStopFilters(filters)}
-      problems={Object.keys(errors).length}
-      summary={stopFiltersSummary(filters, names)}
+      count={countStopFilters(filters) + (leading?.count ?? 0)}
+      problems={Object.keys(errors).length + (leading?.problems ?? 0)}
+      summary={[leading?.summary, stopFiltersSummary(filters, names)].filter(Boolean).join(' · ')}
       opened={opened}
       onOpenedChange={onOpenedChange}
     >
       <Stack gap="lg">
+        {leading?.fields}
         <Text size="sm" c="dimmed">
           {arrivals ? scope : earlierScope}
         </Text>
