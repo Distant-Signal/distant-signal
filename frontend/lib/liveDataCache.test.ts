@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
+  fetchedAt,
   withStaleFallback,
   __resetStaleCacheForTests,
   STALE_DATA_TTL_MS,
@@ -42,6 +43,17 @@ describe('withStaleFallback', () => {
   it('serves the cached value when a later fetch fails', async () => {
     await withStaleFallback('k', async () => ['fresh']);
     await expect(withStaleFallback('k', () => Promise.reject(new Error('network')))).resolves.toEqual(['fresh']);
+  });
+
+  it('says when the data was fetched, which for a stale entry is not now', async () => {
+    vi.useFakeTimers();
+    const start = Date.now();
+    expect(fetchedAt(await withStaleFallback('k', async () => ['first']))).toBe(start);
+
+    vi.advanceTimersByTime(5000);
+    const stale = await withStaleFallback<string[]>('k', () => Promise.reject(new Error('network')));
+    expect(fetchedAt(stale)).toBe(start);
+    expect(fetchedAt(await withStaleFallback('k', async () => ['second']))).toBe(start + 5000);
   });
 
   it('stops serving a stale entry once it is older than the TTL', async () => {

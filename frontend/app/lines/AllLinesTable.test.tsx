@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { screen, within, fireEvent } from '@testing-library/react';
+import { MantineProvider } from '@mantine/core';
+import { render, screen, within, fireEvent } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
+import { theme } from '@/lib/theme';
 import {
   AllLinesTable,
   breakableLineName,
@@ -151,9 +153,15 @@ function statusChip(name: string) {
   return screen.getByRole('radio', { name });
 }
 
+/** The first live region says how many lines are left, the second that the
+ * order is out of date. */
+function resultStatus() {
+  return screen.getAllByRole('status')[0]!;
+}
+
 function rowNames() {
-  const rows = screen.getAllByRole('row').slice(1); // skip header row
-  return rows.map((row) => within(row).getAllByRole('link')[0]!.textContent);
+  // The header row and the group headings have no link.
+  return screen.getAllByRole('row').flatMap((row) => within(row).queryAllByRole('link')[0]?.textContent ?? []);
 }
 
 describe('AllLinesTable', () => {
@@ -284,12 +292,14 @@ describe('AllLinesTable', () => {
   // Defaults to ascending by name, rather than the fixture's own insertion
   // order (wcml, gwr, swr) -- 125 rows with no sort applied look
   // uncatalogued.
-  it('defaults to ascending by name, and toggles on each click of the Name header', async () => {
+  it('sorts by name on the first click of the Name header, and toggles on each later one', async () => {
     renderTable();
     const { fireEvent } = await import('@testing-library/react');
-    expect(rowNames()).toEqual(['Great Western Railway', 'South Western', 'West Coast Main Line']);
 
     const header = screen.getByText('Name');
+    fireEvent.click(header);
+    expect(rowNames()).toEqual(['Great Western Railway', 'South Western', 'West Coast Main Line']);
+
     fireEvent.click(header);
     expect(rowNames()).toEqual(['West Coast Main Line', 'South Western', 'Great Western Railway']);
 
@@ -301,9 +311,8 @@ describe('AllLinesTable', () => {
     renderTable();
     const { fireEvent } = await import('@testing-library/react');
 
-    // Already ascending by name by default -- one click gets
-    // to descending by name.
     const nameHeader = screen.getByText(/^Name/);
+    fireEvent.click(nameHeader);
     fireEvent.click(nameHeader); // now descending by name
 
     const delayHeader = screen.getByRole('button', { name: /^Avg delay/ });
@@ -355,9 +364,15 @@ describe('AllLinesTable', () => {
     const input = screen.getByRole('textbox', { name: 'Find a line' });
     fireEvent.change(input, { target: { value: 'west' } });
     fireEvent.change(input, { target: { value: 'western' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Avg delay/ }));
     expect(rowNames()).toEqual(['Great Western Railway', 'South Western']);
     expect(sampleSummaries.count).toBe(0);
+
+    // Only the one line leaving "Lines to watch" is mounted again.
+    fireEvent.click(screen.getByRole('button', { name: /^Avg delay/ }));
+    expect(sampleSummaries.count).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: /^Avg delay/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Name/ }));
+    expect(sampleSummaries.count).toBe(1);
   });
 
   it('sorts rows with no data to the end regardless of direction', async () => {
@@ -790,9 +805,14 @@ describe('AllLinesTable sorting affordance', () => {
     expect(nameHeader).toBeInTheDocument();
   });
 
-  it('announces sort state via aria-sort, defaulting to ascending by name (Task 3.4.2)', () => {
+  it('announces sort state via aria-sort, with no column sorted by default (Task 3.4.2)', () => {
     renderTable();
     const header = screen.getByRole('columnheader', { name: /Name/ });
+    for (const column of screen.getAllByRole('columnheader')) {
+      expect(column).not.toHaveAttribute('aria-sort', 'ascending');
+      expect(column).not.toHaveAttribute('aria-sort', 'descending');
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Name/ }));
     expect(header).toHaveAttribute('aria-sort', 'ascending');
     fireEvent.click(screen.getByRole('button', { name: /Name/ }));
     expect(header).toHaveAttribute('aria-sort', 'descending');
@@ -926,7 +946,7 @@ describe('status-group filter', () => {
   it('shows a quantified count and a "Show all lines" way out for a filtered view (regression: 2026-09-22 UX review §3.3, no count and no way back)', () => {
     navigation.search = 'statusGroup=mild';
     renderWithMantine(<AllLinesTable lines={lines} reports={reports} pinnedLineIds={[]} tocs={[]} />);
-    expect(screen.getByRole('status')).toHaveTextContent('1 line with Minor Disruption.');
+    expect(resultStatus()).toHaveTextContent('1 line with Minor Disruption.');
     fireEvent.click(screen.getByRole('button', { name: 'Show all lines' }));
     expect(screen.getByRole('link', { name: 'West Coast Main Line' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Great Western Railway' })).toBeInTheDocument();
@@ -937,7 +957,7 @@ describe('status-group filter', () => {
     navigation.search = 'statusGroup=severe';
     renderWithMantine(<AllLinesTable lines={lines} reports={reports} pinnedLineIds={[]} tocs={[]} />);
     fireEvent.click(statusChip('Good service'));
-    expect(screen.getByRole('status')).toHaveTextContent('No lines are Good Service right now.');
+    expect(resultStatus()).toHaveTextContent('No lines are Good Service right now.');
   });
 });
 
@@ -1007,7 +1027,7 @@ describe('search and filters bar', () => {
     renderTable();
     const search = screen.getByRole('textbox', { name: 'Find a line' });
     fireEvent.change(search, { target: { value: 'zzzz' } });
-    expect(screen.getByRole('status')).toHaveTextContent('No lines match.');
+    expect(resultStatus()).toHaveTextContent('No lines match.');
     fireEvent.click(screen.getByRole('button', { name: 'Show all lines' }));
     expect(search).toHaveValue('');
     expect(rowNames()).toHaveLength(3);
@@ -1017,7 +1037,7 @@ describe('search and filters bar', () => {
     renderTable();
     const search = screen.getByRole('textbox', { name: 'Find a line' });
     fireEvent.change(search, { target: { value: 'great' } });
-    expect(screen.getByRole('status')).toHaveTextContent('1 line matches.');
+    expect(resultStatus()).toHaveTextContent('1 line matches.');
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(search).toHaveValue('');
   });
@@ -1058,13 +1078,19 @@ describe('linesFilterUrl', () => {
         query: ' west ',
         operators: ['SW', 'VT'],
         statusGroup: 'mild',
+        aToZ: true,
       }),
-    ).toBe('/lines?utm=x&q=west&operator=SW&operator=VT&statusGroup=mild#top');
+    ).toBe('/lines?utm=x&q=west&operator=SW&operator=VT&statusGroup=mild&sort=name#top');
   });
 
   it('drops the query string entirely when nothing is set', () => {
     expect(
-      linesFilterUrl('https://example.test/lines?statusGroup=severe', { query: '', operators: [], statusGroup: null }),
+      linesFilterUrl('https://example.test/lines?statusGroup=severe&sort=name', {
+        query: '',
+        operators: [],
+        statusGroup: null,
+        aToZ: false,
+      }),
     ).toBe('/lines');
   });
 });
@@ -1116,5 +1142,250 @@ describe('AllLinesTable tab title and header', () => {
     const thead = screen.getAllByRole('rowgroup')[0]!;
     expect(thead.tagName).toBe('THEAD');
     expect(thead).toHaveAttribute('data-sticky');
+  });
+});
+
+/** Lines in catalogue order that is neither worst first nor A to Z, each
+ * with the given severity, or no report at all for `null`. */
+const WATCH_FIXTURE: Record<string, number | null> = {
+  Yankee: 10, // Good Service
+  Delta: 9, // Minor Delays
+  Zulu: 2, // Suspended
+  Alpha: null,
+  Mike: 25, // No Issues
+  Bravo: 9, // Minor Delays
+  Oscar: 21, // Diverted: a high number, and severe
+  Kilo: 26, // Information
+};
+
+function watchProps(severities: Record<string, number | null> = WATCH_FIXTURE) {
+  const base = reports[0]!.lineStatuses[0]!;
+  return {
+    lines: Object.keys(severities).map((name): LineSummary => ({
+      id: name,
+      name,
+      category: 'Regional',
+      operators: ['SW'],
+      source: 'catalogue',
+    })),
+    reports: Object.entries(severities).flatMap(([name, severity]) =>
+      severity === null
+        ? []
+        : [
+            report({
+              id: name,
+              name,
+              lineStatuses: [{ ...base, statusSeverity: severity }],
+            }),
+          ],
+    ),
+    pinnedLineIds: [],
+    tocs,
+  };
+}
+
+/** With its own provider, for a test that renders it again. */
+function watchTable(severities?: Record<string, number | null>, reportsFetchedAt = 0) {
+  return (
+    <MantineProvider theme={theme} env="test">
+      <AllLinesTable {...watchProps(severities)} reportsFetchedAt={reportsFetchedAt} />
+    </MantineProvider>
+  );
+}
+
+const WATCH_FIRST = ['Oscar', 'Zulu', 'Bravo', 'Delta', 'Kilo', 'Alpha', 'Mike', 'Yankee'];
+const NAMES_A_TO_Z = ['Alpha', 'Bravo', 'Delta', 'Kilo', 'Mike', 'Oscar', 'Yankee', 'Zulu'];
+
+/** The second live region: whether the order is out of date. */
+function orderStatus() {
+  return screen.getAllByRole('status')[1]!;
+}
+
+/** What a refresh brings: Yankee suspended, Oscar good. */
+const CHANGED = { ...WATCH_FIXTURE, Yankee: 2, Oscar: 10 };
+const CHANGED_ORDER = ['Yankee', 'Zulu', 'Bravo', 'Delta', 'Kilo', 'Alpha', 'Mike', 'Oscar'];
+
+function setTabHidden(hidden: boolean) {
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(hidden ? 'hidden' : 'visible');
+  fireEvent(document, new Event('visibilitychange'));
+}
+
+function groupHeadings() {
+  return Array.from(document.querySelectorAll('th[scope="rowgroup"]'), (heading) => heading.textContent);
+}
+
+describe('AllLinesTable order', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('opens with the lines to watch, worst first, then the rest A to Z', () => {
+    renderWithMantine(<AllLinesTable {...watchProps()} />);
+    expect(rowNames()).toEqual(WATCH_FIRST);
+  });
+
+  it('heads each group, as the header of its own row group', () => {
+    renderWithMantine(<AllLinesTable {...watchProps()} />);
+    expect(groupHeadings()).toEqual(['Lines to watch (5)', 'All other lines (3)']);
+    const [watch, rest] = document.querySelectorAll('th[scope="rowgroup"]');
+    expect(watch!.closest('tbody')).toBe(screen.getByText('Kilo').closest('tbody'));
+    expect(rest!.closest('tbody')).toBe(screen.getByText('Alpha').closest('tbody'));
+    expect(watch!.closest('tbody')).not.toBe(rest!.closest('tbody'));
+  });
+
+  it('has no group headings when every line shown is in one group', () => {
+    renderWithMantine(<AllLinesTable {...watchProps({ Bravo: 10, Alpha: null })} />);
+    expect(rowNames()).toEqual(['Alpha', 'Bravo']);
+    expect(groupHeadings()).toEqual([]);
+  });
+
+  it('switches to A to Z and back, and keeps A to Z in the URL', () => {
+    vi.useFakeTimers();
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+    renderWithMantine(<AllLinesTable {...watchProps()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sort A to Z' }));
+    expect(rowNames()).toEqual(NAMES_A_TO_Z);
+    expect(groupHeadings()).toEqual([]);
+    expect(screen.getByRole('columnheader', { name: /Name/ })).toHaveAttribute('aria-sort', 'ascending');
+    vi.advanceTimersByTime(1000);
+    expect(replaceState).toHaveBeenLastCalledWith(null, '', '/?sort=name');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show lines to watch first' }));
+    expect(rowNames()).toEqual(WATCH_FIRST);
+    vi.advanceTimersByTime(1000);
+    expect(replaceState).toHaveBeenLastCalledWith(null, '', '/');
+  });
+
+  it('opens A to Z from the URL', () => {
+    navigation.search = 'sort=name';
+    renderWithMantine(<AllLinesTable {...watchProps()} />);
+    expect(rowNames()).toEqual(NAMES_A_TO_Z);
+  });
+
+  it('keeps every row in place when a refresh changes a status, until the order is updated', () => {
+    const { rerender } = render(watchTable());
+    expect(screen.queryByRole('button', { name: 'Update the order' })).not.toBeInTheDocument();
+
+    rerender(watchTable(CHANGED));
+    expect(rowNames()).toEqual(WATCH_FIRST);
+    // The statuses themselves are the new ones.
+    expect(within(screen.getByText('Yankee').closest('tr')!).getByText('Suspended')).toBeInTheDocument();
+    expect(screen.getByText('Some lines have changed.')).toBeVisible();
+    expect(orderStatus()).toHaveTextContent('The list keeps its order until you update it.');
+    // Yankee is suspended among the other lines and Oscar is good among the
+    // lines to watch, so no heading says otherwise or counts them.
+    expect(groupHeadings()).toEqual(['Lines to watch at the last sort', 'Other lines at the last sort']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update the order' }));
+    expect(rowNames()).toEqual(CHANGED_ORDER);
+    expect(screen.queryByRole('button', { name: 'Update the order' })).not.toBeInTheDocument();
+    // The button has gone, so focus moves to the one beside it.
+    expect(screen.getByRole('button', { name: 'Sort A to Z' })).toHaveFocus();
+    expect(orderStatus()).toHaveTextContent('Order updated.');
+    expect(groupHeadings()).toEqual(['Lines to watch (5)', 'All other lines (3)']);
+  });
+
+  it('does not say "Order updated." again when a later refresh puts the order right', () => {
+    const { rerender } = render(watchTable());
+    rerender(watchTable(CHANGED));
+    fireEvent.click(screen.getByRole('button', { name: 'Update the order' }));
+    rerender(watchTable());
+    expect(orderStatus()).toHaveTextContent('Some lines have changed.');
+    rerender(watchTable(CHANGED));
+    expect(rowNames()).toEqual(CHANGED_ORDER);
+    expect(orderStatus()).toBeEmptyDOMElement();
+  });
+
+  it('says nothing about the order when a refresh leaves it right', () => {
+    const { rerender } = render(watchTable());
+    rerender(watchTable());
+    expect(screen.queryByRole('button', { name: 'Update the order' })).not.toBeInTheDocument();
+  });
+
+  // `FETCHED` is by the server's clock, which has nothing to do with the
+  // browser's here.
+  const FETCHED = 5_000_000;
+  function leaveFor(ms: number) {
+    setTabHidden(true);
+    vi.advanceTimersByTime(ms);
+    setTabHidden(false);
+  }
+
+  it('puts the list in order on the first refresh after a minute in another tab, and only that one', () => {
+    vi.useFakeTimers();
+    const { rerender } = render(watchTable(WATCH_FIXTURE, FETCHED));
+    leaveFor(60_000);
+    expect(rowNames()).toEqual(WATCH_FIRST);
+
+    rerender(watchTable(CHANGED, FETCHED + 60_000));
+    expect(rowNames()).toEqual(CHANGED_ORDER);
+    expect(screen.queryByRole('button', { name: 'Update the order' })).not.toBeInTheDocument();
+
+    rerender(watchTable(WATCH_FIXTURE, FETCHED + 90_000));
+    expect(rowNames()).toEqual(CHANGED_ORDER);
+    expect(screen.getByRole('button', { name: 'Update the order' })).toBeInTheDocument();
+  });
+
+  it('keeps the order after less than a minute in another tab', () => {
+    vi.useFakeTimers();
+    const { rerender } = render(watchTable(WATCH_FIXTURE, FETCHED));
+    leaveFor(59_000);
+    rerender(watchTable(CHANGED, FETCHED + 59_000));
+    expect(rowNames()).toEqual(WATCH_FIRST);
+    expect(screen.getByRole('button', { name: 'Update the order' })).toBeInTheDocument();
+  });
+
+  it('waits for statuses fetched after the return, not ones asked for before it', () => {
+    vi.useFakeTimers();
+    const { rerender } = render(watchTable(WATCH_FIXTURE, FETCHED));
+    leaveFor(300_000);
+    // Asked for just before the tab was hidden.
+    rerender(watchTable(WATCH_FIXTURE, FETCHED + 30_000));
+    // The same statuses once more, because the fetch failed.
+    rerender(watchTable(WATCH_FIXTURE, FETCHED + 30_000));
+
+    rerender(watchTable(CHANGED, FETCHED + 331_000));
+    expect(rowNames()).toEqual(CHANGED_ORDER);
+  });
+
+  it('puts the list in order when the search or a filter changes', () => {
+    const { rerender } = render(watchTable());
+    rerender(watchTable(CHANGED));
+    const search = screen.getByRole('textbox', { name: 'Find a line' });
+    fireEvent.change(search, { target: { value: 'a' } });
+    expect(rowNames()).toEqual(['Yankee', 'Bravo', 'Delta', 'Alpha', 'Oscar']);
+    fireEvent.change(search, { target: { value: '' } });
+    expect(rowNames()).toEqual(CHANGED_ORDER);
+
+    rerender(watchTable());
+    fireEvent.click(statusChip('Severe disruption'));
+    fireEvent.click(statusChip('All statuses'));
+    expect(rowNames()).toEqual(WATCH_FIRST);
+  });
+
+  it('says the order is out of date even when the lines that changed are filtered out', () => {
+    const { rerender } = render(watchTable());
+    fireEvent.change(screen.getByRole('textbox', { name: 'Find a line' }), { target: { value: 'l' } });
+    rerender(watchTable(CHANGED));
+    expect(rowNames()).toEqual(['Zulu', 'Delta', 'Kilo', 'Alpha']);
+    expect(screen.getByRole('button', { name: 'Update the order' })).toBeInTheDocument();
+  });
+
+  it('does not call a column ascending once a refresh has left it out of order', () => {
+    const { rerender } = render(watchTable());
+    fireEvent.click(screen.getByRole('button', { name: /^Status/ }));
+    const header = screen.getByRole('columnheader', { name: /Status/ });
+    expect(header).toHaveAttribute('aria-sort', 'ascending');
+    rerender(watchTable(CHANGED));
+    expect(header).toHaveAttribute('aria-sort', 'other');
+    fireEvent.click(screen.getByRole('button', { name: 'Update the order' }));
+    expect(header).toHaveAttribute('aria-sort', 'ascending');
+  });
+
+  it('keeps the order while a search narrows the list', () => {
+    renderWithMantine(<AllLinesTable {...watchProps()} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Find a line' }), { target: { value: 'l' } });
+    expect(rowNames()).toEqual(['Zulu', 'Delta', 'Kilo', 'Alpha']);
   });
 });

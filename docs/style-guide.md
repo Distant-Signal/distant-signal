@@ -744,6 +744,22 @@ used, rather than as a literal in a component.
   filtered list says how many rows are left with a way back
   (`ListResultSummary`: "3 lines match. Show all lines"), announced from a
   hidden `role="status"`. Not hide-on-scroll.
+- **The Lines list's order** (`AllLinesTable`): "Lines to watch" first,
+  worst first by `severityRank`, then "All other lines" A to Z. A line to
+  watch is any whose status isn't good, as on the Status page; "No data" is
+  not a problem. Each group is a `<tbody>` headed by a
+  `<th scope="rowgroup">`, and with only one group there are no headings.
+  "Sort A to Z" gives the plain order and keeps it in the URL
+  (`?sort=name`). A live refresh changes what the rows say and leaves them
+  in place; only a status filter still adds and removes rows as lines start
+  or stop matching it. Once the order is out of date, "Some lines have
+  changed. Update the order" shows beside "Sort A to Z" (its room is always
+  kept; on a phone it is the gap above the table), a hidden
+  `role="status"` says so, and the headings read "Lines to watch at the
+  last sort", with no counts, so none claims something false. The list is
+  put in order again on that button, on a change of order, filter or
+  search, and with the first statuses fetched after coming back to a tab
+  hidden for at least a minute.
 - **Form fields**: Mantine `TextInput`/`Autocomplete`: label 14/500,
   description xs dimmed, error in `--mantine-color-error`.
 - **Code lookup fields** (`StationField`, `OperatorField`, both

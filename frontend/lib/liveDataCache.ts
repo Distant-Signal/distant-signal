@@ -56,7 +56,9 @@ export async function withStaleFallback<T>(key: string, fetcher: () => Promise<T
     // Map's insertion order rather than keeping its original position --
     // otherwise a frequently-refreshed key would still be evicted first.
     cache.delete(mapKey);
-    cache.set(mapKey, { data, at: Date.now() });
+    const at = Date.now();
+    cache.set(mapKey, { data, at });
+    if (typeof data === 'object' && data !== null) fetchTimes.set(data, at);
     if (cache.size > STALE_CACHE_MAX_ENTRIES) {
       const oldest = cache.keys().next();
       if (!oldest.done) cache.delete(oldest.value);
@@ -74,6 +76,15 @@ export async function withStaleFallback<T>(key: string, fetcher: () => Promise<T
     }
     return entry.data as T;
   }
+}
+
+const fetchTimes = new WeakMap<object, number>();
+
+/** When `data`, a result of `withStaleFallback`, was really fetched: for a
+ * stale entry, the time of the fetch that filled it. An object that didn't
+ * come from `withStaleFallback` gets the time now. */
+export function fetchedAt(data: object): number {
+  return fetchTimes.get(data) ?? Date.now();
 }
 
 /** Test-only. No vi.resetModules() pattern exists in this repo to follow,

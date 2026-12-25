@@ -10,7 +10,7 @@ import {
   getTransitNetworks,
   getIrelandStationsOrNone,
 } from '@/lib/api';
-import { withStaleFallback } from '@/lib/liveDataCache';
+import { fetchedAt, withStaleFallback } from '@/lib/liveDataCache';
 import { DISPLAYED_MODES_PARAM } from '@/lib/modes';
 import { IRELAND_LABEL, IRELAND_PATH } from '@/lib/ireland';
 import { isSeverityGroup } from '@/lib/severity';
@@ -100,9 +100,14 @@ const NO_PREFERENCES: Preferences = {
 export default async function AllLinesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ statusGroup?: string | string[]; q?: string | string[]; operator?: string | string[] }>;
+  searchParams: Promise<{
+    statusGroup?: string | string[];
+    q?: string | string[];
+    operator?: string | string[];
+    sort?: string | string[];
+  }>;
 }) {
-  const { statusGroup, q, operator } = await searchParams;
+  const { statusGroup, q, operator, sort } = await searchParams;
   const statusGroupParam = Array.isArray(statusGroup) ? statusGroup[0] : statusGroup;
   const initialStatusGroup = isSeverityGroup(statusGroupParam) ? statusGroupParam : undefined;
   // `AllLinesTable` writes these back as the visitor searches and filters,
@@ -167,6 +172,8 @@ export default async function AllLinesPage({
             initialStatusGroup={initialStatusGroup}
             initialQuery={initialQuery}
             initialOperators={initialOperators}
+            initialAToZ={sort === 'name'}
+            reportsFetchedAt={fetchedAt(reports)}
           />
         </Activity>
         <DataCredits credits={lineCredits(lines.map((line) => line.id))} />
