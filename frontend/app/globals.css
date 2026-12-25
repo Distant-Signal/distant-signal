@@ -2260,18 +2260,15 @@ a[data-text-link-tone='inherit'] {
   container: status-row / inline-size;
 }
 
-/* A badge wider than the whole row or card (large text on a small phone, a
-   long group name) wraps its words; Mantine's would end in an ellipsis. */
-.statusRow [data-state-badge],
-[data-clickable-card] [data-state-badge] {
+/* A badge wider than the whole row (large text on a small phone) wraps its
+   words; Mantine's would end in an ellipsis. */
+.statusRow [data-state-badge] {
   height: auto;
   min-height: var(--badge-height);
 }
 
-.statusRow [data-state-badge] .mantine-Badge-label,
-[data-clickable-card] [data-state-badge] .mantine-Badge-label {
+.statusRow [data-state-badge] .mantine-Badge-label {
   overflow: visible;
-  overflow-wrap: anywhere;
   white-space: normal;
 }
 
@@ -2286,10 +2283,6 @@ a[data-text-link-tone='inherit'] {
   .cancelledRowBadge {
     align-items: flex-end;
     text-align: end;
-  }
-
-  .cancelledRowBadge__line {
-    justify-content: flex-end;
   }
 }
 

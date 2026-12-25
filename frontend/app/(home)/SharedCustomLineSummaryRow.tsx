@@ -36,7 +36,7 @@ export function SharedCustomLineSummaryRow({
       <Stack gap={4}>
         <StatusRow
           title={
-            <Text fw={500} className="ds-break-anywhere">
+            <Text fw={500} lineClamp={2} miw={0}>
               <CardTitleLink href={`/lines/${line.lineId}`}>{line.lineName}</CardTitleLink>
             </Text>
           }

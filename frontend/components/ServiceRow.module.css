@@ -129,10 +129,6 @@ a.row:focus-visible,
   overflow-wrap: anywhere;
 }
 
-.detailsLine {
-  display: block;
-}
-
 .strip {
   grid-area: strip;
   min-width: 0;

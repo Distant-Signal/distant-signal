@@ -132,7 +132,7 @@ function GroupRow({ group }: { group: GroupSummary }) {
     <ClickableCard>
       <StatusRow
         title={
-          <Text fw={500} className="ds-break-anywhere">
+          <Text fw={500}>
             <CardTitleLink href={`/groups/${group.id}`}>{group.name}</CardTitleLink>
           </Text>
         }

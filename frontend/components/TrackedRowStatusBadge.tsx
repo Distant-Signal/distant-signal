@@ -101,7 +101,7 @@ export function CancelledRowBadge({
   return (
     <Stack gap={2} maw="14rem" className="cancelledRowBadge" data-row-cancellation={cancellation.kind}>
       <VisuallyHidden>{listCancellationSentence(cancellation)}</VisuallyHidden>
-      <Group gap={6} maw="100%" className="cancelledRowBadge__line">
+      <Group gap={6} wrap="nowrap" maw="100%">
         <StateBadge tone="critical" title={headline} aria-hidden>
           {headline}
         </StateBadge>

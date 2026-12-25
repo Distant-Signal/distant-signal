@@ -436,7 +436,7 @@ function SharedTrainRow({ groupId, train, canManage }: { groupId: string; train:
       <StatusRow
         title={
           irishHref ? (
-            <Text fw={500} className="ds-break-anywhere">
+            <Text fw={500}>
               <CardTitleLink href={irishHref}>{displayName}</CardTitleLink>
             </Text>
           ) : (
@@ -510,7 +510,7 @@ function SharedJourneyRow({
     <ClickableCard>
       <StatusRow
         title={
-          <Text fw={500} className="ds-break-anywhere">
+          <Text fw={500}>
             <CardTitleLink href={`/journeys/${journey.journeyPublicId}`}>{journeyDisplayName(name)}</CardTitleLink>
           </Text>
         }
@@ -579,7 +579,7 @@ function SharedCustomLineRow({
       <StatusRow
         align="flex-start"
         title={
-          <Text fw={500} className="ds-break-anywhere">
+          <Text fw={500} lineClamp={2} miw={0}>
             <CardTitleLink href={`/lines/${line.lineId}`}>{line.lineName}</CardTitleLink>
           </Text>
         }
