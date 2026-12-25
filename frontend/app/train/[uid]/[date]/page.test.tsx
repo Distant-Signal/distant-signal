@@ -195,6 +195,16 @@ describe('TrackedTrainByUidPage success path', () => {
     expect(screen.getByText('Timetable may change')).toBeInTheDocument();
   });
 
+  it('puts the cancellation above the note that the timetable may change', async () => {
+    vi.mocked(api.getTrainByUidAndDateForViewer).mockResolvedValue(
+      publicTrainState({ provisional: true, provisionalFrom: '2026-10-16', status: 'cancelled' }),
+    );
+    await renderPage();
+    const cancelled = screen.getByText('Cancelled', { selector: '.mantine-Alert-title *, .mantine-Alert-title' });
+    const note = screen.getByText('Timetable may change');
+    expect(cancelled.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it.each([false, undefined])('shows no timetable note when provisional is %s', async (provisional) => {
     vi.mocked(api.getTrainByUidAndDateForViewer).mockResolvedValue(
       publicTrainState(provisional === undefined ? {} : { provisional }),

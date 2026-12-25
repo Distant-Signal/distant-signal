@@ -89,6 +89,13 @@ describe('IncidentDetailPage', () => {
     expect(screen.getByText('Affected stations')).toBeInTheDocument();
   });
 
+  it('shows the whole title, however long', async () => {
+    const summary = 'Signalling problems between London Kings Cross and Peterborough until the end of the day';
+    vi.mocked(api.getIncident).mockResolvedValue(detail({ summary }));
+    renderWithMantine(await IncidentDetailPage({ params: Promise.resolve({ id: '12345' }) }));
+    expect(screen.getByRole('heading', { level: 1, name: summary })).not.toHaveAttribute('data-line-clamp');
+  });
+
   it('renders no "Affected stations" heading when the incident has none', async () => {
     vi.mocked(api.getIncident).mockResolvedValue(detail({ affectedStations: [] }));
     renderWithMantine(await IncidentDetailPage({ params: Promise.resolve({ id: '12345' }) }));

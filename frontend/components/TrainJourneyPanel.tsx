@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { TrainJourney } from './TrainJourney';
 import { RealTimeTrainsLink } from './RealTimeTrainsLink';
 import { WorkingTimetable } from './WorkingTimetable';
@@ -18,8 +19,8 @@ import type { TrainJourneyState } from '@/lib/types';
  * calls separately, so a future addition alongside `TrainJourney` (or a
  * future change to this pairing) only has to happen once.
  *
- * `suppressTrainUidHeading` passes straight through to `TrainJourney` --
- * see that component's own doc comment.
+ * `suppressTrainUidHeading` and `notes` pass straight through to
+ * `TrainJourney` -- see that component's own doc comments.
  *
  * Both train pages also get the optional "Detailed (working timetable)"
  * view here (`WorkingTimetable`), fed the UNFILTERED stops so it can show
@@ -27,13 +28,15 @@ import type { TrainJourneyState } from '@/lib/types';
 export function TrainJourneyPanel({
   state,
   suppressTrainUidHeading,
+  notes,
 }: {
   state: TrainJourneyState;
   suppressTrainUidHeading?: boolean | undefined;
+  notes?: ReactNode;
 }) {
   return (
     <>
-      <TrainJourney state={state} suppressTrainUidHeading={suppressTrainUidHeading} />
+      <TrainJourney state={state} suppressTrainUidHeading={suppressTrainUidHeading} notes={notes} />
       {state.journeyStops && <WorkingTimetable stops={state.journeyStops} />}
       <RealTimeTrainsLink trainUid={state.trainUid} serviceDate={state.serviceDate} />
     </>
