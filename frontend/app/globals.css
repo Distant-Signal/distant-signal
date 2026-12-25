@@ -2934,6 +2934,14 @@ svg[data-icon='external-link'] {
   }
 }
 
+/* /trains on a phone: once there are results, the first train comes before
+   what the page is for. */
+@media (max-width: $mantine-breakpoint-xs) {
+  .trainsIntro:has(~ * [data-trains-live]) {
+    display: none;
+  }
+}
+
 /* The home page's journey cards sit close together, and this one-line link
    is only 16px tall, under WCAG 2.2's 24px target size (2.5.8) next to the
    card's own link. A taller line box, so the underline and layout of the

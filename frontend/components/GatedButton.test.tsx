@@ -47,6 +47,25 @@ describe('GatedButton', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  it('tells its caller of a press while blocked, but not while busy', () => {
+    const onBlockedPress = vi.fn();
+    const first = renderWithMantine(
+      <GatedButton blockedReason="Fill in Name." onBlockedPress={onBlockedPress}>
+        Save
+      </GatedButton>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onBlockedPress).toHaveBeenCalledTimes(1);
+    first.unmount();
+    renderWithMantine(
+      <GatedButton busy onBlockedPress={onBlockedPress}>
+        Save
+      </GatedButton>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onBlockedPress).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps focus while its request is in flight, and ignores a second press', () => {
     const onClick = vi.fn();
     renderWithMantine(

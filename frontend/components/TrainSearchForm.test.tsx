@@ -211,6 +211,13 @@ function changeDate(value: string) {
   fireEvent.change(panelField('Date (optional)'), { target: { value } });
 }
 
+/** A time field of the full form, which keeps the times in Advanced options
+ * until the first search. */
+async function advancedField(label: string): Promise<HTMLElement> {
+  fireEvent.click(screen.getByRole('button', { name: /^Advanced options/ }));
+  return screen.findByLabelText(label);
+}
+
 /** A field by its label, opening the Filters panel first if need be. */
 function panelField(label: string): HTMLElement {
   openFiltersIfCompact();
@@ -624,7 +631,7 @@ describe('TrainSearchForm', () => {
       // are parsed as bare `"HH:MM"`. So the component's own
       // `TIME_PATTERN` check is not dead weight after the swap to a picker
       // -- this is the case it still catches.
-      fireEvent.change(panelField('Earliest departure (optional)'), {
+      fireEvent.change(await advancedField('Earliest departure (optional)'), {
         target: { value: '09:00:30' },
       });
 
@@ -660,7 +667,7 @@ describe('TrainSearchForm', () => {
       // mount-time auto-search, not just the incomplete time under test.
       await awaitMountSettled();
 
-      const input = panelField('Earliest departure (optional)');
+      const input = await advancedField('Earliest departure (optional)');
       // A real browser reports a half-entered time ("09:--") as `''` with
       // `validity.badInput` set; jsdom models neither, so the flag is
       // forced. Without the wiring this test covers, `''` is
@@ -688,14 +695,14 @@ describe('TrainSearchForm', () => {
       await waitFor(() => expect(searchCallUrl(fetchMock)).toBe('/api/trains/search?station=MAN&across_midnight=true'));
     });
 
-    it('refuses to search between two stations on a half-entered arrival time', () => {
+    it('refuses to search between two stations on a half-entered arrival time', async () => {
       vi.stubGlobal('fetch', mockFetchByUrl());
       renderWithMantine(<TrainSearchForm view="between" />);
       fireEvent.change(screen.getByRole('combobox', { name: 'From' }), { target: { value: 'MAN' } });
       fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'WAT' } });
       expect(screen.getByRole('button', { name: 'Search' })).not.toHaveAttribute('aria-disabled');
 
-      const arrival = panelField('Earliest arrival (optional)');
+      const arrival = await advancedField('Earliest arrival (optional)');
       Object.defineProperty(arrival, 'validity', { configurable: true, get: () => ({ badInput: true }) });
       fireEvent.blur(arrival);
       expect(screen.getByRole('button', { name: 'Search' })).toHaveAttribute('aria-disabled', 'true');
@@ -724,7 +731,7 @@ describe('TrainSearchForm', () => {
       expect(searchCallUrls(fetchMock)).toHaveLength(callsBeforeInteraction);
     });
 
-    it('blocks the search on an unacceptable ARRIVAL time too, not just a departure one', () => {
+    it('blocks the search on an unacceptable ARRIVAL time too, not just a departure one', async () => {
       vi.stubGlobal('fetch', mockFetchByUrl());
       renderWithMantine(<TrainSearchForm view="between" />);
       fireEvent.change(screen.getByRole('combobox', { name: 'From' }), { target: { value: 'MAN' } });
@@ -733,7 +740,7 @@ describe('TrainSearchForm', () => {
       // The arrival pair is conditionally rendered, so its contribution to
       // `canSearch` is easy to lose without noticing -- pinned separately
       // from the departure pair's for that reason.
-      fireEvent.change(panelField('Latest arrival (optional)'), {
+      fireEvent.change(await advancedField('Latest arrival (optional)'), {
         target: { value: '09:30:15' },
       });
 
@@ -1978,6 +1985,43 @@ describe('TrainSearchForm advanced options', () => {
     expect(
       screen.getByText('MAN is the station on this board: list a station elsewhere on the route.'),
     ).toBeInTheDocument();
+    expect(searchCallUrls(fetchMock)).toHaveLength(0);
+  });
+
+  it('keeps the operator and times in Advanced options until the first search, and says what is set', async () => {
+    vi.stubGlobal('fetch', mockFetchByUrl());
+    renderFullForm({ operatorNames: { SW: 'South Western Railway' }, initialOperator: 'SW' });
+    expect(screen.getByLabelText('Date (optional)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Earliest departure (optional)')).not.toBeVisible();
+    const advanced = screen.getByRole('button', { name: /^Advanced options/ });
+    fireEvent.click(advanced);
+    fireEvent.change(await screen.findByLabelText('Earliest departure (optional)'), { target: { value: '09:00' } });
+    fireEvent.click(advanced);
+    expect(screen.getByRole('button', { name: 'Advanced options (2 set)' })).toBeInTheDocument();
+    expect(screen.getByText('South Western Railway · Earliest departure 09:00')).toBeInTheDocument();
+  });
+
+  it('says in the summary which times are on the next day', () => {
+    vi.stubGlobal('fetch', mockFetchByUrl());
+    // 01:30 is before 22:00, so it can only be the next morning.
+    renderFullForm({ initialFrom: '22:00', initialTo: '01:30' });
+    expect(screen.getByText('Earliest departure 22:00 · Latest departure 01:30 next day')).toBeInTheDocument();
+  });
+
+  it('counts a half-entered time as one to fix, and opens the section when Search is pressed', async () => {
+    const fetchMock = mockFetchByUrl();
+    vi.stubGlobal('fetch', fetchMock);
+    renderFullForm();
+    const advanced = screen.getByRole('button', { name: /^Advanced options/ });
+    fireEvent.click(advanced);
+    const time = await screen.findByLabelText('Earliest departure (optional)');
+    Object.defineProperty(time, 'validity', { configurable: true, get: () => ({ badInput: true }) });
+    fireEvent.blur(time);
+    fireEvent.click(advanced);
+    expect(advanced).toHaveAttribute('aria-expanded', 'false');
+    expect(advanced).toHaveAccessibleName('Advanced options (1 to fix)');
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(advanced).toHaveAttribute('aria-expanded', 'true');
     expect(searchCallUrls(fetchMock)).toHaveLength(0);
   });
 
