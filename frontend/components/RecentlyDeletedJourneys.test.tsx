@@ -75,10 +75,10 @@ describe.each(ID_SHAPES)('RecentlyDeletedJourneys (%s)', (_name, shape) => {
     expect(screen.getByRole('button', { name: 'Empty now' })).toBeInTheDocument();
   });
 
-  it('shows an empty state with a way back', () => {
+  it('shows an empty state, leaving the way back to the page', () => {
     renderWithMantine(<RecentlyDeletedJourneys data={shape({ ...data, items: [] })} now={NOW} />);
     expect(screen.getByText(/Nothing deleted in the last 7 days\./)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to journeys' })).toHaveAttribute('href', '/journeys');
+    expect(screen.queryByRole('link', { name: 'Back to journeys' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Empty now' })).toBeNull();
   });
 

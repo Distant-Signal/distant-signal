@@ -84,6 +84,9 @@ interface SegmentSelection {
  * adds something unless the day has run out. */
 const MAX_REQUESTS_PER_PAGE = 3;
 
+/** The heading of a failed search, unless its message says the same. */
+const PLAN_FAILED = "Couldn't plan this journey";
+
 /** The attribute each itinerary card's wrapper carries for scroll
  * anchoring: `<segment>:<itinerary key>`. */
 const ENTRY_ATTRIBUTE = 'data-plan-entry';
@@ -276,12 +279,12 @@ export function PlanTripFlow({
     } catch (error) {
       if (searchRequestId.current !== requestId) return;
       trackFeature('plan', 'failed');
-      setAnnouncement("Couldn't plan this trip.");
+      setAnnouncement("Couldn't plan this journey.");
       if (error instanceof TripPlanError && isTooLargeSearchError(error)) {
         setTooLarge(true);
         return;
       }
-      setPlanError(error instanceof TripPlanError ? error.message : describeFailure('plan', 'this trip'));
+      setPlanError(error instanceof TripPlanError ? error.message : describeFailure('plan', 'this journey'));
     } finally {
       if (searchRequestId.current === requestId) setSearching(false);
     }
@@ -520,12 +523,17 @@ export function PlanTripFlow({
         {announcement}
       </VisuallyHidden>
       {planError && (
-        <Alert color="red" title="Couldn't plan this trip" ref={planErrorRef} tabIndex={-1}>
+        <Alert
+          color="red"
+          title={planError.startsWith(PLAN_FAILED) ? undefined : PLAN_FAILED}
+          ref={planErrorRef}
+          tabIndex={-1}
+        >
           {planError}
         </Alert>
       )}
       {tooLarge && (
-        <Alert color="red" title="Couldn't plan this trip: the search is too large" ref={tooLargeRef} tabIndex={-1}>
+        <Alert color="red" title="Couldn't plan this journey: the search is too large" ref={tooLargeRef} tabIndex={-1}>
           <Text size="sm">
             Comparing options over this many stops, vias and changes is more than the planner can do at once. Try one of
             these:

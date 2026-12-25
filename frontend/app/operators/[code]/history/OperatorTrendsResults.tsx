@@ -73,10 +73,7 @@ export async function OperatorTrendsResults({
   if (points.length === 0) {
     return (
       <Paper withBorder p="md">
-        <Text c="dimmed">
-          Not enough sampled data yet for this operator. If this operator&apos;s lines are TfL-operated, this may never
-          populate, because TfL lines aren&apos;t counted here yet.
-        </Text>
+        <Text c="dimmed">Not enough sampled data yet for this operator. TfL lines aren&apos;t counted here yet.</Text>
       </Paper>
     );
   }

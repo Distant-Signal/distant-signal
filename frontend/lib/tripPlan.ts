@@ -360,9 +360,9 @@ export async function fetchTripPlan(query: TripPlanQuery): Promise<TripPlanRespo
     }
     if (response.status !== 400 && response.status !== 404) {
       log.error('fetchTripPlan: request failed', { status: response.status, body });
-      throw new TripPlanError(describeFailure('plan', 'this trip', response.status), response.status);
+      throw new TripPlanError(describeFailure('plan', 'this journey', response.status), response.status);
     }
-    throw new TripPlanError(body || describeFailure('plan', 'this trip', response.status), response.status);
+    throw new TripPlanError(body || describeFailure('plan', 'this journey', response.status), response.status);
   }
   return (await response.json()) as TripPlanResponse;
 }

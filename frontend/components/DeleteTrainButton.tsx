@@ -128,8 +128,8 @@ export const DeleteTrainButton = forwardRef<
       )}
       {!inJourney && sharedGroupCount > 0 && (
         <Text>
-          This train is shared in {sharedGroupCount} group{sharedGroupCount === 1 ? '' : 's'}. Deleting it will remove
-          it from {sharedGroupCount === 1 ? 'that group' : 'those groups'} too.
+          This train is shared in {sharedGroupCount} group{sharedGroupCount === 1 ? '' : 's'}. It will be removed from{' '}
+          {sharedGroupCount === 1 ? 'that group' : 'those groups'} too.
         </Text>
       )}
     </ConfirmActionButton>

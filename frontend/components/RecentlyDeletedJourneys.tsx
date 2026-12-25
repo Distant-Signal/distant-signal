@@ -75,12 +75,7 @@ export function RecentlyDeletedJourneys({ data, now }: { data: RecentlyDeletedDa
       )}
 
       {data.items.length === 0 ? (
-        <Text c="dimmed">
-          Nothing deleted in the last {ownDays} days.{' '}
-          <TextLink href="/journeys" inline>
-            Back to journeys
-          </TextLink>
-        </Text>
+        <Text c="dimmed">Nothing deleted in the last {ownDays} days.</Text>
       ) : (
         <Stack component="section" aria-labelledby="recently-deleted-list-heading" gap="sm">
           <Group justify="space-between" align="center" gap="sm">
