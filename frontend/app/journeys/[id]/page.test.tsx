@@ -757,9 +757,17 @@ describe('JourneyDetailPage: untracked legs', () => {
     expect(screen.getByText('Finding the station')).toHaveAttribute('role', 'status');
     expect(screen.queryByText(title, { selector: 'h2' })).not.toBeInTheDocument();
     await waitFor(() => expect(answers).toHaveLength(1));
+    // Opened again meanwhile, the menu makes way for the dialog.
+    await waitFor(() => expect(actionsButton()).toHaveAttribute('aria-expanded', 'false'));
+    fireEvent.click(actionsButton()!);
+    expect(actionsButton()).toHaveAttribute('aria-expanded', 'true');
     answers[0]!(new Response('[]', { status: 200 }));
     expect(await screen.findByText(title, { selector: 'h2' })).toBeInTheDocument();
     expect(screen.queryByText('Finding the station')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('More actions for this journey', { selector: 'button' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
   });
 
   it("works out the change from a late train's estimated arrival to the next leg", async () => {

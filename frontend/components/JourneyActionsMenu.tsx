@@ -45,6 +45,7 @@ export function JourneyActionsMenu({
   /** Buttons to keep on the menu's row, ahead of it. */
   children?: ReactNode;
 }) {
+  const [opened, setOpened] = useState(false);
   const kebabRef = useRef<HTMLButtonElement>(null);
   const addRef = useRef<ConfirmActionButtonHandle>(null);
   const insertRef = useRef<ConfirmActionButtonHandle>(null);
@@ -75,11 +76,23 @@ export function JourneyActionsMenu({
     open();
   }
 
+  /** The dialog opens as the lookup ends. The menu may have been opened again
+   * meanwhile, and would stay open under it; focus goes to the kebab for the
+   * dialog to give back, as in `openFromMenu`. */
+  function handleStationLookup(finding: boolean) {
+    setFindingStation(finding);
+    if (finding) return;
+    kebabRef.current?.focus();
+    setOpened(false);
+  }
+
   return (
     <>
       <Group gap="sm" wrap="nowrap">
         {children}
         <Menu
+          opened={opened}
+          onChange={setOpened}
           position="bottom-end"
           withinPortal
           // As in `TrackedTrainRowMenu`: axe rejects Mantine's placeholder
@@ -138,7 +151,7 @@ export function JourneyActionsMenu({
         <AddJourneyLegButton
           ref={addRef}
           hideTrigger
-          onBusyChange={setFindingStation}
+          onBusyChange={handleStationLookup}
           journeyId={id}
           priorDestinationCrs={journeyPriorDestinationCrs(journey)}
           priorStopId={journeyPriorDestination(journey)?.stopId ?? null}
@@ -150,7 +163,7 @@ export function JourneyActionsMenu({
         <AddJourneyLegButton
           ref={insertRef}
           hideTrigger
-          onBusyChange={setFindingStation}
+          onBusyChange={handleStationLookup}
           journeyId={id}
           priorDestinationCrs={null}
           beforeLegId={firstLegStart.legRef}
