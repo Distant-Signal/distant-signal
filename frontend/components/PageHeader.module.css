@@ -1,0 +1,32 @@
+/* The title takes what the actions leave. Its basis is what decides when
+   they no longer fit beside it: only with enlarged text on a phone. */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+}
+
+.title {
+  display: flex;
+  flex: 1 1 10rem;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+}
+
+.title h1 {
+  min-width: 0;
+}
+
+/* What an action says after a press (a star's alerts switch, a failure) gets
+   a row under the title, which would otherwise be squeezed to make room for
+   it. The star's own wrapper steps aside so that it can. */
+.header :global(.pinToggle) {
+  display: contents;
+}
+
+.header :global(.pageHeaderNote) {
+  flex: 1 0 100%;
+  order: 1;
+}

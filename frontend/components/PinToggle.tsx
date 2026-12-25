@@ -219,7 +219,9 @@ export function PinToggle({
       : `Pin ${name}, currently not pinned`;
 
   return (
-    <Group gap={4} wrap="nowrap">
+    // The class names are for `PageHeader`, which gives the switch and the
+    // failure a row of their own.
+    <Group gap={4} wrap="nowrap" className="pinToggle">
       <LazyTooltip label={label}>
         <ActionIcon
           variant={pinned ? 'filled' : 'outline'}
@@ -247,6 +249,7 @@ export function PinToggle({
       </LazyTooltip>
       {pinned && alerts !== null && (
         <Switch
+          className="pageHeaderNote"
           size="xs"
           label="Alert me about this line"
           checked={alerts}
@@ -255,7 +258,7 @@ export function PinToggle({
         />
       )}
       {error && (
-        <Text size="xs" c="var(--ds-color-error-text)" role="alert">
+        <Text className="pageHeaderNote" size="xs" c="var(--ds-color-error-text)" role="alert">
           {error}
         </Text>
       )}

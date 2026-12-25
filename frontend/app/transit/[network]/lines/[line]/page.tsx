@@ -7,7 +7,6 @@ import {
   Group,
   Stack,
   Text,
-  Title,
 } from '@mantine/core';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -15,6 +14,7 @@ import { ButtonLink } from '@/components/ButtonLink';
 import { SectionTitle } from '@/components/SectionTitle';
 import { TextLink } from '@/components/TextLink';
 import { PinToggle } from '@/components/PinToggle';
+import { PageHeader } from '@/components/PageHeader';
 import { ShareButton } from '@/components/ShareButton';
 import { TransitAttributionNote } from '@/components/TransitAttributionNote';
 import { TransitDisruptions } from '@/components/TransitDisruptions';
@@ -102,20 +102,23 @@ export default async function TransitLinePage({ params, searchParams }: Params &
   );
   return (
     <Stack p="lg" gap="lg">
-      <Stack gap={4}>
-        <Group gap="sm" wrap="nowrap">
-          <ColorSwatch color={lineColour(lineDetail)} size={18} withShadow={false} aria-hidden="true" />
-          <Title order={1}>{lineDetail.name}</Title>
-          <PinToggle
-            kind="line"
-            id={pinId}
-            name={lineDetail.name}
-            initiallyPinned={preferences.pinnedLines.includes(pinId)}
-          />
-          <ShareButton path={`/transit/${encodeURIComponent(network)}/lines/${encodeURIComponent(line)}`} />
-        </Group>
+      <PageHeader
+        title={lineDetail.name}
+        mark={<ColorSwatch color={lineColour(lineDetail)} size={18} withShadow={false} aria-hidden="true" />}
+        actions={
+          <>
+            <PinToggle
+              kind="line"
+              id={pinId}
+              name={lineDetail.name}
+              initiallyPinned={preferences.pinnedLines.includes(pinId)}
+            />
+            <ShareButton path={`/transit/${encodeURIComponent(network)}/lines/${encodeURIComponent(line)}`} />
+          </>
+        }
+      >
         <TextLink href={`/transit/${network}`}>{detail.name}</TextLink>
-      </Stack>
+      </PageHeader>
 
       {lineDetail.status.state !== 'none' && (
         <Group>
