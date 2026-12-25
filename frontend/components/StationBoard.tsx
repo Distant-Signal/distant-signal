@@ -144,10 +144,15 @@ function Time({ time }: { time: BoardTime }) {
   );
 }
 
-function PlatformCell({ platform }: { platform: BoardPlatform }) {
+/** A row's platform: its own column, or with `inline` a line under the
+ * destination, where the word "Platform" stands in for the heading and a
+ * train with none says so to a screen reader only. */
+function PlatformCell({ platform, inline = false }: { platform: BoardPlatform; inline?: boolean }) {
+  const label = inline && <span aria-hidden="true">Platform </span>;
   if (platform.kind === 'platform') {
     return (
       <>
+        {label}
         <span
           className={`${classes.platformBox} ${classes[platform.status]}${platform.strong ? ` ${classes.strong}` : ''}`}
           aria-hidden="true"
@@ -166,13 +171,15 @@ function PlatformCell({ platform }: { platform: BoardPlatform }) {
   if (platform.kind === 'toBeAnnounced') {
     return (
       <Text size="xs" c="dimmed" component="span">
-        {platform.text}
+        {inline && 'Platform '}
+        {inline ? platform.text.toLowerCase() : platform.text}
       </Text>
     );
   }
+  // The column's dash means nothing on a line of its own: words only.
   return (
     <>
-      <span aria-hidden="true">-</span>
+      {!inline && <span aria-hidden="true">-</span>}
       <VisuallyHidden>{platform.spoken}</VisuallyHidden>
     </>
   );
@@ -281,7 +288,7 @@ export function StationBoard({
   const headingId = 'station-board-heading';
   const credits = view.attribution.filter((text) => !text.includes('NationalRail'));
   return (
-    <Stack gap="xs" id="board" component="section" aria-labelledby={headingId}>
+    <Stack gap="xs" id="board" component="section" className={classes.board} aria-labelledby={headingId}>
       <SectionTitle id={headingId}>{view.heading}</SectionTitle>
       {parent !== null && (
         <TextLink href={`/stations/${parent.crs}`}>See all trains at {parent.name ?? parent.crs}</TextLink>
@@ -324,7 +331,9 @@ export function StationBoard({
               <TableTh scope="col" className={classes.operatorColumn}>
                 Operator
               </TableTh>
-              <TableTh scope="col">Platform</TableTh>
+              <TableTh scope="col" className={classes.platformColumn}>
+                Platform
+              </TableTh>
               <TableTh scope="col">Status</TableTh>
             </TableTr>
           </TableThead>
@@ -338,7 +347,7 @@ export function StationBoard({
                 </TableTd>
                 <TableTd className={classes.destination}>
                   {row.href === null ? (
-                    row.destination
+                    <span data-destination>{row.destination}</span>
                   ) : (
                     // The row's one link, stretched over the whole row by its
                     // ::after (see the CSS); the cells hold no other link.
@@ -347,6 +356,7 @@ export function StationBoard({
                       href={row.href}
                       prefetch={false}
                       className={classes.rowLink}
+                      data-destination
                       aria-label={row.linkLabel ?? undefined}
                     >
                       {row.destination}
@@ -359,11 +369,14 @@ export function StationBoard({
                     </span>
                   )}
                   <span className={`${classes.operator} ${classes.operatorInline}`}>{row.operator}</span>
+                  <span className={classes.platformInline}>
+                    <PlatformCell platform={row.platform} inline />
+                  </span>
                 </TableTd>
                 <TableTd className={classes.operatorColumn}>
                   <span className={classes.operator}>{row.operator}</span>
                 </TableTd>
-                <TableTd>
+                <TableTd className={classes.platformColumn}>
                   <PlatformCell platform={row.platform} />
                 </TableTd>
                 <TableTd className={classes.statusCell}>

@@ -3,6 +3,7 @@
    (`ServiceRow.module.css`). Mantine tokens only; no new colours. */
 
 .list {
+  container-type: inline-size;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -33,9 +34,7 @@
 .dest {
   grid-area: dest;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .due {
@@ -50,11 +49,18 @@
   min-width: 0;
   font-size: var(--mantine-font-size-xs);
   color: var(--mantine-color-dimmed);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .clock {
   font-variant-numeric: tabular-nums;
+}
+
+/* Large text on a phone (200%): the time to wait goes under the destination,
+   as the status does in `ServiceRow.module.css`. */
+@container (max-width: 11.5rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'dest' 'due' 'details';
+  }
 }

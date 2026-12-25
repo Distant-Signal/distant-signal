@@ -68,7 +68,7 @@ export function IrelandDepartureBoard({
           const cells = (
             <>
               <span className={classes.time}>{row.time}</span>{' '}
-              <span className={classes.dest}>
+              <span className={classes.dest} data-destination>
                 <VisuallyHidden>to </VisuallyHidden>
                 {row.destination}
               </span>{' '}
