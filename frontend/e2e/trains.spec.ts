@@ -81,6 +81,43 @@ test.describe('/trains views', () => {
     await expect(page).toHaveURL(new RegExp(`/train/W62001/${DATE}$`));
   });
 
+  test('on a phone the Search button is on the first screen, and trains come before the introduction', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/trains');
+    await expect(page.getByRole('button', { name: 'Search' })).toBeInViewport({ ratio: 1 });
+    const intro = page.getByText(/^Timetables for the whole network\./);
+    await expect(intro).toBeVisible();
+    await page.goto(`/trains?station=ZFA&date=${DATE}`);
+    await expect(page.getByRole('link', { name: /^10:00 to ZFC\b/ })).toBeVisible();
+    await expect(intro).toBeHidden();
+    await page.goto(`/trains?headcode=2z42&date=${DATE}`);
+    await expect(page.getByRole('list', { name: 'Trains running as 2Z42' })).toBeVisible();
+    await expect(intro).toBeHidden();
+  });
+
+  test('a half-entered time in closed Advanced options holds the search back, and Search shows it', async ({
+    page,
+  }) => {
+    await page.goto('/trains');
+    await page.getByRole('combobox', { name: 'Station' }).fill('ZFA');
+    await page.keyboard.press('Escape');
+    const advanced = page.getByRole('button', { name: /^Advanced options/ });
+    await advanced.click();
+    const time = page.getByLabel('Earliest departure (optional)');
+    await time.pressSequentially('09');
+    await advanced.click();
+    await expect(time).toBeHidden();
+    await expect(advanced).toHaveAccessibleName('Advanced options (1 to fix)');
+    const search = page.getByRole('button', { name: 'Search' });
+    await expect(search).toHaveAttribute('aria-disabled', 'true');
+    // Playwright waits for an `aria-disabled` button to be enabled.
+    await search.click({ force: true });
+    await expect(time).toBeVisible();
+    await expect(page.getByText('Enter a complete time, or clear this field')).toBeVisible();
+  });
+
   test('fits a phone: the view switch stacks and nothing scrolls sideways', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/trains?station=ZFA&date=${DATE}`);

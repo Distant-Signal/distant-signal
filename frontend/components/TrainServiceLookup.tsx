@@ -179,7 +179,7 @@ export function TrainServiceLookup({
   }
 
   return (
-    <Stack gap="md">
+    <Stack gap="md" data-trains-live={lookup.state !== 'idle' || undefined}>
       <Stack gap="md" component="form" onSubmit={handleSubmit}>
         <TextInput
           label="Headcode or UID"

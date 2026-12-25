@@ -12,6 +12,8 @@ type GatedButtonProps = Omit<ButtonProps, 'disabled'> &
     blockedReason?: string | null;
     /** A request this button started is in flight. */
     busy?: boolean;
+    /** A press while blocked, to show what is missing when it is out of sight. */
+    onBlockedPress?: (() => void) | undefined;
   };
 
 /**
@@ -28,6 +30,7 @@ type GatedButtonProps = Omit<ButtonProps, 'disabled'> &
 export function GatedButton({
   blockedReason = null,
   busy = false,
+  onBlockedPress,
   onClick,
   leftSection,
   children,
@@ -42,6 +45,7 @@ export function GatedButton({
     if (inert) {
       // A blocked submit button must not submit the form it is in.
       event.preventDefault();
+      if (blocked) onBlockedPress?.();
       return;
     }
     onClick?.(event);

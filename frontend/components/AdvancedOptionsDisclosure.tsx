@@ -49,6 +49,7 @@ export function AdvancedOptionsDisclosure({
   summary,
   opened,
   onOpenedChange,
+  keepMounted = false,
   children,
 }: {
   count: number;
@@ -56,6 +57,9 @@ export function AdvancedOptionsDisclosure({
   summary: string;
   opened: boolean;
   onOpenedChange: (opened: boolean) => void;
+  /** Keeps the fields while closed. Needed where one holds something its
+   * value doesn't say, as a half-entered time does. */
+  keepMounted?: boolean | undefined;
   children: ReactNode;
 }) {
   const status = [count > 0 ? `${count} set` : null, problems > 0 ? `${problems} to fix` : null]
@@ -65,7 +69,11 @@ export function AdvancedOptionsDisclosure({
   return (
     <Accordion
       chevronPosition="left"
-      keepMounted={false}
+      keepMounted={keepMounted}
+      // Not Mantine's default "activity", which runs the fields' unmount
+      // effects as it hides them: `TimeFilterInput` takes back its half-entered
+      // time in one.
+      keepMountedMode="display-none"
       styles={DISCLOSURE_STYLES}
       value={opened ? 'advanced' : null}
       onChange={(value) => onOpenedChange(value === 'advanced')}

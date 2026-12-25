@@ -281,6 +281,12 @@ export function TrainSearchForm({
   const toValid = toTime.trim() === '' || TIME_PATTERN.test(toTime.trim());
   const arrivalFromValid = arrivalFrom.trim() === '' || TIME_PATTERN.test(arrivalFrom.trim());
   const arrivalToValid = arrivalTo.trim() === '' || TIME_PATTERN.test(arrivalTo.trim());
+  const timeProblems = [
+    !fromValid || incompleteTimes.from,
+    !toValid || incompleteTimes.to,
+    between && (!arrivalFromValid || incompleteTimes.arrivalFrom),
+    between && (!arrivalToValid || incompleteTimes.arrivalTo),
+  ].filter(Boolean).length;
   /** The arrival pair only counts between two stations, mirroring exactly
    * what `searchParams()` itself sends. */
   const timesComplete =
@@ -478,9 +484,12 @@ export function TrainSearchForm({
 
   function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
-    // A problem in the advanced options shows on its field: open them.
-    if (Object.keys(stopErrors).length > 0) setAdvancedOpened(true);
     if (filtersValid) setLive(true);
+  }
+
+  /** A problem in the advanced options shows on its field: open them. */
+  function showProblems() {
+    if (Object.keys(stopErrors).length + timeProblems > 0) setAdvancedOpened(true);
   }
 
   async function handleLoadMore() {
@@ -544,9 +553,7 @@ export function TrainSearchForm({
 
   const timeNoun = arrivals ? 'arrival' : 'departure';
 
-  /** Every field but the station (or stations): the rest of the full form,
-   * then the panel. */
-  const otherFields = (
+  const dateField = (
     <>
       {/* `clearButtonProps`: Mantine's `clearable` clear button ships with
           no accessible name, so axe's `button-name` fires (critical) as
@@ -564,6 +571,11 @@ export function TrainSearchForm({
         clearButtonProps={{ 'aria-label': 'Clear the date' }}
         {...(inPanel && { popoverProps: { withinPortal: false } })}
       />
+    </>
+  );
+
+  const operatorAndTimes = (
+    <>
       <TrainOperatorSelect
         data={operatorOptions}
         value={operators}
@@ -645,7 +657,44 @@ export function TrainSearchForm({
           </Stack>
         </Group>
       )}
+    </>
+  );
+
+  const timeSummaries = [
+    { label: `Earliest ${timeNoun}`, time: fromTime, nextDay: fromNextDay },
+    { label: `Latest ${timeNoun}`, time: toTime, nextDay: toDay.nextDay },
+    ...(between
+      ? [
+          { label: 'Earliest arrival', time: arrivalFrom, nextDay: arrivalFromNextDay },
+          { label: 'Latest arrival', time: arrivalTo, nextDay: arrivalToDay.nextDay },
+        ]
+      : []),
+  ].flatMap(({ label, time, nextDay }) =>
+    time.trim() ? [`${label} ${time.trim()}${nextDay ? ' next day' : ''}`] : [],
+  );
+
+  /** Every field but the station (or stations). The panel, once there are
+   * results, shows them all. Before the first search only the date is on the
+   * form, with the rest in "Advanced options", so that a phone shows the
+   * Search button without scrolling. */
+  const otherFields = (
+    <>
+      {dateField}
+      {inPanel && operatorAndTimes}
       <TrainsAdvancedOptions
+        leading={
+          inPanel
+            ? undefined
+            : {
+                fields: operatorAndTimes,
+                problems: timeProblems,
+                count: (operators.length > 0 ? 1 : 0) + timeSummaries.length,
+                summary: [
+                  ...(operators.length > 0 ? [operators.map((code) => operatorNames?.[code] ?? code).join(', ')] : []),
+                  ...timeSummaries,
+                ].join(' · '),
+              }
+        }
         filters={stopFilters}
         onChange={setStopFilters}
         names={stopLabels}
@@ -731,7 +780,7 @@ export function TrainSearchForm({
 
   if (live) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" data-trains-live>
         {boardSwitch}
         <ListFilterBar
           search={
@@ -838,7 +887,7 @@ export function TrainSearchForm({
         )}
         {otherFields}
         <Group>
-          <GatedButton type="submit" blockedReason={filtersValid ? null : blockedReason}>
+          <GatedButton type="submit" blockedReason={filtersValid ? null : blockedReason} onBlockedPress={showProblems}>
             Search
           </GatedButton>
         </Group>
