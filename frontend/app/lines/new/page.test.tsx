@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
+import { getSessionOrLoggedOut } from '@/lib/api';
+import type { SessionInfo } from '@/lib/types';
 import NewCustomLinePage from './page';
 
 // CustomLineForm calls useRouter() from next/navigation unconditionally
@@ -16,9 +18,11 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(''),
 }));
 
+vi.mock('@/lib/api', () => ({ getSessionOrLoggedOut: vi.fn(async () => ({ authenticated: false })) }));
+
 describe('NewCustomLinePage', () => {
-  it('renders the "New custom line" heading and mounts CustomLineForm in create mode with cancelHref="/lines"', () => {
-    renderWithMantine(<NewCustomLinePage />);
+  it('renders the "New custom line" heading and mounts CustomLineForm in create mode with cancelHref="/lines"', async () => {
+    renderWithMantine(await NewCustomLinePage());
 
     expect(screen.getByRole('heading', { name: 'New custom line', level: 1 })).toBeInTheDocument();
     // Create mode, not edit: the Name field is present and the submit button reads "Create line".
@@ -28,10 +32,13 @@ describe('NewCustomLinePage', () => {
     expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', '/lines');
   });
 
-  // The "Create line" button is shown to every visitor, logged in or not; this note hints that saving
-  // needs an account.
-  it('hints that creating a line needs an account', () => {
-    renderWithMantine(<NewCustomLinePage />);
+  it('hints that creating a line needs an account, to a logged-out visitor only', async () => {
+    const { unmount } = renderWithMantine(await NewCustomLinePage());
     expect(screen.getByText(/needs a Distant Signal account/)).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(getSessionOrLoggedOut).mockResolvedValueOnce({ authenticated: true } as SessionInfo);
+    renderWithMantine(await NewCustomLinePage());
+    expect(screen.queryByText(/needs a Distant Signal account/)).not.toBeInTheDocument();
   });
 });

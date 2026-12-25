@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import {
   Alert,
@@ -20,6 +21,7 @@ import { useSuggestions } from '@/lib/useSuggestions';
 import { operatorLabels, stationLabels, useCodeLabels } from '@/lib/codeLabels';
 import type { Suggestion } from '@/lib/types';
 import { StationField } from '@/components/StationField';
+import { useFocusFirstInvalid } from '@/components/useFocusFirstInvalid';
 import { useNeedsLogin } from '@/components/useNeedsLogin';
 import { LoginPromptModal } from '@/components/LoginPromptModal';
 import { DeleteLineButton } from '@/components/DeleteLineButton';
@@ -43,8 +45,22 @@ import { ButtonLink } from '@/components/ButtonLink';
  * (docs/superpowers/specs/2026-08-29-journey-ticket-tracking-frontend-design.md).
  * Matches `PinToggle`'s established `needsLogin` pattern: catch the `401`
  * specifically and show a login prompt, never the raw backend rejection
- * text (`"no session"`) this used to fall through to. */
-export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: CustomLineDetail; cancelHref?: string }) {
+ * text (`"no session"`) this used to fall through to.
+ *
+ * `signedIn` hides the note that saving needs an account.
+ *
+ * A missing name or station is that field's own error, shown from the
+ * first refused save until it is put right; only a failed request is
+ * reported above the buttons, in an alert that is read out. */
+export function CustomLineForm({
+  existingLine,
+  cancelHref,
+  signedIn = false,
+}: {
+  existingLine?: CustomLineDetail;
+  cancelHref?: string;
+  signedIn?: boolean;
+}) {
   const router = useRouter();
   const [name, setName] = useState(existingLine?.name ?? '');
   const [operators, setOperators] = useState<string[]>(existingLine?.operators ?? []);
@@ -54,7 +70,20 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
   const [destinationCrsFilter, setDestinationCrsFilter] = useState<string[]>(existingLine?.destinationCrsFilter ?? []);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const { formRef, focusFirstInvalid } = useFocusFirstInvalid<HTMLDivElement>();
+  const nameError = name.trim().length === 0 ? 'Enter a name.' : null;
+  const stationsError = stations.length < 2 ? 'Add at least two stations.' : null;
   const needsLoginState = useNeedsLogin();
+  const submitRef = useRef<HTMLButtonElement>(null);
+
+  /** Ends a save that failed. The button is disabled while it saves, which
+   * drops focus to the page, so it gets it back, before the login prompt
+   * opens and remembers where focus was. Not if the reader has moved on. */
+  function endSubmit() {
+    flushSync(() => setSubmitting(false));
+    if (document.activeElement === null || document.activeElement === document.body) submitRef.current?.focus();
+  }
 
   const [operatorsQuery, setOperatorsQuery] = useState('');
   const { suggestions: operatorSuggestions } = useSuggestions(operatorsQuery, searchTocs);
@@ -107,12 +136,9 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
   async function handleSubmit() {
     setError(null);
     needsLoginState.reset();
-    if (name.trim().length === 0) {
-      setError('Name is required.');
-      return;
-    }
-    if (stations.length < 2) {
-      setError('Add at least 2 stations.');
+    if (nameError || stationsError) {
+      setRefused(true);
+      focusFirstInvalid();
       return;
     }
     setSubmitting(true);
@@ -132,12 +158,10 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
         // session") -- never shown to the user as-is (see this
         // component's own doc comment). Every other non-ok status still
         // falls through to the generic error text, unchanged from before.
-        if (response.status === 401) {
-          needsLoginState.markNeedsLogin();
-        } else {
-          setError(await failureFromResponse('save', 'this line', response));
-        }
-        setSubmitting(false);
+        const failure = response.status === 401 ? null : await failureFromResponse('save', 'this line', response);
+        endSubmit();
+        if (failure === null) needsLoginState.markNeedsLogin();
+        else setError(failure);
         return;
       }
       // Both create and edit now navigate to a route different from
@@ -147,13 +171,13 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
       // field reset for free, with no manual work needed here.
       router.push(existingLine ? `/lines/${existingLine.id}` : '/lines');
     } catch {
+      endSubmit();
       setError(describeFailure('save', 'this line'));
-      setSubmitting(false);
     }
   }
 
   return (
-    <Stack gap="sm">
+    <Stack gap="sm" ref={formRef}>
       {/* What a custom line actually is, rendered here once rather than
           duplicated across `app/lines/new/page.tsx` and
           `app/lines/[id]/edit/page.tsx`, since both mount this form
@@ -162,22 +186,25 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
         A custom line groups any stations and operators you choose into one line you can track status for. It&apos;s
         private to you and appears in your own lines table.
       </Text>
-      {/* Create-only -- an owner reaching the edit form is
-          already signed in (the route 404s a non-owner before this ever
-          renders), so the hint would be both pointless and misleading
-          there. Deliberately does NOT promise the in-progress entry
+      {/* Only for a visitor who isn't logged in: an owner reaching the edit
+          form always is (the route 404s a non-owner). Deliberately does NOT promise the in-progress entry
           survives the trip through the OIDC login redirect: verified
           against this component (no sessionStorage/localStorage anywhere
           in it) that it does not -- an honest "you'll be sent to log in" beats a false
           "your entries are kept". An `Alert` rather than plain `Text` for
           visual weight. */}
-      {!existingLine && (
+      {!existingLine && !signedIn && (
         <Alert color="grape" variant="light">
-          Creating a line needs a Distant Signal account. You&apos;ll be sent to log in when you save if you aren&apos;t
-          already logged in.
+          Creating a line needs a Distant Signal account. You&apos;ll be sent to log in when you save.
         </Alert>
       )}
-      <TextInput label="Name" withAsterisk value={name} onChange={(event) => setName(event.currentTarget.value)} />
+      <TextInput
+        label="Name"
+        withAsterisk
+        value={name}
+        onChange={(event) => setName(event.currentTarget.value)}
+        error={refused && nameError}
+      />
       <TagsInput
         label="Operators"
         placeholder="e.g. SW"
@@ -191,8 +218,14 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
           </Pill>
         )}
       />
-      <Group align="end">
+      {/* The field asks for 12rem, not its full width, so "Add" stays beside
+          it on a phone and goes under it only with large text. */}
+      <Group align="flex-end" gap="xs">
         <StationField
+          flex="1 1 12rem"
+          error={refused && stationsError}
+          // Above the input, so "Add" stays level with it.
+          inputWrapperOrder={['label', 'description', 'error', 'input']}
           label="Add station"
           fieldName="Station to add"
           placeholder="e.g. Woking or WOK"
@@ -300,7 +333,7 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
           />
         </Stack>
       </Collapse>
-      {error && <Text c="var(--ds-color-error-text)">{error}</Text>}
+      {error && <Alert color="red">{error}</Alert>}
       <LoginPromptModal opened={needsLoginState.needsLogin} onClose={needsLoginState.reset}>
         Log in to {existingLine ? 'edit' : 'create'} a custom line.
       </LoginPromptModal>
@@ -313,12 +346,12 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
           <ButtonLink href={cancelHref} variant="default">
             Cancel
           </ButtonLink>
-          <Button onClick={handleSubmit} loading={submitting}>
+          <Button ref={submitRef} onClick={handleSubmit} loading={submitting}>
             {existingLine ? 'Save changes' : 'Create line'}
           </Button>
         </Group>
       ) : (
-        <Button onClick={handleSubmit} loading={submitting}>
+        <Button ref={submitRef} onClick={handleSubmit} loading={submitting}>
           {existingLine ? 'Save changes' : 'Create line'}
         </Button>
       )}
