@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button, Group, Stack, Text } from '@mantine/core';
 import { DateInput } from '@/components/LazyDateFields';
+import { FieldPair } from './FieldPair';
 import { TimeFilterInput } from './TimeFilterInput';
 import { PICKER_DATE_FORMAT } from '@/lib/dateFormat';
 import { legSearchDraftFromLeg, legSearchFromDraft, type LegSearch, type LegSearchDraft } from '@/lib/legSearch';
@@ -88,7 +89,7 @@ export function LegSearchForm({
 
   return (
     <Stack gap="sm">
-      <Group grow align="flex-start">
+      <FieldPair>
         <StationField
           label="From station"
           placeholder="e.g. Woking or WOK"
@@ -105,7 +106,7 @@ export function LegSearchForm({
           onBlur={() => setTouched((current) => ({ ...current, destination: true }))}
           error={stationError('destination', destination)}
         />
-      </Group>
+      </FieldPair>
       <DateInput
         label="Service date"
         valueFormat={PICKER_DATE_FORMAT}
@@ -113,14 +114,14 @@ export function LegSearchForm({
         onChange={(value) => set({ serviceDate: value ?? '' })}
       />
       <Text size="sm">At least one of the four times below is required.</Text>
-      <Group grow align="flex-start">
+      <FieldPair>
         {time('departAfter', 'Earliest departure (optional)', true)}
         {time('departBefore', 'Latest departure (optional)', true)}
-      </Group>
-      <Group grow align="flex-start">
+      </FieldPair>
+      <FieldPair>
         {time('arriveAfter', 'Earliest arrival (optional)')}
         {time('arriveBefore', 'Latest arrival (optional)')}
-      </Group>
+      </FieldPair>
       <LegFilterFields filters={filters} onChange={setFilters} origin={origin} destination={destination} />
       <Group gap="xs">
         <Button size="xs" disabled={search === null} onClick={() => search && onSearch(search)}>

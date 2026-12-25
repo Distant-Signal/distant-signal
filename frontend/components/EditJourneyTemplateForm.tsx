@@ -6,6 +6,7 @@ import { Alert, Button, Chip, Group, SegmentedControl, Stack, Switch, Text, Text
 import { GatedButton } from '@/components/GatedButton';
 import { useNeedsLogin } from './useNeedsLogin';
 import { LoginControl } from './LoginControl';
+import { FieldPair } from './FieldPair';
 import { TimeFilterInput } from './TimeFilterInput';
 import type { JourneyTemplateDetail, PutJourneyTemplateRequest, TemplateLegRequest } from '@/lib/types';
 import { describeFailure, failureFromResponse } from '@/lib/failure';
@@ -416,7 +417,7 @@ export function EditJourneyTemplateForm({ template }: { template: JourneyTemplat
               </Button>
             )}
           </Group>
-          <Group grow align="flex-start">
+          <FieldPair>
             <LegStationField
               label="From station"
               placeholder="e.g. Woking or WOK"
@@ -431,8 +432,8 @@ export function EditJourneyTemplateForm({ template }: { template: JourneyTemplat
               onChange={(value) => updateLeg(leg.key, { destinationCrs: value })}
               onResolvedChange={(code) => setLegResolved(leg.key, 'destinationResolved', code)}
             />
-          </Group>
-          <Group grow align="flex-start">
+          </FieldPair>
+          <FieldPair>
             <TimeFilterInput
               clockHint
               label="Earliest departure (optional)"
@@ -451,8 +452,8 @@ export function EditJourneyTemplateForm({ template }: { template: JourneyTemplat
               onIncompleteChange={(v) => setLegIncomplete(leg.key, 'departTo', v)}
               error={null}
             />
-          </Group>
-          <Group grow align="flex-start">
+          </FieldPair>
+          <FieldPair>
             <TimeFilterInput
               label="Earliest arrival (optional)"
               name={`leg-${index}-arrive-from`}
@@ -469,7 +470,7 @@ export function EditJourneyTemplateForm({ template }: { template: JourneyTemplat
               onIncompleteChange={(v) => setLegIncomplete(leg.key, 'arriveTo', v)}
               error={null}
             />
-          </Group>
+          </FieldPair>
         </Stack>
       ))}
       <Button variant="default" onClick={addLeg}>

@@ -3,8 +3,7 @@ import { Box, Group, Stack, Text, type MantineSize } from '@mantine/core';
 
 export interface StatusRowProps {
   /** The row's heading. A plain string (or number) is wrapped in a `Text`
-   * that carries this component's own `fw={500}`/`lineClamp`/
-   * `minWidth: 0` — `fw={500}` matches every one of this row's current
+   * that carries this component's own `fw={500}` — `fw={500}` matches every one of this row's current
    * plain-string title call sites (`HomeJourneyRow`, `HomeTrainRow`,
    * `SharedCustomLineSummaryRow`, `SharedTrainRow`,
    * `TrackedTrainListRow`'s inner row), NOT `LineStatusCard.tsx`'s own
@@ -14,8 +13,8 @@ export interface StatusRowProps {
    * `SharedCustomLineRow` needs) when the title itself has to be
    * interactive or otherwise isn't a bare string; in that case this
    * component only supplies the shrinkable, `minWidth: 0` container
-   * around it, and the caller is responsible for its own weight/clamping
-   * (both current composite-title call sites use `fw={500}` too, so the
+   * around it, and the caller is responsible for its own weight and for
+   * letting a long word break (`ds-break-anywhere`; both current composite-title call sites use `fw={500}` too, so the
    * row title's weight reads the same regardless of which path a given
    * row takes). */
   title: ReactNode;
@@ -25,14 +24,10 @@ export interface StatusRowProps {
   subtitle?: ReactNode;
   /** The status badge / action button(s) at the row's end. Nullish or
    * `false` (e.g. `canRemove && <Button .../>`) renders nothing — no
-   * empty shrink-guard wrapper is emitted. This is the element the whole
-   * component exists to protect: it gets `flexShrink: 0` so a long title
-   * can never squeeze it to nothing or off-screen (WCAG 2.5.3). */
+   * empty shrink-guard wrapper is emitted. It gets `flexShrink: 0` so a
+   * long title can never squeeze it to nothing or off-screen (WCAG 2.5.3),
+   * and drops under the title when the row has no room for both. */
   trailing?: ReactNode;
-  /** How many lines a string `title` may wrap to before it's clipped with
-   * an ellipsis. Only applies when `title` is a string/number; ignored
-   * for a pre-built title node. Matches `LineStatusCard`'s own default. */
-  titleLineClamp?: number;
   /** Passed straight through to the outer `Group`'s `align`. Defaults to
    * `"center"`. A row whose title stacks a subtitle (or other multi-line
    * content) under it, and wants the trailing content pinned to the
@@ -44,10 +39,15 @@ export interface StatusRowProps {
   /** Gap between the title/subtitle block and the trailing content.
    * Defaults to `"xs"`, matching `LineStatusCard`. */
   gap?: MantineSize;
-  /** Extra props spread onto the outer `Group`, mainly for tests/CSS
-   * hooks (e.g. `data-testid`). `wrap="nowrap"` and `justify` are fixed —
-   * they're this component's whole reason to exist — so they aren't
-   * overridable here. */
+  /** `false` keeps the trailing content beside the title at every width.
+   * Only for something as small as an icon button, which leaves the title
+   * its room: a badge or a labelled button needs the default. */
+  wrap?: boolean;
+  /** The least room the title has beside the trailing content before that
+   * goes under it. The default is about 24 characters, so "KGX to EDB,
+   * 5 Jan 2099" keeps one line; a list of short names can ask for less. */
+  titleWidth?: `${number}rem`;
+  /** A hook for tests, on the outer `Group`. */
   'data-testid'?: string;
 }
 
@@ -68,23 +68,32 @@ export interface StatusRowProps {
  * title gets `minWidth: 0` (so it's the one that gives), and the
  * trailing content gets `flexShrink: 0` (so it never gives).
  *
- * `data-status-row`/`data-wrap="nowrap"` mirror `LineStatusCard`'s own
- * convention of exposing `wrap` as a plain DOM attribute (Mantine only
- * ever turns it into the `--group-wrap` CSS var) so a render test can
- * assert on it directly without reading computed styles.
+ * That alone left the title whatever the badges didn't take, which on a
+ * phone was a letter or two. So the title also asks for `titleWidth`: a
+ * row that can't give it that much beside the trailing content wraps, and
+ * the trailing content goes under the title, which then has the full
+ * width. In a row narrower than that itself the title still shrinks. The
+ * title is never clamped: its end is often the date, which tells two rows
+ * apart.
+ *
+ * `data-status-row`/`data-wrap` mirror `LineStatusCard`'s own convention of
+ * exposing `wrap` as a plain DOM attribute (Mantine only ever turns it into
+ * the `--group-wrap` CSS var) so a render test can assert on it directly
+ * without reading computed styles.
  */
 export function StatusRow({
   title,
   subtitle,
   trailing,
-  titleLineClamp = 2,
   align = 'center',
   gap = 'xs',
+  wrap = true,
+  titleWidth = '12rem',
   'data-testid': dataTestId,
 }: StatusRowProps) {
   const titleNode =
     typeof title === 'string' || typeof title === 'number' ? (
-      <Text fw={500} lineClamp={titleLineClamp} miw={0} data-status-row-title>
+      <Text fw={500} className="ds-break-anywhere" data-status-row-title>
         {title}
       </Text>
     ) : (
@@ -94,14 +103,15 @@ export function StatusRow({
   return (
     <Group
       justify="space-between"
-      wrap="nowrap"
+      wrap={wrap ? 'wrap' : 'nowrap'}
       align={align}
       gap={gap}
+      className="statusRow"
       data-status-row
-      data-wrap="nowrap"
+      data-wrap={wrap ? 'wrap' : 'nowrap'}
       data-testid={dataTestId}
     >
-      <Box miw={0} flex="1 1 auto">
+      <Box miw={0} flex={wrap ? `1 1 ${titleWidth}` : '1 1 auto'}>
         {subtitle ? (
           <Stack gap={4}>
             {titleNode}
@@ -112,7 +122,7 @@ export function StatusRow({
         )}
       </Box>
       {trailing != null && trailing !== false && (
-        <Box flex="none" data-status-row-trailing>
+        <Box flex="none" maw="100%" data-status-row-trailing>
           {trailing}
         </Box>
       )}

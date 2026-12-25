@@ -57,16 +57,28 @@ describe('StatusRow', () => {
     expect(link.closest('.mantine-Text-root')).toBeNull();
   });
 
-  it('marks the outer row with the data-wrap="nowrap" convention other rows in this codebase use', () => {
+  it('may wrap, so its badges go under a title that has no room beside them', () => {
     const { container } = renderWithMantine(<StatusRow title="Bakerloo" trailing={<Badge>Good Service</Badge>} />);
-    expect(container.querySelector('[data-status-row][data-wrap="nowrap"]')).toBeInTheDocument();
+    const row = container.querySelector<HTMLElement>('[data-status-row]');
+    expect(row).toHaveAttribute('data-wrap', 'wrap');
+    expect(row?.style.getPropertyValue('--group-wrap')).toBe('wrap');
+  });
+
+  it('keeps a small trailing control on the title row with wrap={false}', () => {
+    const { container } = renderWithMantine(
+      <StatusRow wrap={false} title="Bakerloo" trailing={<Button>Menu</Button>} />,
+    );
+    const row = container.querySelector<HTMLElement>('[data-status-row]');
+    expect(row).toHaveAttribute('data-wrap', 'nowrap');
+    expect(row?.style.getPropertyValue('--group-wrap')).toBe('nowrap');
   });
 
   describe('the shrink guard (WCAG 2.5.3)', () => {
-    it('gives a string title minWidth: 0 so it is the side that shrinks', () => {
+    it('wraps a string title whole, breaking a long word, instead of clamping it', () => {
       renderWithMantine(<StatusRow title="A very long line name that could overflow" trailing={<Badge>Bad</Badge>} />);
       const title = screen.getByText('A very long line name that could overflow');
-      expect(title.style.minWidth).toBe('0rem');
+      expect(title).toHaveClass('ds-break-anywhere');
+      expect(title).not.toHaveAttribute('data-line-clamp');
     });
 
     it('gives the trailing wrapper flexShrink: 0 so a badge cannot be crushed', () => {

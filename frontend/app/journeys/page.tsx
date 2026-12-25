@@ -350,7 +350,7 @@ function JourneyListRow({
         <StatusRow
           align="flex-start"
           title={
-            <Text fw={500} lineClamp={2} miw={0}>
+            <Text fw={500} className="ds-break-anywhere">
               <CardTitleLink href={`/journeys/${journey.publicId}`}>{journeyDisplayName(name)}</CardTitleLink>
             </Text>
           }
@@ -430,12 +430,13 @@ function TrackedTrainListRow({ train, status }: { train: TrackedTrainListItem; s
             (`ClickableCard`). The row menu sits beside the title, lifted
             above the stretched link, so it never nests inside it. */}
         <StatusRow
+          wrap={false}
           align="flex-start"
           title={
             <Stack gap={4}>
               <StatusRow
                 title={
-                  <Text fw={500} lineClamp={2} miw={0}>
+                  <Text fw={500} className="ds-break-anywhere">
                     <CardTitleLink href={href}>{displayName}</CardTitleLink>
                   </Text>
                 }
@@ -525,7 +526,7 @@ function SharedTrainListRow({ row, status }: { row: MergedSharedTrain; status: T
     : formatDate(train.serviceDate);
   const href = publicTrainHref(train);
   const heading = (
-    <Text fw={500} lineClamp={2} miw={0}>
+    <Text fw={500} className="ds-break-anywhere">
       {href ? <CardTitleLink href={href}>{displayName}</CardTitleLink> : displayName}
     </Text>
   );

@@ -1706,6 +1706,35 @@ JOIN train_subscriptions ts ON ts.trains_id = t.id AND ts.user_id = 'fixture-mis
 WHERE t.train_uid = 'E2EMC1' AND t.service_date = '2099-03-03'
 ON CONFLICT (journey_id, leg_order) DO NOTHING;
 
+-- The same cancelled train on the Journeys page of a user of its own, so no
+-- other page or list changes: `fixture-cancelled`, session token
+-- 'fixture-cancelled-session-token-0123456789abcdef', journey 900601 (the
+-- `journeys-cancelled` visual).
+INSERT INTO users (id, name, username, groups, created_at, last_login_at)
+VALUES ('fixture-cancelled', 'Cass Fixture', 'cass-fixture', '{}', NOW(), NOW())
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO sessions (id, user_id, refresh_token, created_at, expires_at)
+VALUES (encode(sha256(convert_to('fixture-cancelled-session-token-0123456789abcdef', 'UTF8')), 'hex'), 'fixture-cancelled', NULL, NOW(), NOW() + INTERVAL '14 days')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO train_subscriptions (user_id, service_date, pin_origin_crs, pin_destination_crs, resolution_status, tracked_at, trains_id, notifications_enabled)
+SELECT 'fixture-cancelled', t.service_date, 'ZXA', 'ZXB', 'resolved', NOW(), t.id, FALSE
+FROM trains t
+WHERE t.train_uid = 'E2EMC1' AND t.service_date = '2099-03-03'
+  AND NOT EXISTS (SELECT 1 FROM train_subscriptions ts WHERE ts.trains_id = t.id AND ts.user_id = 'fixture-cancelled');
+
+INSERT INTO journeys (id, user_id, custom_name, created_at, updated_at)
+VALUES (900601, 'fixture-cancelled', 'Fixture trip to the seaside', NOW(), NOW())
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO journey_legs (journey_id, leg_order, origin_crs, destination_crs, service_date, train_subscription_id, match_mode)
+SELECT 900601, 1, 'ZXA', 'ZXB', t.service_date, ts.id, 'manual'
+FROM trains t
+JOIN train_subscriptions ts ON ts.trains_id = t.id AND ts.user_id = 'fixture-cancelled'
+WHERE t.train_uid = 'E2EMC1' AND t.service_date = '2099-03-03'
+ON CONFLICT (journey_id, leg_order) DO NOTHING;
+
 -- ---------------------------------------------------------------------
 -- Pruned train legs (DS-648, DS-638; e2e/pruned-leg-states.spec.ts, its
 -- axe sweeps and the `journey-pruned-*` visual shots). ds-workers prunes a

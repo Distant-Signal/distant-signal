@@ -631,6 +631,8 @@ export function TrackTrainForm({
           How do you want to find the train?
         </Text>
         <SegmentedControl
+          className="ds-entry-mode-control"
+          data-options="2"
           aria-labelledby={modeLabelId}
           value={mode}
           onChange={(value) => setMode(value)}

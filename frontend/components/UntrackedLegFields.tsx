@@ -1,9 +1,10 @@
 'use client';
 
-import { Autocomplete, Group, Select, Stack, Text, TextInput } from '@mantine/core';
+import { Autocomplete, Select, Stack, Text, TextInput } from '@mantine/core';
 import { DateInput } from '@/components/LazyDateFields';
 import dayjs from 'dayjs';
 import { useCallback } from 'react';
+import { FieldPair } from './FieldPair';
 import { TimeFilterInput } from './TimeFilterInput';
 import { PICKER_DATE_FORMAT } from '@/lib/dateFormat';
 import { addCalendarDays, LONDON_TZ } from '@/lib/londonWallClock';
@@ -254,7 +255,7 @@ export function UntrackedLegFields({
         maxLength={60}
         onChange={(event) => set({ lineName: event.currentTarget.value })}
       />
-      <Group grow align="flex-start">
+      <FieldPair>
         {hasTflStops(draft.transitMode) ? (
           <>
             <StopPlaceField
@@ -292,7 +293,7 @@ export function UntrackedLegFields({
             />
           </>
         )}
-      </Group>
+      </FieldPair>
       {/* TfL's terms, where its stop data is offered (see
           `OpenDataAttribution.tsx`). */}
       {hasTflStops(draft.transitMode) && (
@@ -306,7 +307,7 @@ export function UntrackedLegFields({
         value={draft.date || null}
         onChange={(value) => set({ date: value ?? '' })}
       />
-      <Group grow align="flex-start">
+      <FieldPair>
         <TimeFilterInput
           clockHint
           label="Leaves"
@@ -327,7 +328,7 @@ export function UntrackedLegFields({
           onIncompleteChange={(incomplete) => setIncomplete('arrives', incomplete)}
           error={null}
         />
-      </Group>
+      </FieldPair>
     </Stack>
   );
 }

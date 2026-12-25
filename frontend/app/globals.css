@@ -2233,9 +2233,9 @@ a[data-text-link-tone='inherit'] {
    other hard against the name instead of getting their own line. Above
    `$mantine-breakpoint-xs` this is an ordinary space-between row; below it
    the identity half (name + badge) and the actions half each keep their own
-   internal `nowrap` layout but the two halves stack, with the actions
-   getting the full row width to lay out left-to-right instead of wrapping
-   vertically. */
+   internal layout but the two halves stack, with the actions getting the
+   full row width. An owner's three buttons need about 290px, more than a
+   320 or 360px phone's card has, so they may wrap there. */
 .groupMemberRow {
   display: flex;
   align-items: center;
@@ -2250,6 +2250,45 @@ a[data-text-link-tone='inherit'] {
   }
 
   .groupMemberRow__actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+/* `components/StatusRow.tsx`: the container its badges measure. */
+.statusRow {
+  container: status-row / inline-size;
+}
+
+/* A badge wider than the whole row or card (large text on a small phone, a
+   long group name) wraps its words; Mantine's would end in an ellipsis. */
+.statusRow [data-state-badge],
+[data-clickable-card] [data-state-badge] {
+  height: auto;
+  min-height: var(--badge-height);
+}
+
+.statusRow [data-state-badge] .mantine-Badge-label,
+[data-clickable-card] [data-state-badge] .mantine-Badge-label {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* `CancelledRowBadge`: from the left, as it is under a title. A row this wide
+   (the title's 12rem, the badge's 14rem and the gap) holds it at its right
+   end, where it lines up with the other rows' badges. */
+.cancelledRowBadge {
+  align-items: flex-start;
+}
+
+@container status-row (min-width: 27rem) {
+  .cancelledRowBadge {
+    align-items: flex-end;
+    text-align: end;
+  }
+
+  .cancelledRowBadge__line {
     justify-content: flex-end;
   }
 }
@@ -2716,7 +2755,11 @@ svg[data-icon='external-link'] {
    each option at least as wide as it, and the control hides its overflow,
    so the third option was cut off at the control's edge. Above `xs` an
    option may now shrink and its label wrap onto a second line when it
-   still runs out of room (a large default font). */
+   still runs out of room (a large default font).
+
+   `TrackTrainForm`'s two options need about 290px, so they fit side by
+   side on most phones: `data-options="2"` stacks them only below 24em,
+   the breakpoint the station board's tighter cells use too. */
 .ds-entry-mode-control .mantine-SegmentedControl-control {
   min-width: 0;
 }
@@ -2727,7 +2770,15 @@ svg[data-icon='external-link'] {
 }
 
 @media (max-width: $mantine-breakpoint-xs) {
-  .ds-entry-mode-control.mantine-SegmentedControl-root {
+  .ds-entry-mode-control.mantine-SegmentedControl-root:not([data-options='2']) {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+}
+
+@media (max-width: 23.99em) {
+  .ds-entry-mode-control.mantine-SegmentedControl-root[data-options='2'] {
     display: flex;
     flex-direction: column;
     width: 100%;
