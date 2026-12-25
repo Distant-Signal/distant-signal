@@ -1,11 +1,12 @@
 import { Suspense } from 'react';
-import { Alert, Badge, Group, SimpleGrid, Stack, Title } from '@mantine/core';
+import { Alert, Badge, Group, SimpleGrid, Stack } from '@mantine/core';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { ButtonLink } from '@/components/ButtonLink';
 import { LastUpdated } from '@/components/LastUpdated';
 import { LineStatusCard } from '@/components/LineStatusCard';
 import { LinkSentence } from '@/components/LinkSentence';
+import { PageHeader } from '@/components/PageHeader';
 import { ShareButton } from '@/components/ShareButton';
 import { LoadingPlaceholder } from '@/components/LoadingPlaceholder';
 import { SkeletonRows } from '@/components/PageSkeleton';
@@ -260,13 +261,7 @@ export default async function TflStopPage({ params, searchParams }: Params & Sea
 
   return (
     <Stack p="lg" gap="lg">
-      <Stack gap="xs">
-        <Group gap="sm" wrap="nowrap" align="flex-start" miw={0}>
-          <Title order={1} miw={0}>
-            {stop.name}
-          </Title>
-          <ShareButton path={`/tfl/stops/${encodeURIComponent(stop.id)}`} />
-        </Group>
+      <PageHeader title={stop.name} actions={<ShareButton path={`/tfl/stops/${encodeURIComponent(stop.id)}`} />}>
         <Group gap="xs">
           {stop.modes.map((mode) => (
             <Badge key={mode} variant="light" tt="none">
@@ -286,7 +281,7 @@ export default async function TflStopPage({ params, searchParams }: Params & Sea
             Add as a journey leg
           </ButtonLink>
         </Group>
-      </Stack>
+      </PageHeader>
 
       <Suspense
         fallback={

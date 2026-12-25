@@ -82,7 +82,7 @@ describe('/transit/[network]/stops/[stop]', () => {
   it('has the page share icon in the header row beside the title', async () => {
     await render();
     const share = screen.getByRole('button', { name: 'Share this page' });
-    expect(screen.getByRole('heading', { level: 1 }).parentElement).toContainElement(share);
+    expect(screen.getByRole('heading', { level: 1 }).parentElement?.parentElement).toContainElement(share);
   });
 
   it('links the National Rail station to change to', async () => {

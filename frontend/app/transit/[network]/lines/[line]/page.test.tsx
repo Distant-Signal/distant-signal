@@ -144,7 +144,7 @@ describe('/transit/[network]/lines/[line]', () => {
     renderWithMantine(await TransitLinePage(params('blue')));
     const star = screen.getByRole('button', { name: 'Pin Blue Line, currently not pinned' });
     const share = screen.getByRole('button', { name: 'Share this page' });
-    const row = screen.getByRole('heading', { level: 1 }).parentElement;
+    const row = screen.getByRole('heading', { level: 1 }).parentElement?.parentElement;
     expect(row).toContainElement(star);
     expect(row).toContainElement(share);
     expect(star.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

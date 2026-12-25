@@ -1,5 +1,5 @@
-import { Fragment, Suspense, cache, type ReactNode } from 'react';
-import { Stack, Title, Text, Group, Divider } from '@mantine/core';
+import { Suspense, cache, type ReactNode } from 'react';
+import { Stack, Text, Group, Divider } from '@mantine/core';
 import { SectionTitle } from '@/components/SectionTitle';
 import { describeFailure } from '@/lib/failure';
 import { notFound, permanentRedirect } from 'next/navigation';
@@ -23,6 +23,8 @@ import { LineStatusRow, LineStatusRowItem, LineStatusRowList } from '@/component
 import { StatusBadge } from '@/components/StatusBadge';
 import { IssueList } from '@/components/IssueList';
 import { PinToggle } from '@/components/PinToggle';
+import { InlineList } from '@/components/InlineList';
+import { PageHeader } from '@/components/PageHeader';
 import { ShareButton } from '@/components/ShareButton';
 import { StationAccessibilitySection } from '@/components/StationAccessibilitySection';
 import { TextLink } from '@/components/TextLink';
@@ -449,6 +451,13 @@ export default async function StationDisruptionPage({
     { href: '#accessibility', label: 'Accessibility & facilities' },
   ];
 
+  const startLinks = (
+    <>
+      <TextLink href={`/track?origin=${crs}`}>Track a train from here</TextLink>
+      <TextLink href={`/plan?origin=${crs}`}>Plan a journey from here</TextLink>
+    </>
+  );
+
   // Same code-to-name resolution AllLinesTable.tsx:81 already establishes,
   // falling back to the bare ATOC code when `tocs` (hour-cached, fed by an
   // independent poller from `station_samples`) has no match.
@@ -463,39 +472,33 @@ export default async function StationDisruptionPage({
       {lookup.outcome === 'found' && origin !== null && (
         <JsonLd data={stationJsonLd({ origin, crs, name: lookup.name })} />
       )}
-      <Group justify="space-between">
-        {/* The heading matches `generateMetadata`'s title form; the "On this page" row below restores the
-            page's framing (what it is for) as navigation rather than prose, since most of the page is
-            accessibility and facilities content with no other way to jump to it. Not a tabs rewrite:
-            accessibility stays last. */}
-        <Title order={1}>{heading}</Title>
-        <Group gap="md">
-          <TextLink href={`/track?origin=${crs}`}>Track a train from here</TextLink>
-          <TextLink href={`/plan?origin=${crs}`}>Plan a journey from here</TextLink>
-          <PinToggle
-            kind="station"
-            id={crs}
-            name={heading}
-            initiallyPinned={preferences.pinnedStations.includes(crs)}
-          />
-          <ShareButton />
+      {/* The heading matches `generateMetadata`'s title form. */}
+      <PageHeader
+        title={heading}
+        actions={
+          <PinToggle kind="station" id={crs} name={heading} initiallyPinned={preferences.pinnedStations.includes(crs)}>
+            <ShareButton />
+          </PinToggle>
+        }
+      >
+        <Group gap="md" visibleFrom="sm">
+          {startLinks}
         </Group>
-      </Group>
-
-      <Group component="nav" aria-label="On this page" gap="sm" c="dimmed" fz="sm">
-        {pageLinks.map((link, index) => (
-          <Fragment key={link.href}>
-            {index > 0 && (
-              <Text span c="dimmed">
-                ·
-              </Text>
-            )}
-            <TextLink href={link.href} underline="always" inline>
-              {link.label}
-            </TextLink>
-          </Fragment>
-        ))}
-      </Group>
+        {/* What the page is for, as navigation rather than prose: most of it
+            is accessibility and facilities content. */}
+        <Text component="nav" aria-label="On this page" size="sm" c="dimmed">
+          <InlineList
+            items={pageLinks.map((link) => ({
+              key: link.href,
+              content: (
+                <TextLink href={link.href} underline="always" inline>
+                  {link.label}
+                </TextLink>
+              ),
+            }))}
+          />
+        </Text>
+      </PageHeader>
 
       {/* Only when a current disruption names this station by code. */}
       <StationAffectedNotice reports={reports} crs={crs} stationName={stationName ?? crs} />
@@ -529,6 +532,11 @@ export default async function StationDisruptionPage({
           <Divider />
         </>
       )}
+
+      {/* On a phone these would push the board off the first screen. */}
+      <Group gap="md" hiddenFrom="sm">
+        {startLinks}
+      </Group>
 
       <StationTramLinks links={tramLinks} />
 

@@ -1,10 +1,18 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
-import { Stack, Title, Text, Group, Paper } from '@mantine/core';
+import { Stack, Text, Group, Paper } from '@mantine/core';
 import { SectionTitle } from '@/components/SectionTitle';
 import { LoadingText } from '@/components/LoadingText';
 import type { Metadata } from 'next';
-import { ApiNotFoundError, getLineStatus, getCustomLine, getLineDefinition, getAllLines, getAllTocs } from '@/lib/api';
+import {
+  ApiNotFoundError,
+  getLineStatus,
+  getCustomLine,
+  getLineDefinition,
+  getAllLines,
+  getAllTocs,
+  getPreferences,
+} from '@/lib/api';
 import { withStaleFallback } from '@/lib/liveDataCache';
 import { categoryLabel, operatorLabel, operatorLookupLabel, tocNameLookup } from '@/lib/displayLabels';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -14,6 +22,8 @@ import { UpcomingDisruptions } from '@/components/UpcomingDisruptions';
 import { RecentlyCleared } from '@/components/RecentlyCleared';
 import { DeleteLineButton } from '@/components/DeleteLineButton';
 import { LineDefinitionTooltip } from '@/components/LineDefinitionTooltip';
+import { PinToggle } from '@/components/PinToggle';
+import { PageHeader } from '@/components/PageHeader';
 import { ShareButton } from '@/components/ShareButton';
 import { TextLink } from '@/components/TextLink';
 import { worstStatus } from '@/lib/severity';
@@ -357,13 +367,18 @@ export default async function LineDetailPage({
   // tells a custom line apart from a catalogue one. Every failure of it,
   // and of `getLineDefinition` (a tooltip showing stations and operators,
   // a nice-to-have), is swallowed: see the comments below.
-  const [timetableHref, statusResult, lines, tocList, customLineResult, definition] = await Promise.all([
+  const [timetableHref, statusResult, lines, tocList, customLineResult, definition, pinned] = await Promise.all([
     isTflLine ? tflTimetableHref(id) : Promise.resolve(null),
     fetchLineStatusResult(id),
     withStaleFallback('allLines', () => getAllLines()),
     getAllTocs().catch(() => []),
     fetchCustomLine(id),
     fetchLineDefinition(id),
+    // Per-user, so an outage or no session reads as not pinned.
+    getPreferences().then(
+      (preferences) => preferences.pinnedLines.includes(id),
+      () => false,
+    ),
   ]);
   const summary = lines.find((line) => line.id === id);
   const category = summary?.category;
@@ -462,12 +477,34 @@ export default async function LineDetailPage({
 
   return (
     <Stack p="lg" gap="md">
-      <Group justify="space-between">
-        <Title order={1}>{name}</Title>
-        {/* The ⓘ tooltip sits in this cluster, not next to the title: a long line name can fill the title row
-            and leave the small button wrapped onto its own line. This right-aligned cluster wraps as one
-            unit. */}
+      <PageHeader
+        title={name}
+        actions={
+          <PinToggle kind="line" id={id} name={name} initiallyPinned={pinned}>
+            <ShareButton />
+          </PinToggle>
+        }
+      >
         <Group gap="sm">
+          {/* `StatusBadge` only ever renders a real, computed severity.
+              With no `line_status` row there is no severity to show, and
+              `worstStatus`'s synthetic Good Service stand-in would be an
+              outright false claim about a line nothing has assessed yet --
+              so the badge is replaced, not fed a default.
+
+              Gray/light rather than a filled severity colour, so it reads
+              as the absence of a status rather than as one more severity;
+              it is also the one `variant="light"` pairing `app/globals.css`
+              measured as needing no correction at all (gray 9 on gray 1,
+              13.87:1). `data-status-badge` is the same `app/globals.css`
+              ellipsis-opt-out hook `StatusBadge` carries. */}
+          {statusResult.coverage === 'present' ? (
+            <StatusBadge severity={worstStatus(statusResult.report).statusSeverity} />
+          ) : (
+            <StateBadge tone="neutral" data-status-badge="">
+              {NO_STATUS_BADGE}
+            </StateBadge>
+          )}
           {/* Gated on the response's own `isOwner`, NOT on `isCustom`.
               Those were the same thing until custom-line group sharing
               made a `200` from `getCustomLine` reachable for a granted
@@ -492,28 +529,8 @@ export default async function LineDetailPage({
             </ButtonLink>
           )}
           {definition && <LineDefinitionTooltip stations={definition.stations} operators={definition.operators} />}
-          <ShareButton />
-          {/* `StatusBadge` only ever renders a real, computed severity.
-              With no `line_status` row there is no severity to show, and
-              `worstStatus`'s synthetic Good Service stand-in would be an
-              outright false claim about a line nothing has assessed yet --
-              so the badge is replaced, not fed a default.
-
-              Gray/light rather than a filled severity colour, so it reads
-              as the absence of a status rather than as one more severity;
-              it is also the one `variant="light"` pairing `app/globals.css`
-              measured as needing no correction at all (gray 9 on gray 1,
-              13.87:1). `data-status-badge` is the same `app/globals.css`
-              ellipsis-opt-out hook `StatusBadge` carries. */}
-          {statusResult.coverage === 'present' ? (
-            <StatusBadge severity={worstStatus(statusResult.report).statusSeverity} />
-          ) : (
-            <StateBadge tone="neutral" data-status-badge="">
-              {NO_STATUS_BADGE}
-            </StateBadge>
-          )}
         </Group>
-      </Group>
+      </PageHeader>
       {category && <Text c="dimmed">Category: {categoryLabel(category)}</Text>}
       {/* Explains to a granted group member why they can see a line that
           isn't theirs and has no edit controls -- without this the page

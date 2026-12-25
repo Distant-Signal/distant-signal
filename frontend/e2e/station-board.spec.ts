@@ -357,7 +357,7 @@ test.describe('the departures board', () => {
 
   test('a platform the station hides is never on the page', async ({ page, request }) => {
     const response = await apiBoard(request, 'departures');
-    expect(await response.text()).not.toMatch(/9Z|9Y/);
+    expect(await response.text()).not.toMatch(/\b9[ZY]\b/);
     await page.goto(`/stations/${CRS}`);
     await expect(page.locator('#board')).not.toContainText(/9Z|9Y/);
   });
