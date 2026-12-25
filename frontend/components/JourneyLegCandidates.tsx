@@ -4,7 +4,7 @@ import { useOperatorNames } from './OperatorNamesContext';
 import { operatorNameAndCode } from '@/lib/displayLabels';
 import { fetchCandidates } from '@/lib/candidatesEarlier';
 import { ownValue } from '@/lib/ownValue';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Button, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { LoadMoreControl } from './LoadMoreControl';
 import { ServiceRow, ServiceRowList } from './ServiceRow';
@@ -13,12 +13,13 @@ import { useNeedsLogin } from './useNeedsLogin';
 import { useUsualTrainFor } from './UsualTrainContext';
 import { LoginPromptModal } from './LoginPromptModal';
 import { OperatorField } from './OperatorField';
-import { NO_TIME } from '@/lib/dateFormat';
+import { formatTime, NO_TIME } from '@/lib/dateFormat';
 import { searchRowDetails, searchRowSummary, searchRowTime } from '@/lib/searchRow';
 import { serviceNoun } from '@/lib/serviceMode';
 import { dayOffsetMarker } from '@/lib/serviceStatus';
 import { AFTER_MIDNIGHT_NOTE } from '@/lib/legSearch';
-import type { LegCandidate, LegCandidatesResponse } from '@/lib/types';
+import { timetableInstant } from '@/lib/londonWallClock';
+import type { JourneyLegDetail, LegCandidate, LegCandidatesResponse } from '@/lib/types';
 import { expectedTimesText, predictedStartHint } from '@/lib/legCandidateLive';
 import { LoadingText } from '@/components/LoadingText';
 import { describeFailure, failureFromResponse } from '@/lib/failure';
@@ -103,6 +104,7 @@ export function JourneyLegCandidates({
   search = null,
   storedFilters = null,
   currentUid = null,
+  currentCalls = null,
   earlier = 0,
   onEditSearch,
   onPicked,
@@ -119,6 +121,9 @@ export function JourneyLegCandidates({
    * instead of offering to pick it again. Only for the leg's own service
    * date, never an edited search's other day. */
   currentUid?: string | null;
+  /** The calls the leg is on, for a train that calls at one of its stations
+   * twice and so is listed twice: only the row with those times is marked. */
+  currentCalls?: JourneyLegDetail['calls'];
   /** How many trains from before the search to list above it (the api's
    * `?earlier=`): the ones still to leave, and reachable after the leg
    * before. `0` for none. */
@@ -130,6 +135,12 @@ export function JourneyLegCandidates({
 }) {
   const serviceDate = search?.serviceDate ?? storedServiceDate;
   const current = serviceDate === storedServiceDate ? currentUid : null;
+  function isCurrent(row: CandidateRow): boolean {
+    if (row.uid !== current) return false;
+    const same = (shown: string | null | undefined, call: string | null | undefined) =>
+      !shown || !call || shown === formatTime(call);
+    return same(searchRowTime(row), currentCalls?.departure) && same(legArrival(row), currentCalls?.arrival);
+  }
   const searchQuery = search ? legSearchQuery(search).toString() : '';
   const filters = legFiltersFromApi(search ? search.filters : storedFilters);
   const { labels: filterNames } = useStopFilterLabels(filters.stops);
@@ -182,8 +193,12 @@ export function JourneyLegCandidates({
     return () => clearTimeout(timer);
   }, [operator]);
 
+  // Which search the list is of: goes up when the effect below starts another.
+  const searchRun = useRef(0);
+
   useEffect(() => {
     let cancelled = false;
+    searchRun.current += 1;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state for the fetch this effect starts
     setResults('loading');
     needsLoginState.reset();
@@ -269,23 +284,61 @@ export function JourneyLegCandidates({
     }
   }
 
-  async function pick(uid: string) {
-    setPicking(uid);
+  /** Loads the list again after a refused pick, keeping the old one on screen
+   * until then. False when it couldn't. A page "Load more" added meanwhile is
+   * replaced too; another search since (`run`) loaded its own list. */
+  async function reloadRows(run: number): Promise<boolean> {
+    try {
+      const params = new URLSearchParams(searchQuery);
+      if (committedOperator) params.set('operator', committedOperator);
+      const response = await fetchCandidates(`/api/Journeys/${journeyId}/legs/${legId}/candidates`, params, earlier);
+      if (!response.ok) return false;
+      const body = (await response.json()) as CandidatesResponse;
+      if (searchRun.current === run) {
+        setResults({
+          rows: body.results,
+          earlier: body.earlier ?? [],
+          nextCursor: body.nextCursor,
+          loadMoreFailed: false,
+        });
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function pick(row: CandidateRow) {
+    const run = searchRun.current;
+    setPicking(rowKey(row));
     setPickError(null);
     try {
       const response = await fetch(`/api/Journeys/${journeyId}/legs/${legId}/train`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(
-          search ? { trainUid: uid, serviceDate, search: legSearchPickBody(search) } : { trainUid: uid, serviceDate },
-        ),
+        body: JSON.stringify({
+          trainUid: row.uid,
+          serviceDate,
+          ...bookedTimes(row, serviceDate),
+          ...(search ? { search: legSearchPickBody(search) } : {}),
+        }),
       });
       if (!response.ok) {
         // The API's own sentence when it refused the pick for a reason the
         // traveller can act on: the tracked-train cap, or a 422 when the
         // train doesn't stop at this leg's stations, or doesn't let people
         // on or off there, on that date (`leg_validation.rs`).
-        setPickError(await failureFromResponse('track', 'that train', response));
+        const failure = await failureFromResponse('track', 'that train', response);
+        // The list only offers trains that fit the leg, so a 422 means the
+        // timetable was published again since it was loaded.
+        if (response.status === 422) {
+          const reloaded = await reloadRows(run);
+          setPickError(
+            `${failure} The timetable may have changed${reloaded ? ', so this list is now up to date.' : '. Reload the page and try again.'}`,
+          );
+          return;
+        }
+        setPickError(failure);
         return;
       }
       onPicked();
@@ -329,26 +382,29 @@ export function JourneyLegCandidates({
     }
     if (results.rows.length === 0 && results.earlier.length === 0) {
       return (
-        <Text size="sm" c="dimmed">
-          {committedOperator
-            ? `No scheduled trains from operator ${committedOperator} match this window.`
-            : 'No scheduled trains match this window.'}{' '}
-          {onEditSearch ? (
-            <>
-              <Button variant="subtle" size="compact-sm" onClick={onEditSearch}>
-                Edit the search
-              </Button>{' '}
-              to try other times or stations.
-            </>
-          ) : (
-            <>
-              <TextLink href="/track" inline underline="always">
-                Search manually
-              </TextLink>{' '}
-              instead.
-            </>
-          )}
-        </Text>
+        <>
+          {pickError && <Alert color="red">{pickError}</Alert>}
+          <Text size="sm" c="dimmed">
+            {committedOperator
+              ? `No scheduled trains from operator ${committedOperator} match this window.`
+              : 'No scheduled trains match this window.'}{' '}
+            {onEditSearch ? (
+              <>
+                <Button variant="subtle" size="compact-sm" onClick={onEditSearch}>
+                  Edit the search
+                </Button>{' '}
+                to try other times or stations.
+              </>
+            ) : (
+              <>
+                <TextLink href="/track" inline underline="always">
+                  Search manually
+                </TextLink>{' '}
+                instead.
+              </>
+            )}
+          </Text>
+        </>
       );
     }
     return (
@@ -380,8 +436,8 @@ export function JourneyLegCandidates({
                 row={usualRow}
                 serviceDate={serviceDate}
                 picking={picking}
-                current={usualRow.uid === current}
-                onPick={() => pick(usualRow.uid)}
+                current={isCurrent(usualRow)}
+                onPick={() => pick(usualRow)}
               />
             </ServiceRowList>
           </Stack>
@@ -398,12 +454,12 @@ export function JourneyLegCandidates({
             <ServiceRowList aria-label="Earlier trains">
               {results.earlier.map((row) => (
                 <CandidateRowView
-                  key={`${row.uid}-${row.scheduled ?? ''}`}
+                  key={rowKey(row)}
                   row={row}
                   serviceDate={serviceDate}
                   picking={picking}
-                  current={row.uid === current}
-                  onPick={() => pick(row.uid)}
+                  current={isCurrent(row)}
+                  onPick={() => pick(row)}
                 />
               ))}
             </ServiceRowList>
@@ -419,12 +475,12 @@ export function JourneyLegCandidates({
             <ServiceRowList aria-label={mainHeading}>
               {otherRows.map((row) => (
                 <CandidateRowView
-                  key={`${row.uid}-${row.scheduled ?? ''}`}
+                  key={rowKey(row)}
                   row={row}
                   serviceDate={serviceDate}
                   picking={picking}
-                  current={row.uid === current}
-                  onPick={() => pick(row.uid)}
+                  current={isCurrent(row)}
+                  onPick={() => pick(row)}
                 />
               ))}
             </ServiceRowList>
@@ -473,6 +529,22 @@ export function JourneyLegCandidates({
  * train's terminus arrival -- when the schedule has no time there. */
 function legArrival(row: CandidateRow): string | undefined {
   return (row.legPublicDestinationArrival ?? row.legDestinationArrival)?.slice(0, 5);
+}
+
+/** One row of the list: a train that calls at the station twice has two. */
+function rowKey(row: CandidateRow): string {
+  return `${row.uid}-${row.scheduled ?? ''}`;
+}
+
+/** The row's own timetabled times, so the api keeps the calls picked on a
+ * train that calls at one of the leg's stations twice. Both or neither: one
+ * alone can't always tell two calls apart. Never live times. */
+function bookedTimes(row: CandidateRow, serviceDate: string): { bookedDeparture?: string; bookedArrival?: string } {
+  const departure = searchRowTime(row);
+  const arrival = legArrival(row);
+  const departs = departure ? timetableInstant(serviceDate, departure, row.dayOffset) : null;
+  const arrives = arrival ? timetableInstant(serviceDate, arrival, row.legDestinationArrivalDayOffset) : null;
+  return departs && arrives ? { bookedDeparture: departs.toISOString(), bookedArrival: arrives.toISOString() } : {};
 }
 
 /** One candidate as a `ServiceRow`: the leg's own departure (from the
@@ -551,7 +623,7 @@ function CandidateRowView({
         ) : (
           <Button
             size="xs"
-            loading={picking === row.uid}
+            loading={picking === rowKey(row)}
             disabled={picking !== null || cancelled}
             onClick={onPick}
             aria-label={`Track this ${noun}: ${spoken}`}

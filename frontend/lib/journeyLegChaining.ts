@@ -1,7 +1,7 @@
 import dayjs from 'dayjs';
 import { LONDON_TZ } from './londonWallClock';
 import { stopDisplayArrival, stopDisplayTime } from './stopTimes';
-import { legAlightIndex, legReportedArrival } from './legStopRange';
+import { legAlightIndex, legReportedArrival, servedLegCalls } from './legStopRange';
 import { legRef } from './publicId';
 import { isUntrackedLeg } from './untrackedLeg';
 import type { JourneyDetail, JourneyLegDetail, JourneyStop, Suggestion } from './types';
@@ -183,13 +183,15 @@ export function legExpectedArrivalInstant(leg: JourneyLegDetail): string | null 
   return stop ? (stop.estimatedArrival ?? stopDisplayArrival(stop)) : null;
 }
 
-/** The stop a train leg gets off at, looked for after the leg's own origin
- * and, once the leg has arrived, matched to the api's arrival, so a route
- * that calls at the same station twice picks the right call
- * (`legAlightIndex`). */
+/** The stop a train leg gets off at: the call the api serves (`calls`), else
+ * looked for after the leg's own origin and, once the leg has arrived,
+ * matched to the api's arrival, so a route that calls at the same station
+ * twice picks the right call (`legAlightIndex`). */
 export function legDestinationStop(leg: JourneyLegDetail): JourneyStop | null {
   const state = leg.trackedTrainState;
   const stops = state?.journeyStops ?? null;
+  const served = servedLegCalls(leg, stops);
+  if (served) return stops?.[served.end] ?? null;
   const destination = leg.destinationCrs ?? state?.scheduleDestinationCrs ?? null;
   if (state === null || stops === null || destination === null) return null;
 
@@ -221,6 +223,8 @@ export function legExpectedDepartureInstant(leg: JourneyLegDetail): string | nul
 function legOriginStop(leg: JourneyLegDetail): JourneyStop | null {
   const state = leg.trackedTrainState;
   const stops = state?.journeyStops ?? null;
+  const served = servedLegCalls(leg, stops);
+  if (served) return stops?.[served.start] ?? null;
   const origin = leg.originCrs ?? state?.pinOriginCrs ?? null;
   if (stops === null || origin === null) return null;
   return stops.find((candidate) => sameCrs(candidate.crs, origin)) ?? null;

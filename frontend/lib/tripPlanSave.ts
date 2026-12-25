@@ -1,5 +1,5 @@
-import dayjs from 'dayjs';
-import { LONDON_TZ } from './londonWallClock';
+import type { Dayjs } from 'dayjs';
+import { timetableInstant } from './londonWallClock';
 import { isCrossStationTransfer, transferLegMode, transferLineName, withStationWalks } from './displayLabels';
 import { isTiplocCode } from './stationLabel';
 import { canHaveStopId } from './untrackedLeg';
@@ -18,7 +18,16 @@ type TimedLeg = TrainLeg | TripPlanTransitLeg;
  * body): a train leg must leave out the untracked fields, so a body hashes
  * as it did before untracked legs. */
 export type ItineraryLegBody =
-  | { trainUid: string; serviceDate: string; originCrs?: string; destinationCrs?: string }
+  | {
+      trainUid: string;
+      serviceDate: string;
+      originCrs?: string;
+      destinationCrs?: string;
+      /** The timetabled times at both stations, so the api keeps the calls
+       * planned on a train that calls at one of them twice. */
+      bookedDeparture?: string;
+      bookedArrival?: string;
+    }
   | {
       kind: 'untracked';
       transitMode: TransitMode;
@@ -129,7 +138,7 @@ export function transferAsUntracked(
  * (`schedule_query::Connection`'s times are public, falling back to
  * working), with its own day offset, falling back to the working time and
  * its offset only when the leg has no public time. On its service date. */
-function trainInstant(leg: TrainLeg, end: 'departure' | 'arrival'): dayjs.Dayjs | null {
+function trainInstant(leg: TrainLeg, end: 'departure' | 'arrival'): Dayjs | null {
   const publicTime = end === 'departure' ? leg.publicDeparture : leg.publicArrival;
   const publicOffset = end === 'departure' ? leg.publicDepartureDayOffset : leg.publicArrivalDayOffset;
   const [time, offset] = publicTime
@@ -137,22 +146,20 @@ function trainInstant(leg: TrainLeg, end: 'departure' | 'arrival'): dayjs.Dayjs 
     : end === 'departure'
       ? [leg.scheduledDeparture, leg.departureDayOffset]
       : [leg.scheduledArrival, leg.arrivalDayOffset];
-  const instant = dayjs.tz(`${leg.serviceDate} ${time}`, LONDON_TZ).add(offset, 'day');
-  return instant.isValid() ? instant : null;
+  return timetableInstant(leg.serviceDate, time, offset);
 }
 
 /** A transit leg's departure or arrival as a UTC instant: its own
  * scheduled time, with its day offset, on its service date. */
-function transitInstant(leg: TripPlanTransitLeg, end: 'departure' | 'arrival'): dayjs.Dayjs | null {
+function transitInstant(leg: TripPlanTransitLeg, end: 'departure' | 'arrival'): Dayjs | null {
   const [time, offset] =
     end === 'departure'
       ? [leg.scheduledDeparture, leg.departureDayOffset]
       : [leg.scheduledArrival, leg.arrivalDayOffset];
-  const instant = dayjs.tz(`${leg.serviceDate} ${time}`, LONDON_TZ).add(offset, 'day');
-  return instant.isValid() ? instant : null;
+  return timetableInstant(leg.serviceDate, time, offset);
 }
 
-function timedInstant(leg: TimedLeg, end: 'departure' | 'arrival'): dayjs.Dayjs | null {
+function timedInstant(leg: TimedLeg, end: 'departure' | 'arrival'): Dayjs | null {
   return leg.kind === 'train' ? trainInstant(leg, end) : transitInstant(leg, end);
 }
 
@@ -244,6 +251,8 @@ export function itineraryLegsForSaving(
           destinationCrs: leg.destinationCrs,
           scheduledArrival: leg.scheduledArrival,
           arrivalDayOffset: leg.arrivalDayOffset,
+          publicArrival: leg.publicArrival,
+          publicArrivalDayOffset: leg.publicArrivalDayOffset,
           bookedArrivalPlatform: leg.bookedArrivalPlatform,
         };
         return;
@@ -258,11 +267,18 @@ export function itineraryLegsForSaving(
   const legs: ItineraryLegBody[] = [];
   sequence.forEach((leg, index) => {
     if (leg.kind === 'train') {
+      const originCrs = leg.originCrs && !isTiplocCode(leg.originCrs) ? leg.originCrs : null;
+      const destinationCrs = leg.destinationCrs && !isTiplocCode(leg.destinationCrs) ? leg.destinationCrs : null;
+      // The api takes the times only with both stations. Both are sent or
+      // neither: one alone can't always tell two calls apart.
+      const departs = originCrs && destinationCrs ? trainInstant(leg, 'departure') : null;
+      const arrives = originCrs && destinationCrs ? trainInstant(leg, 'arrival') : null;
       legs.push({
         trainUid: leg.trainUid,
         serviceDate: leg.serviceDate,
-        ...(leg.originCrs && !isTiplocCode(leg.originCrs) ? { originCrs: leg.originCrs } : {}),
-        ...(leg.destinationCrs && !isTiplocCode(leg.destinationCrs) ? { destinationCrs: leg.destinationCrs } : {}),
+        ...(originCrs ? { originCrs } : {}),
+        ...(destinationCrs ? { destinationCrs } : {}),
+        ...(departs && arrives ? { bookedDeparture: departs.toISOString(), bookedArrival: arrives.toISOString() } : {}),
       });
       return;
     }
@@ -283,7 +299,7 @@ export function itineraryLegsForSaving(
     // one another: each starts when the one before it ends.
     const transferMinutes = (from: number, to: number) =>
       sequence.slice(from, to).reduce((sum, l) => sum + (l.kind === 'transfer' ? Math.max(l.minutes, 0) : 0), 0);
-    let departure: dayjs.Dayjs | null = null;
+    let departure: Dayjs | null = null;
     if (before)
       departure = timedInstant(before, 'arrival')?.add(transferMinutes(beforeIndex + 1, index), 'minute') ?? null;
     else if (after)

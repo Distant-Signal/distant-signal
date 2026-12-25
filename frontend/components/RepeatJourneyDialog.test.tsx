@@ -150,7 +150,14 @@ describe('RepeatJourneyDialog', () => {
           plannedDeparture: '2099-08-05T06:30:00Z',
           plannedArrival: '2099-08-05T06:45:00Z',
         },
-        { trainUid: 'W00001', serviceDate: '2099-08-05', originCrs: 'WOK', destinationCrs: 'WAT' },
+        {
+          trainUid: 'W00001',
+          serviceDate: '2099-08-05',
+          originCrs: 'WOK',
+          destinationCrs: 'WAT',
+          bookedDeparture: '2099-08-05T06:50:00Z',
+          bookedArrival: '2099-08-05T07:20:00Z',
+        },
       ],
     });
   });

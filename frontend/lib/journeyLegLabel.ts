@@ -2,7 +2,7 @@ import { isPassingPoint, stopDisplayArrival, stopDisplayTime } from './stopTimes
 import { formatTime } from './dateFormat';
 import { routeLabel } from './stationLabel';
 import { trackedTrainRouteLabel } from './trackingName';
-import { legAlightIndex, legReportedArrival } from './legStopRange';
+import { legAlightIndex, legReportedArrival, servedLegCalls } from './legStopRange';
 import type { JourneyLegDetail, JourneyStop } from './types';
 
 /** The subset of `TrackedTrainState`/`TrainJourneyState` this module reads
@@ -59,12 +59,14 @@ export function legEndpointName(
  * overall journey, which can start earlier on a leg that boards partway
  * through a longer service -- and is omitted (bare route only) whenever
  * it isn't known yet (an open leg, or a matched leg with no
- * `journeyStops`). */
+ * `journeyStops`). On a train that calls at the origin twice it is the
+ * call the leg boards at (`calls`, as the api serves it). */
 export function legRouteAndTime(
   originCrs: string | null,
   destinationCrs: string | null,
   stops: JourneyStop[] | null | undefined,
   pin: JourneyLegPinNames | null,
+  calls: JourneyLegDetail['calls'] = null,
 ): string {
   const originName = legEndpointName(originCrs, stops, pin, 'origin');
   const destinationName = legEndpointName(destinationCrs, stops, pin, 'destination');
@@ -79,7 +81,8 @@ export function legRouteAndTime(
         pinDestinationName: destinationName,
         trainUid: pin?.trainUid ?? null,
       });
-  const originStop = findStop(stops, originCrs);
+  const served = servedLegCalls({ calls }, stops);
+  const originStop = (served && stops?.[served.start]) ?? findStop(stops, originCrs);
   const departure = originStop ? stopDisplayTime(originStop) : null;
   return departure ? `${route} · ${formatTime(departure)}` : route;
 }
@@ -90,12 +93,19 @@ export function legRouteAndTime(
  * the inter-leg connector ("Change at York, arrive est. 18:22"), reading the LEG's own destination stop
  * rather than the train's terminus, for the same reason `legRouteAndTime`
  * above does. On a train that calls there twice it is the call the leg
- * ends at (`legAlightIndex`). */
+ * ends at (`calls`, else `legAlightIndex`, after the tracked train's own
+ * origin when the leg names none, as in `legDestinationStop`). */
 export function legDestinationArrivalLabel(
-  leg: Pick<JourneyLegDetail, 'originCrs' | 'destinationCrs' | 'arrivedAtDestination' | 'arrivedAt'>,
+  leg: Pick<JourneyLegDetail, 'originCrs' | 'destinationCrs' | 'arrivedAtDestination' | 'arrivedAt' | 'calls'> & {
+    trackedTrainState?: Pick<JourneyLegPinNames, 'pinOriginCrs'> | null;
+  },
   stops: JourneyStop[] | null | undefined,
 ): string | null {
-  const stop = stops?.[legAlightIndex(stops, leg.originCrs, leg.destinationCrs, legReportedArrival(leg))];
+  const origin = leg.originCrs ?? leg.trackedTrainState?.pinOriginCrs ?? null;
+  const stop =
+    stops?.[
+      servedLegCalls(leg, stops)?.end ?? legAlightIndex(stops, origin, leg.destinationCrs, legReportedArrival(leg))
+    ];
   // The api's own arrival report stands in when the stop shows none, as in
   // `legExpectedArrivalInstant`.
   const reported = stop?.actualArrival ?? legReportedArrival(leg)?.arrivedAt;

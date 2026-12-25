@@ -209,6 +209,7 @@ export const JOURNEY_LEG_DEFAULTS = {
   snapshotAt: null,
   arrivedAtDestination: false,
   arrivedAt: null,
+  calls: null,
   transitMode: null,
   lineName: null,
   plannedDeparture: null,
