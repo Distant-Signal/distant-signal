@@ -975,83 +975,65 @@ body[data-pride='lesbian'] .siteNav::after {
   }
 }
 
-/* `components/Wordmark.tsx`'s `data-site-title` hook (see
-   `app/layout.tsx`) -- the site name itself goes rainbow-gradient text
-   while pride mode is on. `background-clip: text` needs `color: transparent`
-   to reveal the gradient rather than painting solid text over it. */
-body[data-pride='rainbow'] [data-site-title] {
+/* `components/Wordmark.tsx`'s `data-site-title` hook: a line of the flag
+   under the site name while pride mode is on. The name itself keeps the
+   text colour. Painting the letters with the flag lost the ones under a
+   white or pale stripe in light mode, and under a black one in dark. */
+body[data-pride] [data-site-title] {
+  position: relative;
+}
+
+body[data-pride] [data-site-title]::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+}
+
+body[data-pride='rainbow'] [data-site-title]::after {
   background: var(--ds-pride-rainbow);
   background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
-body[data-pride='trans'] [data-site-title] {
+body[data-pride='trans'] [data-site-title]::after {
   background: var(--ds-pride-trans);
   background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
-body[data-pride='nonbinary'] [data-site-title] {
+body[data-pride='nonbinary'] [data-site-title]::after {
   background: var(--ds-pride-nonbinary);
   background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
-body[data-pride='bisexual'] [data-site-title] {
+body[data-pride='bisexual'] [data-site-title]::after {
   background: var(--ds-pride-bisexual);
   background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
-body[data-pride='pansexual'] [data-site-title] {
+body[data-pride='pansexual'] [data-site-title]::after {
   background: var(--ds-pride-pansexual);
   background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
-body[data-pride='asexual'] [data-site-title] {
+body[data-pride='asexual'] [data-site-title]::after {
   background: var(--ds-pride-asexual);
   background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
-body[data-pride='sapphic'] [data-site-title] {
+body[data-pride='sapphic'] [data-site-title]::after {
   background: var(--ds-pride-sapphic);
   background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
-body[data-pride='lesbian'] [data-site-title] {
+body[data-pride='lesbian'] [data-site-title]::after {
   background: var(--ds-pride-lesbian);
   background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  body[data-pride='rainbow'] [data-site-title],
-  body[data-pride='trans'] [data-site-title],
-  body[data-pride='nonbinary'] [data-site-title],
-  body[data-pride='bisexual'] [data-site-title],
-  body[data-pride='pansexual'] [data-site-title],
-  body[data-pride='asexual'] [data-site-title],
-  body[data-pride='sapphic'] [data-site-title],
-  body[data-pride='lesbian'] [data-site-title] {
+  body[data-pride] [data-site-title]::after {
     animation: pride-shimmer 4s linear infinite;
   }
 }
@@ -2192,8 +2174,8 @@ a[data-text-link-tone='inherit'] {
    is a floor, not a fixed size.
    Requires the host to (a) establish a positioning context, which this
    rule provides via `position: relative`, and (b) NOT clip overflowing
-   content -- `CloseButton` (used for the incident date-clear "×" this was
-   introduced for) satisfies both, unlike `ActionIcon`, whose root sets
+   content. A clear button in a field doesn't need this: it is 24px itself
+   (`InputClearButton` in `lib/theme.ts`). `ActionIcon`'s root sets
    `overflow: hidden` and so cannot use this: those controls are instead
    grown directly via their own `size` prop (see `PinToggle.tsx`/
    `ShareButton.tsx`/`GroupInviteLinkCard.tsx`), which is safe there

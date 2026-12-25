@@ -152,6 +152,7 @@ Mantine's theme. Spread them; don't repeat the numbers.
 | `tokens.card.link` | `withBorder`, `shadow="sm"` | A clickable card (`ClickableCard`) |
 | `tokens.statusTile` | value xl/700 (spacing and label in `.statusTile`) | `StatusTile`, a count and its label (`/status` top strip) |
 | `tokens.statusCard` | padding lg, title clamp 2, reason clamp 3 | `StatusCard` (lines, operators, the /status mode cards) |
+| `tokens.iconButton.clear` | 24px | The clear button inside a field; the theme gives it to every `clearable` one |
 | `tokens.iconButton.field` | 36px | An `ActionIcon` beside a 36px input (`CopyableLink`) |
 | `tokens.iconButton.pageAction` | 44px | Page-level pin and share (`PinToggle`, `ShareButton`, review §2.10) |
 
@@ -831,7 +832,8 @@ used, rather than as a literal in a component.
   [Data credits](#data-credits).
 - **Pride mode** (`PrideMode.tsx`): decorative, off by default. Each
   flag's stripes are one `--ds-pride-<flag>` variable in `globals.css`,
-  read by the page bar, nav bar, site name and the picker's swatch. The nav
+  read by the page bar, nav bar, the line under the site name and the
+  picker's swatch. Never paint text with a flag: pale stripes lose letters. The nav
   mounts `PrideModeApplier`, which applies the saved mode with no control,
   and `PrideSparkles`, the flag's three-emoji sparkle scatter around the
   wordmark (`aria-hidden`, floating, static under reduced motion).
@@ -1162,7 +1164,9 @@ bar (a `header`, not a `nav`), the 8px Button-sm metrics and the grape wash.
 - Modals and drawers get `aria-label="Close"` from the theme; passing
   `closeButtonProps` replaces it, so repeat the label.
 - Motion only under `prefers-reduced-motion: no-preference`.
-- Small icons get a 24px hit area (`.iconHitArea24`). Tooltips open on
+- Small icons get a 24px hit area (`.iconHitArea24`). A field's clear
+  button is 24px: the theme sizes `clearable` fields', and a hand-placed
+  `CloseButton` in a field takes `tokens.iconButton.clear`. Tooltips open on
   hover and keyboard focus (the theme's `Tooltip` default), and the open
   tooltip is the trigger's `aria-describedby`. One whose text is the only
   place a fact lives also turns on touch. A tooltip only reaches keyboard
