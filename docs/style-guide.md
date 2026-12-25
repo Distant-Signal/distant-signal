@@ -404,7 +404,18 @@ used, rather than as a literal in a component.
   label to one line with an ellipsis, so three or more options that don't
   fit a phone stack: `orientation="vertical"` in a dialog
   (`AddJourneyLegButton`), or below `xs` only with `.ds-entry-mode-control`
-  (Plan a journey), whose labels also wrap rather than clip.
+  (Plan a journey), whose labels also wrap rather than clip. Two options
+  that fit most phones take `data-options="2"` too (Track a train), which
+  stacks them only below 24em.
+- **Rows wrap before they cut.** A title with badges beside it is a
+  `StatusRow`: it keeps at least 12rem for the title, and when the row has
+  no room for both, the badges go under it. The title is never clamped, as
+  its end is often the date. `wrap={false}` is only for an
+  icon button. Don't put user or feed text in a `Group wrap="nowrap"`
+  beside something that can't shrink.
+- **Paired fields** (From and To, earliest and latest) are a `FieldPair`:
+  side by side from `xs`, stacked below it, so a phone shows the whole
+  value.
 - **Journey progress on a leg** (`JourneyProgress` with `legRange`): the
   line runs from the boarding stop to the alighting stop. Where the train
   also calls before boarding or after getting off, a 32px dashed stub

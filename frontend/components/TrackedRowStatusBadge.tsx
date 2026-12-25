@@ -82,11 +82,13 @@ const TONE: Record<JourneySummaryGroup, StateTone> = {
  * `ListCancellation`: the red badge says what no longer runs ("Cancelled",
  * "Terminates at York", "Starts from York", "Part cancelled"), any `delay`
  * sits beside it, and the reason ("Failure to maintain vegetation") is a
- * dimmed line under both. The badge and the reason are hidden from screen
+ * dimmed line under both, right-aligned only where it sits at the end of a
+ * wide `StatusRow` (`.cancelledRowBadge`). The badge and the reason are hidden from screen
  * readers, which hear one sentence instead ("This train terminates at
  * York. Reason: Failure to maintain vegetation."). Capped in width, so a
- * long station name truncates the badge (its `title` keeps the whole
- * headline) rather than squeezing the row's title away. */
+ * long station name wraps inside the badge (or, outside a `StatusRow`, is
+ * truncated there, with the whole headline in its `title`) rather than
+ * squeezing the row's title away. */
 export function CancelledRowBadge({
   cancellation,
   delay = null,
@@ -97,16 +99,16 @@ export function CancelledRowBadge({
   const headline = listCancellationHeadline(cancellation);
   const reason = cancellationReasonLine(cancellation.reason);
   return (
-    <Stack gap={2} align="flex-end" maw="14rem" data-row-cancellation={cancellation.kind}>
+    <Stack gap={2} maw="14rem" className="cancelledRowBadge" data-row-cancellation={cancellation.kind}>
       <VisuallyHidden>{listCancellationSentence(cancellation)}</VisuallyHidden>
-      <Group gap={6} wrap="nowrap" maw="100%">
+      <Group gap={6} maw="100%" className="cancelledRowBadge__line">
         <StateBadge tone="critical" title={headline} aria-hidden>
           {headline}
         </StateBadge>
         {delay}
       </Group>
       {reason !== null && (
-        <Text size="xs" c="dimmed" ta="right" lineClamp={2} aria-hidden data-row-cancellation-reason>
+        <Text size="xs" c="dimmed" lineClamp={2} aria-hidden data-row-cancellation-reason>
           {reason}
         </Text>
       )}
@@ -173,21 +175,21 @@ export function TrackedRowStatusBadge({ status }: { status: TrackedRowStatus }) 
   switch (kind) {
     case 'timetableOnly':
       return (
-        <Group gap={6} wrap="nowrap">
+        <Group gap={6}>
           <ServiceModeBadge mode={status.serviceMode} />
           <StateBadge tone="neutral">Timetabled only</StateBadge>
         </Group>
       );
     case 'completed':
       return (
-        <Group gap={6} wrap="nowrap">
+        <Group gap={6}>
           <StateBadge tone="neutral">Completed</StateBadge>
           {delay}
         </Group>
       );
     case 'partCancelled':
       return (
-        <Group gap={6} wrap="nowrap">
+        <Group gap={6}>
           <JourneyStatusGroupBadge group={kind} />
           {delay}
         </Group>

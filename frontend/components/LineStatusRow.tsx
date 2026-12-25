@@ -32,6 +32,7 @@ export function LineStatusRow({
     <ClickableCard padding="xs" fill>
       <Stack gap={2}>
         <StatusRow
+          titleWidth="8rem"
           title={
             <Box className={classes.name}>
               {colour && <TransitLineSwatch line={colour} />}
