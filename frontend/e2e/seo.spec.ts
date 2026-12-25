@@ -82,6 +82,14 @@ for (const [path, missing, description] of LIVE_PREVIEWS) {
   });
 }
 
+// A train isn't here: its loading skeleton is sent, with a 200, before the
+// page knows (issue #578).
+for (const path of ['/stations/ZZ9', '/lines/nonexistent-line-slug', '/incidents/NO-SUCH-INCIDENT']) {
+  test(`${path} answers 404`, async ({ request }) => {
+    expect((await request.get(path)).status()).toBe(404);
+  });
+}
+
 test('a tracked train, readable only with its owner session, keeps the site-wide preview image', async ({ page }) => {
   // Anonymous, as a chat app unfurls it: the login prompt, never a card.
   await page.goto(`/train/by-id/${testTrackingId(Number(process.env.E2E_TRACKING_ID ?? '1'))}`);

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { brokenWords, cutText, setTextSize } from './narrow';
 
 // The compact search and filters bar (components/ListFilterBar.tsx) beyond
 // /lines (see e2e/lines.spec.ts for that page): /incidents and /trains,
@@ -97,6 +98,79 @@ test.describe('/incidents', () => {
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
   });
+});
+
+// The button that closes the panel stays on screen however short the window,
+// and so does each field once it has focus.
+for (const [name, path, viewport] of [
+  ['/incidents on a laptop', '/incidents', { width: 1366, height: 768 }],
+  ['/incidents on a phone on its side', '/incidents', { width: 844, height: 390 }],
+  ['/incidents on a small phone', '/incidents', { width: 320, height: 568 }],
+  ['/lines on a phone on its side', '/lines', { width: 844, height: 390 }],
+  ['/lines in a short window', '/lines', { width: 1366, height: 490 }],
+] as const) {
+  test(`${name}: the filters' button is on screen and covers no field`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto(path);
+    await page.getByRole('button', { name: 'Filters' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Filters' });
+    const show = dialog.getByRole('button', { name: /^(Show|Close)/ }).last();
+    await expect(show).toBeInViewport({ ratio: 1 });
+
+    const fields = dialog.locator('input:not([type="hidden"]):visible, select:visible');
+    const count = await fields.count();
+    expect(count).toBeGreaterThan(0);
+    const last = fields.nth(count - 1);
+    await last.focus();
+    await expect(show).toBeInViewport({ ratio: 1 });
+    const foot = (await dialog.locator('.listFilterFoot').boundingBox())!;
+    await expect
+      .poll(async () => {
+        const box = (await last.boundingBox())!;
+        return box.y + box.height;
+      })
+      .toBeLessThanOrEqual(foot.y);
+
+    // A chip's radio has no size of its own; its label is what is seen.
+    const chip = dialog.getByRole('radio').last();
+    await chip.focus();
+    await expect
+      .poll(async () => chip.evaluate((el: HTMLInputElement) => el.labels![0]!.getBoundingClientRect().bottom))
+      .toBeLessThanOrEqual(foot.y);
+  });
+}
+
+for (const path of ['/lines', '/incidents']) {
+  test(`${path}: with 200% text on a small phone, the filters don't scroll sideways`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto(path);
+    await setTextSize(page, 200);
+    await page.getByRole('button', { name: 'Filters' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Filters' });
+    await expect(dialog.getByRole('button', { name: /^(Show|Close)/ }).last()).toBeVisible();
+    expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await cutText(dialog.locator('.mantine-Chip-label'))).toEqual([]);
+  });
+}
+
+test('with 200% text on a small phone, a chip that matches nothing stays in sight', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/lines?q=zzzz');
+  await setTextSize(page, 200);
+  await page.getByRole('button', { name: 'Filters' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Filters' });
+  const chip = dialog.getByRole('radio').last();
+  await chip.focus();
+  await page.keyboard.press('Space');
+  await expect(chip).toBeChecked();
+  await expect(dialog.getByText('No lines match these filters.')).toBeAttached();
+  const show = dialog.getByRole('button', { name: 'Close' }).last();
+  await expect(show).toBeInViewport({ ratio: 1 });
+  expect(await brokenWords(dialog.locator('.listFilterFoot'))).toEqual([]);
+  const foot = (await dialog.locator('.listFilterFoot').boundingBox())!;
+  await expect
+    .poll(async () => chip.evaluate((el: HTMLInputElement) => el.labels![0]!.getBoundingClientRect().bottom))
+    .toBeLessThanOrEqual(foot.y);
 });
 
 test.describe('/trains', () => {

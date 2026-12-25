@@ -784,6 +784,7 @@ export function AllLinesTable({
         activeCount={activeFilterCount}
         matchCount={shown}
         onClearFilters={clearPanelFilters}
+        scrollablePanel
       >
         <MultiSelect
           label="Operator"
