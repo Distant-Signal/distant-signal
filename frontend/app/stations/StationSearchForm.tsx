@@ -13,6 +13,7 @@ import { tflStopHref } from '@/lib/tflStops';
 import type { NearbyStation, Suggestion } from '@/lib/types';
 import { LoadingPlaceholder } from '@/components/LoadingPlaceholder';
 import { ButtonSpinner, LoadingText } from '@/components/LoadingText';
+import { FORM_CONTENT_WIDTH } from '@/components/PageColumn';
 import { StationField } from '@/components/StationField';
 import { NearbyStationList } from './NearbyStationList';
 
@@ -152,11 +153,13 @@ export function StationSearchForm() {
 
   return (
     <Stack gap="md">
-      <Group align="end">
+      <Group align="end" maw={FORM_CONTENT_WIDTH}>
         <StationField
           label="Station name or code"
           fieldName="Station"
           placeholder="e.g. Woking or WOK"
+          // Takes the row's spare width, so a long station name fits.
+          flex="1 1 14rem"
           value={crs}
           onChange={handleChange}
           onSuggestionPick={setPicked}

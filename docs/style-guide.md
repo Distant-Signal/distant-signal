@@ -216,10 +216,21 @@ used, rather than as a literal in a component.
 | Width | Use |
 | --- | --- |
 | 1140px | Dashboards and lists (status, lines, trains, stations) |
-| 640px | Single-column flow pages: `<Stack p="lg" maw={640}>` (`/account`, forms) |
-| 480px | Short creation forms: `/groups/new`, `/lines/new`, `/lines/[id]/edit` |
-| 760px | Long reading pages: `READING_PAGE_WIDTH` from `components/LegalPage.tsx`, used by `LegalPage` and `/attribution` |
+| 640px | `form`: forms, settings and short lists (`/account`, `/groups`, `/lines/new`, `/track`) |
+| 600px | `reading`: pages of prose, about 70 characters a line (`LegalPage`, `/attribution`, `/connect-claude`) |
+| 760px | `reference`: prose with tables or code (`/developers`); its text keeps the `reading` width |
 | 280px | Tooltip max width (`DataFreshnessInfo`) |
+
+- A narrow page is a `PageColumn` (`components/PageColumn.tsx`) with one of
+  the three named widths, which include its 20px side padding. Don't write a
+  `maw` on a page, and don't add a width.
+- Every narrow page sits against the left edge of the page container, so its
+  heading is level with every other page's. Never centred.
+- A form on a full-width page (Plan a journey) is capped with
+  `maw={FORM_CONTENT_WIDTH}` (600px: 640px less the padding), so its fields
+  are as wide as those on a `form` page; its results use the full width.
+- Prose on a full-width page (an incident's description) gets
+  `className="ds-measure"`, the same line length.
 
 ### Heading rules
 
@@ -1460,8 +1471,8 @@ filters open), Plan a journey's modes and results, Account, Preferences
 (logged out, logged in and with a pride flag), notifications, a journey,
 the Journeys page, Regular journeys (the list, the new regular journey
 form and a regular journey's day), a group (and the owner's leave and
-delete dialogs), the missed-train sheet's states, the TfL and tram pages
-and an Iarnród Éireann train. Every shot is four images in
+delete dialogs), a group invite, New custom line, Data sources, Developers,
+the missed-train sheet's states, the TfL and tram pages and an Iarnród Éireann train. Every shot is four images in
 `frontend/e2e/visual-baselines/`, named `<shot>-<scheme>-<width>.png`, so
 that directory is the list: `ls frontend/e2e/visual-baselines | wc -l`
 counts them (rather than a number here, which goes stale with every new
@@ -1575,7 +1586,8 @@ Resolved on the style-guide consistency branch (29 Sep 2026):
 - Success is always green ("Ticket saved" was blue).
 - `offline.html` uses the real tokens, brand bar, 8px radius and "4m ago".
 - Credit and contact links go through `TextLink`.
-- 760px is `READING_PAGE_WIDTH`, defined once.
+- 760px was `READING_PAGE_WIDTH`, defined once; now `PAGE_WIDTHS` in
+  `components/PageColumn.tsx`.
 - Pride flag gradients are defined once in `globals.css`.
 
 Wave 1 site polish (9 Oct 2026): sentence case and h1s matching nav

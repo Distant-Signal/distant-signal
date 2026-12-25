@@ -1,4 +1,5 @@
 import { Group, Stack, Text, Title } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import { TrackEmptyState } from '@/components/TrackEmptyState';
 import { groupRoleLabel } from '@/lib/memberLabel';
 import type { Metadata } from 'next';
@@ -54,7 +55,7 @@ export const metadata: Metadata = pageMetadata(METADATA_TITLE, METADATA_DESCRIPT
 /** `/groups` -- list of the current user's groups: name, member count,
  * role badge, "Create group" CTA (spec §6).
  *
- * `maw={640}` on both returns below, on top of the `<main>` width fix: a list of short
+ * The `form` width on both returns below: a list of short
  * name/badge rows stretching the full content
  * width reads as sparse rather than as a deliberate layout, the same
  * "measure" concern typography guidance raises for any list of short
@@ -64,7 +65,7 @@ export default async function GroupsPage() {
 
   if (groups === null) {
     return (
-      <Stack p="lg" gap="md" maw={640}>
+      <PageColumn width="form">
         <Title order={1}>Groups</Title>
         {/* Server-rendered, same as the two already-correct routes
             (app/train/by-id/[trackingId]/page.tsx,
@@ -81,12 +82,12 @@ export default async function GroupsPage() {
           Log in to see your groups
         </LoginControl>
         <AutoOpenLoginPrompt>Log in to see your groups.</AutoOpenLoginPrompt>
-      </Stack>
+      </PageColumn>
     );
   }
 
   return (
-    <Stack p="lg" gap="lg" maw={640}>
+    <PageColumn width="form" gap="lg">
       <Group justify="space-between" align="baseline">
         <Title order={1}>Groups</Title>
         {/* The empty state below has its own, single
@@ -119,7 +120,7 @@ export default async function GroupsPage() {
           ))}
         </Stack>
       )}
-    </Stack>
+    </PageColumn>
   );
 }
 

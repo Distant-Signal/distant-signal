@@ -1,4 +1,5 @@
 import { Alert, Card, List, ListItem, Stack, Text, Title } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import type { Metadata } from 'next';
 import { CopyableLink } from '@/components/CopyableLink';
 import { InfoIcon } from '@/components/InfoIcon';
@@ -45,12 +46,11 @@ function connectorUrl(): string | null {
  * short "this moved" note (`authorize/page.tsx`). With no Distant Signal
  * session involved any more, this page no longer gates on one either: the
  * connector URL is public, and the MCP service itself enforces the login
- * and its access group. `maw={640}`: the same reading width as the other
- * single-column flow pages (/account, /account/deleted). */
+ * and its access group. */
 export default function ConnectClaudePage() {
   const url = connectorUrl();
   return (
-    <Stack p="lg" gap="md" maw={640}>
+    <PageColumn width="reading">
       <Title order={1}>Connect Claude to Distant Signal</Title>
       <Text>
         Ask Claude about UK trains, departures and journeys from inside the Claude app, using your own Claude account.
@@ -125,6 +125,6 @@ export default function ConnectClaudePage() {
         </TextLink>{' '}
         (you&apos;ll need to log in).
       </Text>
-    </Stack>
+    </PageColumn>
   );
 }

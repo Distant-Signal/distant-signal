@@ -1,4 +1,5 @@
-import { Stack, Text, Title } from '@mantine/core';
+import { Text, Title } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import type { Metadata } from 'next';
 import { DataCredits, TRAIN_CREDITS } from '@/components/DataCredits';
 import { RegularJourneyForm } from '@/components/RegularJourneyForm';
@@ -18,7 +19,7 @@ export const metadata: Metadata = { title: 'New regular journey', robots: { inde
 export default async function NewRegularJourneyPage() {
   const session = await getSessionOrLoggedOut();
   return (
-    <Stack p="lg" gap="md" maw={720}>
+    <PageColumn width="form">
       <TextLink href={REGULAR_JOURNEYS_HREF} underline="always">
         Back to regular journeys
       </TextLink>
@@ -29,6 +30,6 @@ export default async function NewRegularJourneyPage() {
         dayOverridesEnabled={session.regularJourneyDayOverridesEnabled}
       />
       <DataCredits credits={TRAIN_CREDITS} />
-    </Stack>
+    </PageColumn>
   );
 }

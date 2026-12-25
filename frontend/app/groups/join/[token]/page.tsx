@@ -1,4 +1,5 @@
-import { Alert, Stack, Text, Title } from '@mantine/core';
+import { Alert, Text, Title } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import type { Metadata } from 'next';
 import {
   getGroup,
@@ -125,10 +126,10 @@ export default async function JoinGroupPage({ params }: { params: Promise<{ toke
 
   if (!isValidInviteToken(token)) {
     return (
-      <Stack p="lg" gap="md">
+      <PageColumn width="form">
         <Title order={1}>Invite link not found</Title>
         <Alert color="red">This invite link is invalid or has expired. Ask the group for a new one.</Alert>
-      </Stack>
+      </PageColumn>
     );
   }
 
@@ -138,10 +139,10 @@ export default async function JoinGroupPage({ params }: { params: Promise<{ toke
   } catch (err) {
     if (err instanceof ApiNotFoundError) {
       return (
-        <Stack p="lg" gap="md">
+        <PageColumn width="form">
           <Title order={1}>Invite link not found</Title>
           <Alert color="red">This invite link is invalid or has expired. Ask the group for a new one.</Alert>
-        </Stack>
+        </PageColumn>
       );
     }
     throw err;
@@ -179,16 +180,16 @@ export default async function JoinGroupPage({ params }: { params: Promise<{ toke
   // someone who already has that access.
   if (alreadyMember) {
     return (
-      <Stack p="lg" gap="md">
+      <PageColumn width="form">
         <Title order={1}>You&apos;re already in {preview.groupName}</Title>
         <Text>No need to join again. You can open the group instead.</Text>
         <ButtonLink href={`/groups/${preview.groupId}`}>Open group</ButtonLink>
-      </Stack>
+      </PageColumn>
     );
   }
 
   return (
-    <Stack p="lg" gap="md">
+    <PageColumn width="form">
       <Title order={1}>Join {preview.groupName}?</Title>
       <Text>
         {preview.memberCount} member{preview.memberCount === 1 ? '' : 's'} already in this group. Joining lets everyone
@@ -202,6 +203,6 @@ export default async function JoinGroupPage({ params }: { params: Promise<{ toke
           Log in to join {preview.groupName}
         </LoginControl>
       )}
-    </Stack>
+    </PageColumn>
   );
 }

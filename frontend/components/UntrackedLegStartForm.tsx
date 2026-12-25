@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Alert, Button, Stack } from '@mantine/core';
 import { LoginControl } from './LoginControl';
+import { FORM_CONTENT_WIDTH } from './PageColumn';
 import { useNeedsLogin } from './useNeedsLogin';
 import {
   newUntrackedLegDraft,
@@ -77,7 +78,7 @@ export function UntrackedLegStartForm({
   }
 
   return (
-    <Stack gap="sm">
+    <Stack gap="sm" maw={FORM_CONTENT_WIDTH}>
       <UntrackedLegFields draft={draft} onChange={setDraft} />
       {error && <Alert color="red">{error}</Alert>}
       {needsLoginState.needsLogin && <LoginControl underline="always">Log in to start a journey</LoginControl>}

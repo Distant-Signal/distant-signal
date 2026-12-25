@@ -19,6 +19,7 @@ import { searchDateBounds } from '@/lib/searchDates';
 import type { TripPlanAdvancedOptions, TripPlanQuery } from '@/lib/tripPlan';
 import type { PlanFormInitial } from '@/lib/tripPlanUrl';
 import { timingMode, type TimingMode } from '@/lib/tripPlanTiming';
+import { FORM_CONTENT_WIDTH } from './PageColumn';
 import { PlanTripAdvancedOptions, advancedOptionErrors } from './PlanTripAdvancedOptions';
 import { operatorName as catalogueOperatorName, type OperatorMode } from '@/lib/plannerOperators';
 import type { PlannerOperatorCatalogue } from '@/lib/types';
@@ -410,7 +411,7 @@ export function PlanTripForm({
   ]);
 
   return (
-    <Stack gap="md">
+    <Stack gap="md" maw={FORM_CONTENT_WIDTH}>
       <RouteShortcutPicker
         shortcuts={routeShortcuts}
         onPick={(origin, destination) => {

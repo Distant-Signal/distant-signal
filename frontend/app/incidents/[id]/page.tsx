@@ -173,7 +173,11 @@ export default async function IncidentDetailPage({ params }: { params: Promise<{
 
       {/* `data-rich-text`: see the identical hook and full rationale on
           `components/DisruptionDetail.tsx`'s sanitized-HTML container. */}
-      <div data-rich-text dangerouslySetInnerHTML={{ __html: sanitizeDescription(incident.description) }} />
+      <div
+        className="ds-measure"
+        data-rich-text
+        dangerouslySetInnerHTML={{ __html: sanitizeDescription(incident.description) }}
+      />
 
       {incident.affectedStations.length > 0 && (
         <Stack gap={4}>

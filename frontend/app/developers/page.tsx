@@ -12,8 +12,8 @@ import {
   Text,
   Title,
 } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import type { Metadata } from 'next';
-import { READING_PAGE_WIDTH } from '@/components/LegalPage';
 import { SectionTitle } from '@/components/SectionTitle';
 import { TextLink } from '@/components/TextLink';
 import { NON_AFFILIATION } from '@/lib/api-types';
@@ -57,7 +57,7 @@ const ME_EXAMPLE = JSON.stringify(
  * reference is `/developers/api`. */
 export default function DevelopersPage() {
   return (
-    <Stack p="lg" gap="lg" maw={READING_PAGE_WIDTH}>
+    <PageColumn width="reference" gap="lg">
       <Title order={1}>Developers</Title>
       <Text>
         Read your own Distant Signal data from something you run yourself, such as a script, a home dashboard or a phone
@@ -168,6 +168,6 @@ export default function DevelopersPage() {
         <SectionTitle id="unofficial-heading">Independent and unofficial</SectionTitle>
         <Text size="sm">{NON_AFFILIATION}</Text>
       </Stack>
-    </Stack>
+    </PageColumn>
   );
 }

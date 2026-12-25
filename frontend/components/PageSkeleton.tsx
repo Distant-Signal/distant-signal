@@ -40,7 +40,7 @@ export function PageSkeleton({
   label: string;
   /** The page's own `Stack` gap, so its blocks start where the real ones will. */
   gap?: MantineSpacing;
-  /** The page's own max width, for the 640px and 480px pages. */
+  /** The page's own max width, from `PAGE_WIDTHS`, for a narrow page. */
   maw?: number;
   children: ReactNode;
 }) {

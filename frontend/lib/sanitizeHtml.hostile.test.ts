@@ -64,7 +64,7 @@ it('drops aria attributes from the text but not from the new-tab marker', () => 
 
 /** The new-tab marker the sanitizers add to a link: long, and always the same. */
 const MARKER =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="0.9em" height="0.9em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-icon="external-link"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg><span data-visually-hidden="">(opens in a new tab)</span>';
+  '<span data-external-link-marker="" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="0.9em" height="0.9em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-icon="external-link"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg></span><span data-visually-hidden="">(opens in a new tab)</span>';
 
 it.each(HOSTILE)('sanitizes %s', (html) => {
   const short = (out: string) => out.replaceAll(MARKER, '[marker]');

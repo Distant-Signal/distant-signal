@@ -12,9 +12,9 @@ import {
   Text,
   Title,
 } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import type { Metadata } from 'next';
 import { ApiFieldTable } from '@/components/ApiFieldTable';
-import { READING_PAGE_WIDTH } from '@/components/LegalPage';
 import { SectionTitle } from '@/components/SectionTitle';
 import { TextLink } from '@/components/TextLink';
 import {
@@ -62,7 +62,7 @@ function errorStatuses(): string[] {
 export default function ApiReferencePage() {
   const groups = routeGroups();
   return (
-    <Stack p="lg" gap="lg" maw={READING_PAGE_WIDTH}>
+    <PageColumn width="reference" gap="lg">
       <TextLink href={DEVELOPERS_PATH} underline="always">
         Back to developers
       </TextLink>
@@ -240,6 +240,6 @@ export default function ApiReferencePage() {
           Back to developers
         </TextLink>
       </Text>
-    </Stack>
+    </PageColumn>
   );
 }

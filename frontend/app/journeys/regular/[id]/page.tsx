@@ -1,4 +1,5 @@
 import { Group, Stack, Text, Title } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import { notFound, redirect } from 'next/navigation';
 import { getJourneyTemplate, getSessionOrLoggedOut, ApiNotFoundError, ApiUnauthorizedError } from '@/lib/api';
 import { DeleteJourneyTemplateButton } from '@/components/DeleteJourneyTemplateButton';
@@ -54,10 +55,10 @@ export default async function RegularJourneyPage({ params }: { params: Promise<{
     }
     if (err instanceof ApiUnauthorizedError) {
       return (
-        <Stack p="lg" gap="md">
+        <PageColumn width="form">
           <Title order={1}>Log in to see this regular journey</Title>
           <LoginControl underline="always">Log in to view this regular journey</LoginControl>
-        </Stack>
+        </PageColumn>
       );
     }
     throw err;
@@ -86,7 +87,7 @@ export default async function RegularJourneyPage({ params }: { params: Promise<{
     usual: usualTrainSummary(item.usualItinerary, (code) => names.get(code)),
   }));
   return (
-    <Stack p="lg" gap="md">
+    <PageColumn width="form">
       <TextLink href={REGULAR_JOURNEYS_HREF} underline="always">
         Back to regular journeys
       </TextLink>
@@ -138,6 +139,6 @@ export default async function RegularJourneyPage({ params }: { params: Promise<{
         </Stack>
       )}
       <EditJourneyTemplateForm template={template} />
-    </Stack>
+    </PageColumn>
   );
 }

@@ -1,4 +1,5 @@
-import { Stack, Text, Title } from '@mantine/core';
+import { Text, Title } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import type { Metadata } from 'next';
 import { TextLink } from '@/components/TextLink';
 
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
  * the session is gone by now, so there is nothing to look up. */
 export default function AccountDeletedPage() {
   return (
-    <Stack p="lg" gap="md" maw={640}>
+    <PageColumn width="form">
       <Title order={1}>Your account has been deleted</Title>
       <Text>
         Your Distant Signal account and all of its data have been deleted, and you have been logged out everywhere.
@@ -21,6 +22,6 @@ export default function AccountDeletedPage() {
         Your login account (or Discord login) is separate and still exists. Close it there if you want it gone too.
       </Text>
       <TextLink href="/">Back to the home page</TextLink>
-    </Stack>
+    </PageColumn>
   );
 }

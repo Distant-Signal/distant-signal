@@ -153,7 +153,7 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
   }
 
   return (
-    <Stack gap="sm" maw={480}>
+    <Stack gap="sm">
       {/* What a custom line actually is, rendered here once rather than
           duplicated across `app/lines/new/page.tsx` and
           `app/lines/[id]/edit/page.tsx`, since both mount this form
@@ -265,6 +265,9 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
         // colour is always measured against the page background it was
         // actually chosen for.
         variant="transparent"
+        // Against the left edge, level with the fields, like a text link.
+        className="ds-self-start"
+        px={0}
         // Mantine `Button variant="subtle"`'s default text
         // colour measured near-white on this app's near-white dark
         // background -- effectively invisible as a link. Pinned to the
@@ -304,7 +307,7 @@ export function CustomLineForm({ existingLine, cancelHref }: { existingLine?: Cu
       {cancelHref ? (
         // Paired actions sit on one right-aligned row so the secondary
         // reads as a peer of the primary rather than an afterthought
-        // beneath a 480px-wide button. Cancel is a `ButtonLink`: one
+        // beneath a full-width button. Cancel is a `ButtonLink`: one
         // `<a>` drawn as a button, not a `<button>` nested in a link.
         <Group justify="flex-end">
           <ButtonLink href={cancelHref} variant="default">

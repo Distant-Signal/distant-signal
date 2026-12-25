@@ -12,7 +12,7 @@ export function visibleText(element: Element): string {
   clone.querySelectorAll(VISUALLY_HIDDEN).forEach((node) => node.remove());
   // The new-tab icon's own leading space is spacing for the icon, not part
   // of the wording: "Licence v3.0 [icon]." reads as "Licence v3.0.".
-  clone.querySelectorAll('svg[data-icon="external-link"]').forEach((icon) => {
+  clone.querySelectorAll('[data-external-link-marker]').forEach((icon) => {
     const before = icon.previousSibling;
     if (before?.nodeType === 3 && before.textContent === ' ') before.remove();
   });

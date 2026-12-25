@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Alert, Button, Card, Group, SegmentedControl, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { AddJourneyLegButton } from './AddJourneyLegButton';
+import { FORM_CONTENT_WIDTH } from './PageColumn';
 import { PlanTripFlow } from './PlanTripFlow';
 import { TrackTrainForm } from './TrackTrainForm';
 import { UntrackedLegStartForm, type UntrackedLegOrigin } from './UntrackedLegStartForm';
@@ -187,6 +188,7 @@ export function JourneyCreationFlow({
             CSS shows. */}
         <SegmentedControl
           className="ds-entry-mode-control"
+          maw={FORM_CONTENT_WIDTH}
           aria-labelledby={entryModeLabelId}
           value={entryMode}
           onChange={(value) => changeEntryMode(value)}

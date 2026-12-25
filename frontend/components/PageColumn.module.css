@@ -1,0 +1,6 @@
+/* Prose in a `reference` page, whose tables and code need more room than
+   text should have. `.ds-measure` (app/globals.css) is the same cap for a
+   block of prose on a full-width page. */
+.reference :is(p, li) {
+  max-width: var(--ds-measure);
+}

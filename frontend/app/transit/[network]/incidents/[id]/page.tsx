@@ -120,9 +120,13 @@ export default async function TransitIncidentPage({ params }: Params) {
       )}
 
       {/* Plain text as published: React renders it as text, never HTML. */}
-      {situation.description && situation.description !== situation.summary && <Text>{situation.description}</Text>}
+      {situation.description && situation.description !== situation.summary && (
+        <Text className="ds-measure">{situation.description}</Text>
+      )}
       {situation.advice.map((advice) => (
-        <Text key={advice}>{advice}</Text>
+        <Text className="ds-measure" key={advice}>
+          {advice}
+        </Text>
       ))}
       {infoUrl && (
         // The feed's link, so only a web address (never `javascript:`).

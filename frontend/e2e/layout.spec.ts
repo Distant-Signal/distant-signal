@@ -74,6 +74,78 @@ async function expectMainMatchesNavWidth(page: Page) {
   expect(mainBox.x, 'main left edge should equal the nav Container left edge').toBeCloseTo(navBox.x, 0);
 }
 
+test.describe('narrow pages start at the left edge of the page container (desktop 1440x900)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  const textLeft = (page: Page) =>
+    page.locator('main h1').evaluate((heading) => Math.round(heading.getBoundingClientRect().left));
+
+  for (const [path, width] of [
+    ['/lines/new', 'form'],
+    ['/groups/new', 'form'],
+    ['/track', 'form'],
+    ['/account/preferences', 'form'],
+    ['/attribution', 'reading'],
+    ['/connect-claude', 'reading'],
+    ['/developers', 'reference'],
+  ] as const) {
+    test(path, async ({ page }) => {
+      await page.goto('/status');
+      const left = await textLeft(page);
+      await page.goto(path);
+      await expect(page.locator(`main [data-page-width="${width}"]`)).toHaveCount(1);
+      expect(await textLeft(page)).toBe(left);
+    });
+  }
+});
+
+test('a full stop after an outside link stays on the line of its icon', async ({ page }) => {
+  await page.goto('/attribution');
+  let checked = 0;
+  // Widths a few pixels apart, so that some line ends at almost every link.
+  for (let width = 320; width <= 660; width += 10) {
+    await page.setViewportSize({ width, height: 900 });
+    const result = await page.locator('main a [data-external-link-marker]').evaluateAll((markers) => {
+      const alone: string[] = [];
+      let count = 0;
+      for (const marker of markers) {
+        const link = marker.closest('a')!;
+        const after = link.nextSibling;
+        if (!(after instanceof Text) || !/^[.,)]/.test(after.data)) continue;
+        count += 1;
+        const range = document.createRange();
+        range.setStart(after, 0);
+        range.setEnd(after, 1);
+        const icon = marker.querySelector('svg')!.getBoundingClientRect();
+        if (range.getBoundingClientRect().top > icon.bottom) alone.push(link.textContent);
+      }
+      return { alone, count };
+    });
+    expect(result.alone, `at ${width}px`).toEqual([]);
+    checked += result.count;
+  }
+  expect(checked).toBeGreaterThan(0);
+});
+
+test('a reading page has about 70 characters a line', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/privacy');
+  // Characters over lines, for the paragraphs of body text long enough for
+  // the short last line not to matter.
+  const perLine = await page.locator('main p').evaluateAll((paragraphs) =>
+    paragraphs
+      .filter((p) => p.textContent.length > 250 && getComputedStyle(p).fontSize === '16px')
+      .map((p) => {
+        const lines = p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight);
+        return p.textContent.length / (lines - 0.5);
+      }),
+  );
+  expect(perLine.length).toBeGreaterThan(0);
+  const average = perLine.reduce((sum, value) => sum + value, 0) / perLine.length;
+  expect(average).toBeGreaterThan(62);
+  expect(average).toBeLessThan(80);
+});
+
 test.describe('<main> width matches the nav Container (desktop 1440x900)', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 

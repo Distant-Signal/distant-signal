@@ -214,10 +214,14 @@ function appendExternalLinkMarker(anchor: Element): void {
     for (const [name, value] of Object.entries(attrs)) shape.setAttribute(name, value);
     svg.appendChild(shape);
   }
+  const marker = doc.createElement('span');
+  marker.setAttribute('data-external-link-marker', '');
+  marker.setAttribute('aria-hidden', 'true');
+  marker.append(svg);
   const hidden = doc.createElement('span');
   hidden.setAttribute('data-visually-hidden', '');
   hidden.textContent = '(opens in a new tab)';
-  anchor.append(doc.createTextNode(' '), svg, hidden);
+  anchor.append(doc.createTextNode(' '), marker, hidden);
 }
 
 const EXTERNAL_LINK_SVG_ATTRS: Record<string, string> = {

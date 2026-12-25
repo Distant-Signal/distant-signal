@@ -1,4 +1,5 @@
-import { Stack, Text, Title } from '@mantine/core';
+import { Text, Title } from '@mantine/core';
+import { PageColumn } from '@/components/PageColumn';
 import type { Metadata } from 'next';
 import { TextLink } from '@/components/TextLink';
 
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
  * lands on this short note instead of a bare 404. */
 export default function ConnectClaudeAuthorizeRetiredPage() {
   return (
-    <Stack p="lg" gap="md" maw={640}>
+    <PageColumn width="reading">
       <Title order={1}>This connection link has expired</Title>
       <Text>
         Claude connections no longer go through this page. Start again from Claude: add or reconnect the Distant Signal
@@ -23,6 +24,6 @@ export default function ConnectClaudeAuthorizeRetiredPage() {
       <TextLink href="/connect-claude" underline="always">
         How to connect Claude
       </TextLink>
-    </Stack>
+    </PageColumn>
   );
 }

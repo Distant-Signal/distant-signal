@@ -49,6 +49,7 @@ const testTrackingId = (id: number) => `t_${id.toString(16).padStart(32, '0')}`;
 const testLegId = (id: number) => `l_${id.toString(16).padStart(32, '0')}`;
 // The seed's group, with trains and journeys shared into it by both users.
 const GROUP_ID = process.env.E2E_GROUP_ID ?? 'fixture-group-1';
+const GROUP_INVITE_TOKEN = process.env.E2E_GROUP_INVITE_TOKEN ?? 'fixture-invite-token-123456789';
 
 // The seed's `fixture-miss` user (seed.sql, "The missed-train flow and the
 // group dialogs"): journey 900401 with a finished leg inside its miss
@@ -81,6 +82,12 @@ const PAGES: [name: string, path: string][] = [
   ['status', '/status'],
   ['lines', '/lines'],
   ['line', `/lines/${REAL_LINE_ID}`],
+  // One page at each of `PageColumn`'s widths, and one a visitor arrives at
+  // from an invite: a form, prose, and prose with tables and code.
+  ['line-new', '/lines/new'],
+  ['group-join', `/groups/join/${GROUP_INVITE_TOKEN}`],
+  ['attribution', '/attribution'],
+  ['developers', '/developers'],
   ['stations', '/stations'],
   ['station', `/stations/${REAL_STATION_CRS}`],
   // The station board, departures and arrivals: the seed's rows are an hour
