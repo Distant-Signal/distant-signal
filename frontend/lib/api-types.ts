@@ -419,7 +419,14 @@ skippedStations?: Array<string>,
  * the CIF-picker and manual-entry paths have no platform signal at
  * all, and an older frontend build omits the fields entirely.
  */
-platform?: string | null, plannedPlatform?: string | null, } | { "mode": "knownTrain", trainUid: string, serviceDate: string, originCrs?: string | null, destinationCrs?: string | null, } | { "mode": "window", originCrs: string, destinationCrs: string, serviceDate: string, departWindow?: TimeWindow, arriveWindow?: TimeWindow, } | { "mode": "untracked" } & UntrackedLegRequest;
+platform?: string | null, plannedPlatform?: string | null, } | { "mode": "knownTrain", trainUid: string, serviceDate: string, originCrs?: string | null, destinationCrs?: string | null, 
+/**
+ * The timetabled times of the calls picked, as the train's row
+ * showed them, for a train that calls twice at a station (additive,
+ * 2026-12-24; `data::booked_call`). Either alone will do; both need
+ * `originCrs` and `destinationCrs`.
+ */
+bookedDeparture?: string | null, bookedArrival?: string | null, } | { "mode": "window", originCrs: string, destinationCrs: string, serviceDate: string, departWindow?: TimeWindow, arriveWindow?: TimeWindow, } | { "mode": "untracked" } & UntrackedLegRequest;
 
 export type CreateJourneyRequest = { customName?: string | null, leg: CreateJourneyLegRequest, };
 
@@ -849,7 +856,12 @@ export type DeletedJourneyLeg = { serviceDate?: string | null, originCrs?: strin
 /**
  * Kept since 2026-11-11 (DS-474), for "Save again".
  */
-plannedArrival?: string | null, originStopId?: string | null, destinationStopId?: string | null, };
+plannedArrival?: string | null, originStopId?: string | null, destinationStopId?: string | null, 
+/**
+ * The timetabled times of the calls picked (kept since 2026-12-24), for
+ * "Save again".
+ */
+bookedDeparture?: string | null, bookedArrival?: string | null, };
 
 /**
  * `delegated_deletions.summary`: the journey a connected app or (Recently
@@ -1001,9 +1013,9 @@ export type GroupIdentityResponse = { id: string, name: string, };
 
 /**
  * A shared journey's display shape for `GET /groups/{id}/journeys` --
- * `GroupTrain`'s direct analogue, one level up. Carries the FIRST leg's
- * identity/live-status fields (Judgment Call 2 in this feature's plan) so
- * the group page can render something useful without duplicating a
+ * `GroupTrain`'s direct analogue, one level up. Carries the current leg's
+ * identity/live-status fields (`data::current_leg`) so the group page can
+ * render something useful without duplicating a
  * worst-status-across-legs rollup that belongs to the journey's own
  * detail page instead. `legCount` lets the row at least signal "there's
  * more" for a multi-leg journey once Phase 2 ships.
@@ -1066,9 +1078,12 @@ trackingPhase: TrackingPhase | null,
 firstReportExpectedAt: string | null, 
 /**
  * The summarised leg's kind: `train` or `untracked`. The row
- * summarises the journey's first train leg, else its first leg, so
- * `untracked` means the journey has no train legs. Additive
- * (2026-10-20).
+ * summarises the journey's current leg (since 2026-12-25; before, its
+ * first train leg, else its first leg): the earliest leg that isn't
+ * over, else the last. A walk or a Tube ride before the first train is
+ * left out, unlike on `GET /Journeys/mine`, so the row shows that train.
+ * `untracked` is one after a train, or in a journey with no train leg.
+ * Additive (2026-10-20).
  */
 kind: JourneyLegKind, 
 /**
@@ -1126,7 +1141,7 @@ arrivedAtDestination: boolean,
 arrivedAt: string | null, 
 /**
  * The service date of the leg the row summarises (additive,
- * 2026-12-24): the journey's first train leg, else its first leg. For
+ * 2026-12-24): the journey's current leg (see `kind`). For
  * a leg with a train it is the date that train runs under, which for
  * one running past midnight is the day it started. `serviceDate` is
  * the journey's first leg's date, which can be earlier. An earlier
@@ -1606,7 +1621,13 @@ originStopId?: string | null, destinationStopId?: string | null,
  * absent, so older bodies hash as before):
  * `journeys::attach_leg_timetable`.
  */
-transitNetwork?: string | null, transitLineId?: string | null, headsign?: string | null, };
+transitNetwork?: string | null, transitLineId?: string | null, headsign?: string | null, 
+/**
+ * A train leg's timetabled times at the calls picked, from the plan
+ * (additive, 2026-12-24; `data::booked_call`). Skipped when absent, so a
+ * body without them hashes as before.
+ */
+bookedDeparture?: string | null, bookedArrival?: string | null, };
 
 export type ItineraryLegResponse = { legId: number, legPublicId: string, 
 /**
@@ -1808,11 +1829,26 @@ arrivedAtDestination: boolean,
  */
 arrivedAt: string | null, 
 /**
+ * Which of the train's calls the leg boards and ends at (additive,
+ * 2026-12-24), when the train calls twice at either station: the calls
+ * picked, else the ones `data::leg_visit` chooses. `arrivedAt` and
+ * `connection` are about these. `null` when the stations already say
+ * which calls, and with no train or no calls of it held.
+ */
+calls: LegCalls | null, 
+/**
  * `null` when the leg has no matched train yet, or no known
  * origin/destination to check against (nothing to report -- not
  * "checked and clean"). See `station_skip.rs` and this plan's §5.2.
  */
 legSkip: LegSkipResponse | null, 
+/**
+ * Which of the leg's two stops only an early, unconfirmed report says
+ * the train will not call at. Show it on the leg; it opens no break and
+ * sends nothing. Left out when neither, once confirmed (`legSkip` or a
+ * break then says so), and while the setting is off (the default).
+ */
+unconfirmedSkip?: LegSkipResponse, 
 /**
  * `train` or `untracked` (spec 2026-10-20 §2.4). Read this before
  * treating `trackedTrainState: null` as "needs a train": an untracked
@@ -1887,8 +1923,8 @@ export type JourneyLegKind = "train" | "untracked";
  * `GET /Journeys/{id}` detail (`routes::journeys::JourneyDetailResponse`),
  * mirroring `TrackedTrainListItem`'s own "list is lighter than detail"
  * split. This surfaces a single leg's fields directly, not a nested array
- * -- the "current leg" (the earliest leg that isn't already `completed`,
- * or the journey's LAST leg if every leg is `completed`). A genuine
+ * -- the "current leg" (`data::current_leg`: the earliest leg that isn't
+ * over, or the journey's LAST leg if every leg is). A genuine
  * multi-leg rollup (design doc §3's "worst status across legs" idiom) is a
  * later phase's job.
  */
@@ -1992,7 +2028,10 @@ trackingPhase: TrackingPhase | null, firstReportExpectedAt: string | null,
  * with no train picked, are over and have started. A train leg is over
  * once its train is `completed` or has reached the leg's destination
  * per `travel_order::train_arrived_sql`; an untracked leg once its
- * planned arrival has passed.
+ * planned arrival has passed. A leg the traveller has arrived on
+ * (`arrivedAtDestination` on `GET /Journeys/{id}`) has started and is
+ * over, and is not cancelled, whatever its train did next (since
+ * 2026-12-25).
  */
 trainLegCount: number, 
 /**
@@ -2014,7 +2053,8 @@ departsAt: string | null, cancelledLegCount: number, unmatchedLegCount: number, 
  * The delay at the journey's final arrival: the last train leg's
  * public delay at its own destination. A journey is on time or late
  * by this, not by an earlier leg. `None` when not known, when the
- * journey has no train leg, or when that train is cancelled.
+ * journey has no train leg, or when that train was cancelled before the
+ * traveller arrived on it (since 2026-12-25; before, whenever it was).
  */
 finalArrivalDelayMinutes: number | null, finalArrivalDelayProvisional: boolean, 
 /**
@@ -2532,6 +2572,13 @@ departure: string, basis: LeaveByBasis, };
  * What a leave-by is timed from.
  */
 export type LeaveByBasis = "booked" | "suggestion" | "usual" | "closest";
+
+/**
+ * The calls a leg boards and ends at, on a train that calls twice at either
+ * of its stations: positions in the leg's `trackedTrainState.journeyStops`
+ * (from 0) and those calls' timetabled times.
+ */
+export type LegCalls = { boardStop: number, alightStop: number, departure: string | null, arrival: string | null, };
 
 /**
  * One row of `GET .../legs/{legId}/candidates`: the shared calling-point
@@ -3270,7 +3317,14 @@ export type NearbyStation = { code: string, name: string, distanceKm: number, };
  * own doc comment for the full explanation; this plan's `wire_format_tests`
  * step below reproduces that same regression test against this enum).
  */
-export type NewJourneyLegRequest = { "mode": "knownTrain", trainUid: string, serviceDate: string, originCrs?: string | null, destinationCrs?: string | null, } | { "mode": "window", originCrs: string, destinationCrs: string, serviceDate: string, departWindow?: TimeWindow, arriveWindow?: TimeWindow, filters?: LegSearchFilters | null, } | { "mode": "untracked" } & UntrackedLegRequest;
+export type NewJourneyLegRequest = { "mode": "knownTrain", trainUid: string, serviceDate: string, originCrs?: string | null, destinationCrs?: string | null, 
+/**
+ * The timetabled times of the calls picked, as the train's row
+ * showed them, for a train that calls twice at a station (additive,
+ * 2026-12-24; `data::booked_call`). Either alone will do; both need
+ * `originCrs` and `destinationCrs`.
+ */
+bookedDeparture?: string | null, bookedArrival?: string | null, } | { "mode": "window", originCrs: string, destinationCrs: string, serviceDate: string, departWindow?: TimeWindow, arriveWindow?: TimeWindow, filters?: LegSearchFilters | null, } | { "mode": "untracked" } & UntrackedLegRequest;
 
 /**
  * One date a template passes over before its next date.
@@ -4793,9 +4847,12 @@ trackingPhase: TrackingPhase | null,
 firstReportExpectedAt: string | null, 
 /**
  * The summarised leg's kind: `train` or `untracked`. The row
- * summarises the journey's first train leg, else its first leg, so
- * `untracked` means the journey has no train legs. Additive
- * (2026-10-20).
+ * summarises the journey's current leg (since 2026-12-25; before, its
+ * first train leg, else its first leg): the earliest leg that isn't
+ * over, else the last. A walk or a Tube ride before the first train is
+ * left out, unlike on `GET /Journeys/mine`, so the row shows that train.
+ * `untracked` is one after a train, or in a journey with no train leg.
+ * Additive (2026-10-20).
  */
 kind: JourneyLegKind, 
 /**
@@ -4853,7 +4910,7 @@ arrivedAtDestination: boolean,
 arrivedAt: string | null, 
 /**
  * The service date of the leg the row summarises (additive,
- * 2026-12-24): the journey's first train leg, else its first leg. For
+ * 2026-12-24): the journey's current leg (see `kind`). For
  * a leg with a train it is the date that train runs under, which for
  * one running past midnight is the day it started. `serviceDate` is
  * the journey's first leg's date, which can be earlier. An earlier
@@ -5039,9 +5096,10 @@ departures: Array<StationBoardDeparture>,
  */
 arrivals?: Array<StationBoardArrival>, 
 /**
- * More rows are still to come after the `limit` rows served, in the
- * window asked for (the board's rows after the last one shown). A
- * larger `limit` (at most 30) shows more of them; there is no cursor.
+ * More rows are on the board than the `limit` served, in the window
+ * asked for: upcoming ones after the last one shown, or late ones left
+ * out to make room for those. A larger `limit` (at most 30) shows more
+ * of them; there is no cursor.
  */
 hasMore: boolean, 
 /**

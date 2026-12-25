@@ -84,6 +84,8 @@ type DayRow = Pick<TrackedTrainRowInput, 'serviceDate' | 'status' | 'travelled' 
    * many legs there are. */
   kind?: JourneyListItem['kind'];
   legCount?: number;
+  /** On a journey row whose leg is untracked: its state by the clock. */
+  untrackedStatus?: UntrackedStatus | null;
 };
 
 /** Whether a row's day is over. Its date having passed is not enough: a
@@ -98,12 +100,16 @@ type DayRow = Pick<TrackedTrainRowInput, 'serviceDate' | 'status' | 'travelled' 
  *   a train still to come, and the api ends it by its last leg's date.
  * - A shared row has no `travelled`. Yesterday's stays open while its train
  *   is reported running and its passenger has not arrived; one that has not
- *   reported yet can't be told from one that never will, and is over. */
+ *   reported yet can't be told from one that never will, and is over.
+ *   Yesterday's untracked leg goes by its own clock state, so a walk past
+ *   midnight stays open until it is done. */
 function dayIsOver(row: DayRow, today: string): boolean {
   if (row.serviceDate >= today) return false;
   const yesterdays = row.serviceDate === addCalendarDays(today, -1);
   if (row.travelled === undefined) {
-    return !(yesterdays && row.status === 'en_route' && !row.arrivedAtDestination);
+    const running = row.status === 'en_route' && !row.arrivedAtDestination;
+    const untrackedOpen = row.untrackedStatus === 'planned' || row.untrackedStatus === 'inProgress';
+    return !(yesterdays && (running || untrackedOpen));
   }
   const unpicked = row.kind !== 'untracked' && row.resolutionStatus === null;
   if (row.travelled || row.status === 'cancelled' || unpicked) return true;
@@ -171,7 +177,10 @@ export function trackedTrainRowStatus(train: TrackedTrainRowInput, today: string
   }
   const cancelled = train.status === 'cancelled';
   // The passenger's own trip is done once they arrive, however far the train
-  // still runs, as the api counts `finishedLegCount` for a Journeys row.
+  // still runs. The api's `finishedLegCount` for a Journeys row also counts a
+  // train cancelled after they got off; here that still reads as cancelled. A
+  // completed train that was cut short before their stop reads as completed
+  // (both #423).
   const arrived = train.status === 'completed' || (!cancelled && (train.arrivedAtDestination ?? false));
   // Wholly or partly cancelled by the api's own `cancellation` (DS-181),
   // else by the status alone, as before.
@@ -263,7 +272,10 @@ export function viewerCanPickGroupJourneyTrain(journey: Pick<GroupJourney, 'adde
 }
 
 /** A journey shared into a group (`GroupJourney`), which carries one leg:
- * the first train leg, else the first leg. Read by the same rule as a lone
+ * the leg the traveller is on now (the api picks it: the earliest leg that
+ * isn't over, else the last), so a walk between two trains reads as a walk.
+ * On a walk before their first train it is already that train's leg, unlike
+ * on their own Journeys list. Read by the same rule as a lone
  * train (that leg as a one-leg journey), so a group row says what the
  * owner's own Track list says for the same state. "Needs a train picked"
  * asks only the owner or a follower (`viewerCanPickGroupJourneyTrain`);
