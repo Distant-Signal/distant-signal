@@ -546,17 +546,6 @@ describe('IncidentSearchForm', () => {
     await searchSettled();
   });
 
-  it('pads the operator and line filter clear buttons to the 24px touch-target floor', async () => {
-    fetchMock.mockReturnValue(okResponse({ results: [], nextCursor: null, total: null }));
-    renderWithMantine(
-      <IncidentSearchForm lines={TEST_LINES} tocs={TEST_TOCS} initialOperator="SW" initialLine="south-western" />,
-    );
-    await searchSettled();
-    openFilters();
-    expect(screen.getByLabelText('Clear operator filter').className).toContain('iconHitArea24');
-    expect(screen.getByLabelText('Clear line filter').className).toContain('iconHitArea24');
-  });
-
   it('Clear filters goes back to the last 30 days and nothing else set', async () => {
     fetchMock.mockReturnValue(okResponse({ results: [], nextCursor: null, total: 0 }));
     renderWithMantine(

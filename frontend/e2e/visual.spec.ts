@@ -619,7 +619,7 @@ for (const scheme of SCHEMES) {
       }
 
       // Preferences with a pride flag saved: the page and nav stripes, the
-      // gradient site name, the sparkles around the wordmark and the
+      // line under the site name, the sparkles around the wordmark and the
       // picker's preview. Sparkles float, so this relies on the reduced
       // motion above holding them still and visible.
       test('preferences-pride', async ({ page }) => {

@@ -21,6 +21,7 @@ import {
   useMantineTheme,
 } from '@mantine/core';
 import { useDisclosure, useMediaQuery, useReducedMotion } from '@mantine/hooks';
+import { tokens } from '@/lib/theme';
 
 /** Feather `search`, 16px, decorative. */
 export function SearchIcon() {
@@ -261,7 +262,9 @@ export function ListFilterBar({
           pending ? <Loader size={14} aria-hidden="true" data-testid="list-filter-pending" /> : <SearchIcon />
         }
         rightSection={
-          query ? <CloseButton size="sm" aria-label="Clear search" onClick={() => onQueryChange?.('')} /> : undefined
+          query ? (
+            <CloseButton size={tokens.iconButton.clear} aria-label="Clear search" onClick={() => onQueryChange?.('')} />
+          ) : undefined
         }
         flex="1 1 auto"
         miw={0}

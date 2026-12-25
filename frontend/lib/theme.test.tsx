@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { render } from '@testing-library/react';
-import { MantineProvider, DEFAULT_THEME, mergeThemeOverrides, type MantineTheme } from '@mantine/core';
+import { render, screen } from '@testing-library/react';
+import { MantineProvider, Select, DEFAULT_THEME, mergeThemeOverrides, type MantineTheme } from '@mantine/core';
 import { theme } from './theme';
 
 // The real merged theme the provider actually resolves `variantColorResolver`
@@ -131,5 +131,16 @@ describe('theme', () => {
     expect(theme.components?.Tooltip?.defaultProps).toEqual({
       events: { hover: true, focus: true, touch: false },
     });
+  });
+
+  // Mantine sizes it from the field: 22px in a default one, under WCAG
+  // 2.5.8's 24px. e2e/clear-buttons.spec.ts measures the rendered boxes.
+  it("sizes a clearable field's clear button at 24px", () => {
+    render(
+      <MantineProvider theme={theme}>
+        <Select data={['SW']} value="SW" clearable clearButtonProps={{ 'aria-label': 'Clear operator' }} />
+      </MantineProvider>,
+    );
+    expect(screen.getByLabelText('Clear operator').style.getPropertyValue('--cb-size')).toContain('1.5rem');
   });
 });
