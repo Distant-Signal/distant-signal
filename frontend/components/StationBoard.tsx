@@ -313,7 +313,7 @@ export function StationBoard({
                 defaultValue={operator ?? ''}
                 classNames={{ root: classes.filterField, input: classes.filterControl }}
               />
-              <Button type="submit" variant="default" className={classes.filterControl}>
+              <Button type="submit" variant="default" flex="none" className={classes.filterControl}>
                 Show
               </Button>
             </Group>

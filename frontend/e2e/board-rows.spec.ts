@@ -1,6 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import { BOARD_STATION_CRS, gotoOk } from './a11y-helpers';
-import { brokenWords, clippedOrOverflowing, cutText, outsideRow, PHONE_WIDTHS, setTextSize, withText } from './narrow';
+import {
+  brokenWords,
+  clippedOrOverflowing,
+  cutButtons,
+  cutText,
+  outsideRow,
+  PHONE_WIDTHS,
+  setTextSize,
+  withText,
+} from './narrow';
 
 // Every kind of board on small phones: a row wraps a long destination or
 // detail, it doesn't cut it, and it doesn't break inside a word; with larger
@@ -40,6 +49,9 @@ const BOARDS: { name: string; path: string; row: string; whole?: string }[] = [
 /** Two long words and two names: longer than any row's first line. */
 const LONG_NAME = 'Wolverhampton and Edinburgh Waverley';
 
+/** An operator's name longer than any in the seed. */
+const LONG_OPERATOR = 'London North Eastern Railway and Partners';
+
 async function openBoard(page: Page, { path, row, whole = row }: (typeof BOARDS)[number]) {
   await gotoOk(page, path);
   const rows = page.locator(row).filter({ visible: true });
@@ -64,6 +76,23 @@ for (const width of PHONE_WIDTHS) {
         await withText(rows.locator('[data-destination]'), LONG_NAME, check);
       });
     }
+  });
+}
+
+// The operator filter's select is as wide as its longest option, and it is
+// the select that gives way to "Show", not the other way round.
+for (const width of PHONE_WIDTHS) {
+  test(`a long operator name leaves the filter's button whole at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await gotoOk(page, `/stations/${BOARD_STATION_CRS}`);
+    const show = page.locator('#board').getByRole('button', { name: 'Show', exact: true });
+    await expect(show).toBeVisible();
+    await withText(page.locator('#board select[name="operator"] option').last(), LONG_OPERATOR, async () => {
+      const buttons = page.locator('main .mantine-Button-root');
+      expect(await brokenWords(buttons)).toEqual([]);
+      expect(await cutButtons(buttons)).toEqual([]);
+      expect(await clippedOrOverflowing(page)).toEqual([]);
+    });
   });
 }
 

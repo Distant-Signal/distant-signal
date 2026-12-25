@@ -373,6 +373,10 @@ used, rather than as a literal in a component.
   A page's one anonymous action, `LoginControl`'s button variant, is 44px
   (`tokens.button.touch`), the same touch target as the page-action icon
   buttons.
+  Give a taller button `mih`, never `h`: in large text a label wraps, and the
+  button has to grow with it. A short button beside flexible content (a select
+  or a long name, in a row that doesn't wrap) needs `flex="none"`, or the
+  content squeezes it and its label breaks inside a word.
 - **StatusBadge**: filled, sentence case ("Part suspended"), 12px/700, in its
   severity group's hue. Fill and label come from `--ds-status-badge-<group>-*`
   (`statusBadgeColors`), not `autoContrast`: black text on a red, blue, gray

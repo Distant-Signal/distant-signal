@@ -56,8 +56,11 @@ export function PendingDeleteToasts() {
       >
         {pending.map((item) => (
           <Paper key={item.key} withBorder shadow="md" p="sm" radius="md" data-pending-delete={item.key}>
-            <Group gap="md" wrap="nowrap" justify="space-between">
-              <Text size="sm">{item.message}</Text>
+            <Group gap="md" justify="space-between">
+              {/* "Undo" goes below only when 8rem of text doesn't fit beside it. */}
+              <Text size="sm" flex="1 1 8rem">
+                {item.message}
+              </Text>
               <Button
                 size="xs"
                 variant="light"

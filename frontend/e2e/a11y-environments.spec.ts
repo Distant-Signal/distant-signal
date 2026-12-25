@@ -1,6 +1,15 @@
-import { expect, test } from '@playwright/test';
-import { CORE_ROUTES, expectNoViolations, gotoOk } from './a11y-helpers';
-import { clippedOrOverflowing } from './narrow';
+import { expect, test, type Page } from '@playwright/test';
+import { testPublicId } from '../test/apiDefaults';
+import {
+  CORE_LOGGED_IN_ROUTES,
+  CORE_ROUTES,
+  expectNoViolations,
+  gotoOk,
+  SESSION_COOKIE,
+  sessionState,
+} from './a11y-helpers';
+import { logInAs, MISS_SESSION_COOKIE, PAIR_GROUP } from './missFixtures';
+import { clippedOrOverflowing, largeTextProblems, setTextSize } from './narrow';
 
 // Accessibility under user-environment settings that change what renders:
 // a 320px-wide viewport (WCAG 1.4.10 reflow: a 1280px window at 400% zoom),
@@ -16,6 +25,61 @@ test.describe('reflow at 320px (400% zoom)', () => {
       expect(await clippedOrOverflowing(page)).toEqual([]);
     });
   }
+});
+
+// A 320px phone whose reader has doubled the browser's text size. The tables
+// on these pages are still wider than that (issue #514).
+const WIDE_TABLES = /^\/lines$|board/;
+
+async function expectLargeTextFits(page: Page) {
+  await setTextSize(page, 200);
+  await expect(async () => {
+    expect(await largeTextProblems(page)).toEqual([]);
+  }).toPass({ timeout: 5_000 });
+}
+
+test.describe('reflow at 320px with 200% text', () => {
+  test.use({ viewport: { width: 320, height: 800 } });
+  for (const [name, path] of CORE_ROUTES.filter(([route]) => !WIDE_TABLES.test(route))) {
+    test(name, async ({ page }) => {
+      await gotoOk(page, path);
+      await expect(page.locator('h1').first()).toBeVisible();
+      await expectLargeTextFits(page);
+    });
+  }
+
+  test.describe('logged in', () => {
+    test.skip(!SESSION_COOKIE, 'set E2E_SESSION_COOKIE to a raw distant_signal_session value');
+    if (SESSION_COOKIE) test.use({ storageState: sessionState(SESSION_COOKIE) });
+
+    for (const [name, path] of CORE_LOGGED_IN_ROUTES.filter(([route]) => !WIDE_TABLES.test(route))) {
+      test(name, async ({ page }) => {
+        await gotoOk(page, path);
+        await expect(page.locator('h1').first()).toBeVisible();
+        await expectLargeTextFits(page);
+      });
+    }
+
+    for (const [button, title] of [
+      ['Add a leg', 'Add a leg to this journey'],
+      ['Share this journey', 'Share this journey'],
+    ] as const) {
+      test(`the "${title}" dialog`, async ({ page }) => {
+        await gotoOk(page, `/journeys/${testPublicId(1)}`);
+        await page.getByRole('button', { name: button, exact: true }).click();
+        await expect(page.getByRole('dialog', { name: title })).toBeVisible();
+        await expectLargeTextFits(page);
+      });
+    }
+  });
+
+  test('the "Leave this group?" dialog', async ({ page, context }) => {
+    await logInAs(context, MISS_SESSION_COOKIE);
+    await gotoOk(page, `/groups/${PAIR_GROUP}`);
+    await page.getByRole('button', { name: 'Leave group' }).click();
+    await expect(page.getByRole('dialog', { name: 'Leave this group?' })).toBeVisible();
+    await expectLargeTextFits(page);
+  });
 });
 
 test.describe('reduced motion', () => {

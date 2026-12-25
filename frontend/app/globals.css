@@ -2353,6 +2353,41 @@ h1 {
    has no prop for, then a named class of its own here.
    --------------------------------------------------------------------- */
 
+/* A word longer than the page (an email address, a link's address, or any
+   long one in large text) breaks rather than widening it. `break-word` leaves
+   a column's or a button's minimum width as it was; a list item's text sits in
+   a box as wide as its longest word, so it takes `anywhere`. */
+main {
+  overflow-wrap: break-word;
+}
+
+main .mantine-List-itemLabel {
+  overflow-wrap: anywhere;
+}
+
+/* A button looks the same while its label fits on one line. In large
+   text the label wraps and the button grows, rather than cutting it: give a
+   taller button `mih`, not `h`. The label's lines are a quarter rem further
+   apart than Mantine's, and its negative margins take that off the first and
+   last again, so one line is as tall as before, on the same baseline. */
+.mantine-Button-root {
+  height: auto;
+  min-height: var(--button-height, var(--button-height-sm));
+  max-width: 100%;
+  /* The most that leaves the smallest button (compact-xs) its height. */
+  padding-block: 0.25rem;
+  align-content: center;
+}
+
+.mantine-Button-label {
+  margin-block: -0.125rem;
+  line-height: calc(1em + 0.25rem);
+  white-space: normal;
+  /* A single word wider than its button breaks; `break-word` wouldn't, as the
+     label is a flex container. */
+  overflow-wrap: anywhere;
+}
+
 /* Helpers, one property each (or one well-known reset). */
 .ds-nowrap {
   white-space: nowrap;
@@ -2746,6 +2781,24 @@ svg[data-icon='external-link'] {
   white-space: normal;
 }
 
+/* Any segmented control with larger text: the options go onto further lines
+   when they don't fit side by side, rather than widening the page. An option
+   stays as wide as its label until that is wider than the control, and only
+   then does the label wrap. */
+.mantine-SegmentedControl-root.mantine-SegmentedControl-root {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.mantine-SegmentedControl-control {
+  min-width: fit-content;
+}
+
+.mantine-SegmentedControl-label {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
 /* `JourneyCreationFlow`'s "How do you want to start this journey?" choice,
    and `TrainsLookup`'s view switch on /trains (Station, Between stations,
    Headcode or UID). Three options side by side need about 430px, so below `xs` they stack,
@@ -2762,11 +2815,6 @@ svg[data-icon='external-link'] {
    the breakpoint the station board's tighter cells use too. */
 .ds-entry-mode-control .mantine-SegmentedControl-control {
   min-width: 0;
-}
-
-.ds-entry-mode-control .mantine-SegmentedControl-label {
-  white-space: normal;
-  overflow-wrap: break-word;
 }
 
 @media (max-width: $mantine-breakpoint-xs) {
