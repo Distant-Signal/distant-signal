@@ -118,14 +118,35 @@
   min-width: 24px;
 }
 
+/* All in one row where there is room. On a phone a field whose choices are
+   too long for half of it takes a whole row, and the rest go two to a row, or
+   one with large text: the columns are sized in rem. */
 .picker {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  align-items: end;
   gap: var(--mantine-spacing-xs);
 }
 
-.picker select {
-  min-height: 36px;
-  max-width: 14rem;
+.wide {
+  grid-column: 1 / -1;
+}
+
+.picker button {
+  justify-self: start;
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .picker {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .picker > :not(button) {
+    max-width: 14rem;
+  }
+
+  .picker button {
+    flex: none;
+  }
 }

@@ -1,4 +1,4 @@
-import { Group, Paper, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { Button, Group, NativeSelect, Paper, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { TrackEmptyState } from '@/components/TrackEmptyState';
 import { SectionTitle } from '@/components/SectionTitle';
 import { ApiNotFoundError, getLineTrainsSummary, searchTrainsBetween } from '@/lib/api';
@@ -365,35 +365,23 @@ function StationPicker({
     <form action={`/lines/${encodeURIComponent(id)}#trains`} method="get" className={classes.picker}>
       {params.at !== null && <input type="hidden" name="at" value={formatApiMinute(params.at)} />}
       <IssueFiltersHiddenInputs />
-      <label>
-        <Text span size="sm" display="block">
-          From
-        </Text>
-        <select name="from" defaultValue={params.from ?? ''}>
-          <option value="">Any station</option>
-          {options.map((s) => (
-            <option key={s.crs} value={s.crs}>
-              {s.name ?? s.crs}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <Text span size="sm" display="block">
-          To
-        </Text>
-        <select name="to" defaultValue={params.to ?? ''}>
-          <option value="">Any station</option>
-          {options.map((s) => (
-            <option key={s.crs} value={s.crs}>
-              {s.name ?? s.crs}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button type="submit" className={classes.chip}>
+      <NativeSelect
+        className={classes.wide}
+        label="From"
+        name="from"
+        defaultValue={params.from ?? ''}
+        data={[{ value: '', label: 'Any station' }, ...options.map((s) => ({ value: s.crs, label: s.name ?? s.crs }))]}
+      />
+      <NativeSelect
+        className={classes.wide}
+        label="To"
+        name="to"
+        defaultValue={params.to ?? ''}
+        data={[{ value: '', label: 'Any station' }, ...options.map((s) => ({ value: s.crs, label: s.name ?? s.crs }))]}
+      />
+      <Button type="submit" px="sm">
         Show trains
-      </button>
+      </Button>
     </form>
   );
 }

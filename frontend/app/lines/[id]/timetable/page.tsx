@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { Group, Paper, Stack, Text, Title, VisuallyHidden } from '@mantine/core';
+import { Button, Group, NativeSelect, Paper, Stack, Text, TextInput, Title, VisuallyHidden } from '@mantine/core';
 import { SectionTitle } from '@/components/SectionTitle';
 import { TextLink } from '@/components/TextLink';
 import { ApiNotFoundError, getAllLines, getLineStatus, getLineTimetable } from '@/lib/api';
@@ -121,66 +121,42 @@ function Filters({
   return (
     <form action={`/lines/${encodeURIComponent(id)}/timetable`} method="get" className={classes.picker}>
       {params.dir && <input type="hidden" name="dir" value={params.dir} />}
-      <label>
-        <Text span size="sm" display="block">
-          Date
-        </Text>
-        <select name="date" defaultValue={date}>
-          {dateOptions(today).map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <Text span size="sm" display="block">
-          From
-        </Text>
-        <select name="from" defaultValue={params.from ?? ''}>
-          <option value="">Any station</option>
-          {options.map((s) => (
-            <option key={s.crs} value={s.crs}>
-              {s.name ?? s.crs}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <Text span size="sm" display="block">
-          To
-        </Text>
-        <select name="to" defaultValue={params.to ?? ''}>
-          <option value="">Any station</option>
-          {options.map((s) => (
-            <option key={s.crs} value={s.crs}>
-              {s.name ?? s.crs}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <Text span size="sm" display="block">
-          From time
-        </Text>
-        <input
-          type="time"
-          name="at"
-          defaultValue={params.at !== null && params.at < 24 * 60 ? formatApiMinute(params.at) : ''}
-        />
-      </label>
-      <label>
-        <Text span size="sm" display="block">
-          Trains
-        </Text>
-        <select name="scope" defaultValue={params.scope}>
-          <option value="line">This line&apos;s trains</option>
-          <option value="shared">Other trains along it</option>
-        </select>
-      </label>
-      <button type="submit" className={classes.chip}>
+      <NativeSelect className={classes.wide} label="Date" name="date" defaultValue={date} data={dateOptions(today)} />
+      <NativeSelect
+        className={classes.wide}
+        label="From"
+        name="from"
+        defaultValue={params.from ?? ''}
+        data={[{ value: '', label: 'Any station' }, ...options.map((s) => ({ value: s.crs, label: s.name ?? s.crs }))]}
+      />
+      <NativeSelect
+        className={classes.wide}
+        label="To"
+        name="to"
+        defaultValue={params.to ?? ''}
+        data={[{ value: '', label: 'Any station' }, ...options.map((s) => ({ value: s.crs, label: s.name ?? s.crs }))]}
+      />
+      <NativeSelect
+        className={classes.wide}
+        label="Trains"
+        name="scope"
+        defaultValue={params.scope}
+        data={[
+          { value: 'line', label: "This line's trains" },
+          { value: 'shared', label: 'Other trains along it' },
+        ]}
+      />
+      <TextInput
+        type="time"
+        // 24-hour segments, as in `TimeFilterInput`.
+        lang="en-GB"
+        label="From time"
+        name="at"
+        defaultValue={params.at !== null && params.at < 24 * 60 ? formatApiMinute(params.at) : ''}
+      />
+      <Button type="submit" px="sm">
         Show timetable
-      </button>
+      </Button>
     </form>
   );
 }
