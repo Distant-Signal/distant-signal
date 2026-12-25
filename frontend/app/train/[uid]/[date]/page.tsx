@@ -381,13 +381,8 @@ export async function renderTrainPage(uid: string, date: string, shareToken: str
           {!snapshot && !shareToken && <ShareButton />}
         </Group>
       </Group>
-      {/* `TrainJourneyPanel` bundles `TrainJourney` with its Real Time
-          Trains cross-reference link (a well-known third-party UK train
-          tracker with more granular signalling-level detail than this app
-          shows) -- both are driven by the same `journeyState` and gated
-          identically on `trainUid` being known. Shared with
-          `app/train/by-id/[trackingId]` so the two pages can't drift on
-          this pairing again -- see that component's own doc comment.
+      {/* `TrainJourneyPanel` is shared with `app/train/by-id/[trackingId]`, so
+          the two pages can't drift -- see that component's own doc comment.
           `suppressTrainUidHeading`: this page's own `<h1>` above already
           reads "Train {uid}" -- see `TrainJourney.tsx`'s own doc comment
           on that prop. `by-id`'s own `<h1>` reads "Tracking

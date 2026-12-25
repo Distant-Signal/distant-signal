@@ -401,18 +401,11 @@ describe('TrackedTrainByUidPage success path', () => {
     expect(screen.getByRole('button', { name: 'Track this train' })).toHaveAttribute('data-variant', 'light');
   });
 
-  // `PublicTrainState.trainUid`/`serviceDate` come straight from the route
-  // segments this page was fetched by, so a real Real Time Trains link is
-  // always buildable here -- see `components/RealTimeTrainsLink.tsx` for
-  // where the URL format was confirmed and the `trainUid`-nullability
-  // gating that component itself implements.
-  it('links out to the matching Real Time Trains service page', async () => {
+  it('has no link to an outside site besides the data credits', async () => {
     vi.mocked(api.getTrainByUidAndDateForViewer).mockResolvedValue(publicTrainState());
-    await renderPage();
-    const link = screen.getByRole('link', { name: /View on Real Time Trains/ });
-    expect(link).toHaveAttribute('href', 'https://www.realtimetrains.co.uk/service/gb-nr:W12345/2026-08-31/detailed');
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    const { container } = await renderPage();
+    const outside = container.querySelectorAll('a[target="_blank"], a[href^="http"]');
+    expect(Array.from(outside).filter((link) => !link.closest('[data-data-credits]'))).toEqual([]);
   });
 
   // A "when was this fetched"/"how often does it refresh" caption under the summary block, using the

@@ -82,7 +82,7 @@ export function locationLabel(stop: JourneyStop): string {
  * location the train is timed at -- stops AND passing points -- with the
  * working-timetable (WTT) times signallers run to, half-minutes included.
  * The passenger view above it shows public times only; this is the
- * Realtime Trains-style detailed view the user asked for. See
+ * detailed view the user asked for. See
  * docs/superpowers/specs/2026-10-01-working-vs-public-times-design.md.
  *
  * Collapsed by default, as an `Accordion` with `keepMounted={false}` -- the

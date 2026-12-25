@@ -62,7 +62,7 @@ brief's assumptions" section):
 3. **`TrainJourney.tsx`/`TrainJourneyPanel.tsx` already compose several
    independent pieces** (a `StatusMessage` switch, a `JourneyDetails`
    fallback summary, `JourneyTimeline`, and — one level up, in
-   `TrainJourneyPanel` — `RealTimeTrainsLink`). The brief describes this
+   `TrainJourneyPanel` — an outside link, since removed). The brief describes this
    loosely as one or two files; in practice there are four/five
    composed pieces already, and the new component is a sixth, not a
    replacement for any existing one.
