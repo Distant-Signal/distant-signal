@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 import { LONDON_TZ } from './londonWallClock';
 import { stopDisplayArrival, stopDisplayTime } from './stopTimes';
+import { legAlightIndex, legReportedArrival } from './legStopRange';
 import { legRef } from './publicId';
 import { isUntrackedLeg } from './untrackedLeg';
 import type { JourneyDetail, JourneyLegDetail, JourneyStop, Suggestion } from './types';
@@ -183,16 +184,17 @@ export function legExpectedArrivalInstant(leg: JourneyLegDetail): string | null 
 }
 
 /** The stop a train leg gets off at, looked for after the leg's own origin
- * so a route that calls at the same station twice picks the right call. */
-function legDestinationStop(leg: JourneyLegDetail): JourneyStop | null {
+ * and, once the leg has arrived, matched to the api's arrival, so a route
+ * that calls at the same station twice picks the right call
+ * (`legAlightIndex`). */
+export function legDestinationStop(leg: JourneyLegDetail): JourneyStop | null {
   const state = leg.trackedTrainState;
   const stops = state?.journeyStops ?? null;
   const destination = leg.destinationCrs ?? state?.scheduleDestinationCrs ?? null;
   if (state === null || stops === null || destination === null) return null;
 
   const origin = leg.originCrs ?? state.pinOriginCrs;
-  const originIndex = origin === null ? -1 : stops.findIndex((stop) => sameCrs(stop.crs, origin));
-  return stops.slice(originIndex + 1).find((candidate) => sameCrs(candidate.crs, destination)) ?? null;
+  return stops[legAlightIndex(stops, origin, destination, legReportedArrival(leg))] ?? null;
 }
 
 /** When one leg is timetabled to leave its own origin, as an RFC3339

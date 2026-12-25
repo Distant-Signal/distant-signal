@@ -27,6 +27,7 @@ function departure(overrides: Partial<StationBoardDeparture>): StationBoardDepar
     via: null,
     status: 'booked',
     delayMinutes: null,
+    overdue: false,
     isCancelled: false,
     cancelReason: null,
     ...overrides,
@@ -434,6 +435,7 @@ describe('StationBoard arrivals and the board switch', () => {
     via: null,
     status: 'booked',
     delayMinutes: null,
+    overdue: false,
     isCancelled: false,
     cancelReason: null,
   };
@@ -578,6 +580,7 @@ describe('StationBoard group boards', () => {
     via: null,
     status: 'booked',
     delayMinutes: null,
+    overdue: false,
     isCancelled: false,
     cancelReason: null,
   };
@@ -672,6 +675,7 @@ describe('StationBoard train links', () => {
     via: null,
     status: 'onTime',
     delayMinutes: null,
+    overdue: false,
     isCancelled: false,
     cancelReason: null,
   };

@@ -124,9 +124,12 @@ export function TrainJourney({
   // The journey leg's own stops, from boarding to alighting, on that same
   // filtered list, so the progress line and the table agree on them. Only
   // in the journey view: a train page passes neither end, and gets `null`.
+  // Once the leg has arrived it ends at the call the api's arrival is from,
+  // which on a train that calls there twice may be the second.
+  const reportedArrival = legArrival && { arrivedAt: legArrival === 'unknown' ? null : legArrival.arrivedAt };
   const legRange =
     visibleJourneyStops && (legOriginCrs || legDestinationCrs)
-      ? legStopRange(visibleJourneyStops, legOriginCrs, legDestinationCrs)
+      ? legStopRange(visibleJourneyStops, legOriginCrs, legDestinationCrs, reportedArrival)
       : null;
   const positionIndex =
     legRange && visibleJourneyStops

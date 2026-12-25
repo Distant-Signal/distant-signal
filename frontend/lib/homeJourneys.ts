@@ -1,5 +1,10 @@
 import { addCalendarDays, londonCalendarDay, londonDayEndIso } from './londonWallClock';
-import { legArrivalInstant, legDepartureInstant, legExpectedDepartureInstant } from './journeyLegChaining';
+import {
+  legArrivalInstant,
+  legDepartureInstant,
+  legDestinationStop,
+  legExpectedDepartureInstant,
+} from './journeyLegChaining';
 import {
   journeyDetailSummary,
   legArrived,
@@ -15,7 +20,6 @@ import type {
   JourneyDetail,
   JourneyLegDetail,
   JourneyListItem,
-  JourneyStop,
   LateDepartureReliance,
   TrackedTrainListItem,
   TrackedTrainState,
@@ -239,18 +243,6 @@ export const TRAVEL_ARRIVAL_GRACE_MINUTES = 30;
 
 const MINUTE_MS = 60_000;
 
-/** The stop a train leg gets off at, looked for after its own origin. */
-function legAlightingStop(leg: JourneyLegDetail): JourneyStop | null {
-  const state = leg.trackedTrainState;
-  const stops = state?.journeyStops ?? null;
-  const destination = leg.destinationCrs ?? state?.scheduleDestinationCrs ?? null;
-  if (stops === null || destination === null) return null;
-  const same = (crs: string | null, other: string) => crs?.toUpperCase() === other.toUpperCase();
-  const origin = leg.originCrs ?? state?.pinOriginCrs ?? null;
-  const originIndex = origin === null ? -1 : stops.findIndex((stop) => same(stop.crs, origin));
-  return stops.slice(originIndex + 1).find((stop) => same(stop.crs, destination)) ?? null;
-}
-
 /** When a leg ends, in ms since the epoch, by the one rule for "in
  * progress" against "past" on the home page:
  *
@@ -268,7 +260,7 @@ function legAlightingStop(leg: JourneyLegDetail): JourneyStop | null {
  * known (no train picked, no stop list). */
 export function legEndMs(leg: JourneyLegDetail): number | null {
   if (isUntrackedLeg(leg)) return leg.plannedArrival ? Date.parse(leg.plannedArrival) : null;
-  const stop = legAlightingStop(leg);
+  const stop = legDestinationStop(leg);
   if (stop?.actualArrival) return Date.parse(stop.actualArrival);
   const scheduled = legArrivalInstant(leg);
   if (scheduled === null) return null;
@@ -293,7 +285,7 @@ export function legIsOver(leg: JourneyLegDetail, now: Date, isLast = false): boo
   // The api says the passenger has got to the leg's own destination: over,
   // whatever the whole train does next (DS-952).
   if (legArrived(leg) || state?.status === 'completed') return true;
-  if (legAlightingStop(leg)?.actualArrival) return true;
+  if (legDestinationStop(leg)?.actualArrival) return true;
   if (state?.status === 'cancelled') {
     return isBefore(isLast ? legDepartureInstant(leg) : legArrivalInstant(leg), now);
   }

@@ -1844,6 +1844,42 @@ describe('a leg that ends before the train does', () => {
     expect(within(table).getByText('13:53')).toBeInTheDocument();
   });
 
+  it('takes the due time and the row from the second visit when the arrival is from there', () => {
+    const at = 'Milton Keynes Central';
+    const loop = [
+      stops[0]!,
+      journeyStop({
+        crs: 'MKC',
+        name: at,
+        publicArrival: '2026-08-28T22:30:00Z',
+        actualArrival: '2026-08-28T22:31:00Z',
+      }),
+      journeyStop({ crs: 'NMP', name: 'Northampton' }),
+      // Due 00:05 BST, after midnight.
+      journeyStop({
+        crs: 'MKC',
+        name: at,
+        publicArrival: '2026-08-28T23:05:00Z',
+        actualArrival: '2026-08-28T23:11:00Z',
+      }),
+      journeyStop({ crs: 'STA', name: 'Stafford' }),
+    ];
+    renderWithMantine(
+      <TrainJourney
+        state={onward({ journeyStops: loop, delayMinutes: 6 })}
+        legOriginCrs="EUS"
+        legDestinationCrs="MKC"
+        legArrival={{ ...arrival, delayMinutes: 6, arrivedAt: '2026-08-28T23:11:00Z' }}
+      />,
+    );
+    expect(screen.getByText('Arrived 00:11, due 00:05, 6 min late at Milton Keynes Central')).toBeInTheDocument();
+    const rows = within(screen.getByRole('table', { name: 'Journey timeline' })).getAllByRole('row');
+    expect(rows[2]).not.toHaveTextContent('You get off here');
+    expect(rows[4]).toHaveTextContent('You get off here. Arrival times shown.');
+    expect(rows[4]).toHaveTextContent('00:05');
+    expect(rows[4]).toHaveTextContent('00:11');
+  });
+
   it('reads a circular leg by its last call, not the origin departure', () => {
     const circle = [
       journeyStop({

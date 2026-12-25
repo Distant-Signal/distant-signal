@@ -104,6 +104,84 @@ describe('legStopRange', () => {
     });
   });
 
+  // `arrivedAt` can be from either call: ds-api's `data::leg_visit` chooses
+  // one, and `data::leg_arrival` takes the latest without a timetable.
+  describe('an arrived leg on a train that calls at its destination twice', () => {
+    // Out at 23:20, back over midnight at 00:25, on to Southport.
+    const night = (first: Partial<JourneyStop> = {}, second: Partial<JourneyStop> = {}) => [
+      stop('LIV', { publicDeparture: '2026-12-01T23:00:00Z' }),
+      stop('MRF', { publicArrival: '2026-12-01T23:20:00Z', ...first }),
+      stop('JAM', { publicArrival: '2026-12-01T23:50:00Z' }),
+      stop('MRF', { publicArrival: '2026-12-02T00:25:00Z', ...second }),
+      stop('SOP', { publicArrival: '2026-12-02T00:50:00Z' }),
+    ];
+    const both = night({ actualArrival: '2026-12-01T23:22:00Z' }, { actualArrival: '2026-12-02T00:31:00Z' });
+
+    it('ends at the first call while that is the arrival reported', () => {
+      const stops = night({ actualArrival: '2026-12-01T23:22:00Z' });
+      expect(legStopRange(stops, 'LIV', 'MRF', { arrivedAt: '2026-12-01T23:22:00Z' })).toEqual({ start: 0, end: 1 });
+    });
+
+    it('ends at the second call, after midnight, once the arrival is from there', () => {
+      expect(legStopRange(both, 'LIV', 'MRF', { arrivedAt: '2026-12-02T00:31:00Z' })).toEqual({ start: 0, end: 3 });
+    });
+
+    it('compares instants, not how they are written', () => {
+      expect(legStopRange(both, 'LIV', 'MRF', { arrivedAt: '2026-12-02T00:31:00+00:00' })).toEqual({
+        start: 0,
+        end: 3,
+      });
+    });
+
+    it('takes the call timetabled nearest when no call shows the report', () => {
+      // 23:58 is before midnight but 27 minutes from the second call, 38 from the first.
+      expect(legStopRange(night(), 'LIV', 'MRF', { arrivedAt: '2026-12-01T23:58:00Z' })?.end).toBe(3);
+      expect(legStopRange(night(), 'LIV', 'MRF', { arrivedAt: '2026-12-02T00:28:00Z' })?.end).toBe(3);
+      expect(legStopRange(night(), 'LIV', 'MRF', { arrivedAt: '2026-12-01T23:25:00Z' })?.end).toBe(1);
+    });
+
+    it('prefers a call the train made over a nearer one it did not', () => {
+      const near = '2026-12-02T00:28:00Z';
+      for (const missed of [{ cancelled: true }, { stopStatus: 'Skipped' as const }]) {
+        expect(legStopRange(night({}, missed), 'LIV', 'MRF', { arrivedAt: near })?.end).toBe(1);
+        expect(legStopRange(night(missed, missed), 'LIV', 'MRF', { arrivedAt: near })?.end).toBe(3);
+      }
+    });
+
+    it('takes the first call the train left when no arrival was reported', () => {
+      const left = { actualDeparture: '2026-12-01T23:23:00Z' };
+      const leftAgain = { actualDeparture: '2026-12-02T00:33:00Z' };
+      expect(legStopRange(night(left), 'LIV', 'MRF', { arrivedAt: null })?.end).toBe(1);
+      expect(legStopRange(night(left, leftAgain), 'LIV', 'MRF', { arrivedAt: null })?.end).toBe(1);
+      expect(legStopRange(night({}, leftAgain), 'LIV', 'MRF', { arrivedAt: null })?.end).toBe(3);
+      expect(legStopRange(night(), 'LIV', 'MRF', { arrivedAt: null })?.end).toBe(1);
+    });
+
+    it('skips a pick-up-only call until an arrival is reported there', () => {
+      const pickUp = { canAlight: false, actualDeparture: '2026-12-01T23:23:00Z' };
+      for (const arrival of [null, { arrivedAt: null }]) {
+        expect(legStopRange(night(pickUp), 'LIV', 'MRF', arrival)?.end).toBe(3);
+        expect(legStopRange(night(pickUp, { canAlight: false }), 'LIV', 'MRF', arrival)?.end).toBe(1);
+      }
+      const reported = { ...pickUp, actualArrival: '2026-12-01T23:21:00Z' };
+      expect(legStopRange(night(reported), 'LIV', 'MRF', { arrivedAt: '2026-12-01T23:21:00Z' })?.end).toBe(1);
+    });
+
+    it('never ends at a call before the boarding stop', () => {
+      const lasso = [stop('MRF', { actualArrival: '2026-12-01T22:40:00Z' }), ...both];
+      expect(legStopRange(lasso, 'LIV', 'MRF', { arrivedAt: '2026-12-01T22:40:00Z' })).toEqual({ start: 1, end: 2 });
+    });
+
+    it('stays at the first call until the leg has arrived', () => {
+      expect(legStopRange(both, 'LIV', 'MRF', null)).toEqual({ start: 0, end: 1 });
+    });
+  });
+
+  it('does not end a leg where the train only runs through', () => {
+    const stops = [stop('EUS'), stop('WFJ', { passingPoint: true }), stop('MKC'), stop('WFJ'), stop('STA')];
+    expect(legStopRange(stops, 'EUS', 'WFJ')).toEqual({ start: 0, end: 3 });
+  });
+
   it('keeps a cancelled stop at either end inside the range', () => {
     const stops = [
       stop('KGX'),
