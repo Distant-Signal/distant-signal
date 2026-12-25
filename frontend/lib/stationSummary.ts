@@ -154,7 +154,7 @@ function record(value: JsonValue | undefined): Record<string, JsonValue> | null 
 
 function available(value: JsonValue | undefined): boolean {
   const node = record(value);
-  return node !== null && node.available === true;
+  return node?.available === true;
 }
 
 /** `A, Compliant step-free access to all platform(s)` -> code `A` and the

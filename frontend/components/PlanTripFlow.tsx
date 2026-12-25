@@ -305,7 +305,7 @@ export function PlanTripFlow({
   }
 
   const allSegmentsSelected =
-    plan !== null && selections.length === plan.segments.length && selections.every((s) => s.itinerary !== null);
+    selections.length === plan?.segments.length && selections.every((s) => s.itinerary !== null);
 
   const chooseRouteReason =
     plan !== null && plan.segments.length > 1

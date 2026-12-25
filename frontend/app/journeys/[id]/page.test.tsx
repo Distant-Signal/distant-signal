@@ -220,7 +220,7 @@ describe('JourneyDetailPage generateMetadata (DS-534)', () => {
     expect(result.twitter).toBeUndefined();
   });
 
-  it.each([
+  it.each<[string, Error]>([
     ['signed out', new api.ApiUnauthorizedError('http://api/Journeys/167')],
     ['not theirs or missing', new api.ApiNotFoundError('http://api/Journeys/167')],
     ['an outage', new Error('boom')],

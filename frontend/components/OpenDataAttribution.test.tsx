@@ -135,10 +135,10 @@ describe('OpenDataAttributionDetails (/attribution)', () => {
 
   it('carries the TfL and National Rail wording verbatim', () => {
     renderWithMantine(<OpenDataAttributionDetails />);
-    expect(visibleText(statementOf('tfl') as Element)).toMatch(
+    expect(visibleText(statementOf('tfl'))).toMatch(
       /^Powered by TfL Open Data\. Contains OS data © Crown copyright and database rights 2016\. Geomni UK Map data © and database rights 2019\.$/,
     );
-    expect(visibleText(statementOf('national-rail') as Element)).toMatch(
+    expect(visibleText(statementOf('national-rail'))).toMatch(
       /^powered by NationalRail \(Train Information Services Ltd\)$/,
     );
   });
@@ -154,7 +154,7 @@ describe('OpenDataAttributionDetails (/attribution)', () => {
   it('credits the delay attribution glossary under the OGL', () => {
     renderWithMantine(<OpenDataAttributionDetails />);
     const statement = statementOf('network-rail-delay-attribution');
-    expect(visibleText(statement as Element)).toMatch(/^Contains information of Network Rail Infrastructure Limited/);
+    expect(visibleText(statement)).toMatch(/^Contains information of Network Rail Infrastructure Limited/);
     expect(
       within(statement).getByRole('link', { name: 'Open Government Licence v3.0 (opens in a new tab)' }),
     ).toHaveAttribute('href', OGL_V3_URL);
@@ -163,7 +163,7 @@ describe('OpenDataAttributionDetails (/attribution)', () => {
   it('credits the CORPUS location codes under the OGL', () => {
     renderWithMantine(<OpenDataAttributionDetails />);
     const statement = statementOf('network-rail-corpus');
-    expect(visibleText(statement as Element)).toMatch(/^Contains information of Network Rail Infrastructure Limited/);
+    expect(visibleText(statement)).toMatch(/^Contains information of Network Rail Infrastructure Limited/);
     expect(
       within(statement).getByRole('link', { name: 'Open Government Licence v3.0 (opens in a new tab)' }),
     ).toHaveAttribute('href', OGL_V3_URL);
@@ -172,7 +172,7 @@ describe('OpenDataAttributionDetails (/attribution)', () => {
   it('credits the CIF timetable as "Source: RSP" with a Rail Delivery Group link', () => {
     renderWithMantine(<OpenDataAttributionDetails />);
     const statement = statementOf('rsp-timetable');
-    expect(visibleText(statement as Element)).toMatch(/^Source: RSP/);
+    expect(visibleText(statement)).toMatch(/^Source: RSP/);
     expect(within(statement).getByRole('link', { name: 'Rail Delivery Group (opens in a new tab)' })).toHaveAttribute(
       'href',
       'https://www.raildeliverygroup.com',
@@ -189,25 +189,25 @@ describe('OpenDataAttributionDetails (/attribution)', () => {
       'href',
       CC_BY_4_URL,
     );
-    expect(visibleText(statement as Element)).toMatch('provided "as is"');
+    expect(visibleText(statement)).toMatch('provided "as is"');
   });
 
   it('uses the OGL v3 statement for Translink data from OpenDataNI', () => {
     renderWithMantine(<OpenDataAttributionDetails />);
     const statement = statementOf('opendatani');
-    expect(visibleText(statement as Element)).toMatch(
+    expect(visibleText(statement)).toMatch(
       'Contains public sector information licensed under the Open Government Licence v3.0.',
     );
     expect(
       within(statement).getByRole('link', { name: 'Open Government Licence v3.0 (opens in a new tab)' }),
     ).toHaveAttribute('href', OGL_V3_URL);
-    expect(visibleText(statement as Element)).toMatch('Translink data from OpenDataNI');
+    expect(visibleText(statement)).toMatch('Translink data from OpenDataNI');
   });
 
   it('credits Iarnród Éireann and railwaycodes.org.uk', () => {
     renderWithMantine(<OpenDataAttributionDetails />);
-    expect(visibleText(statementOf('irish-rail-realtime') as Element)).toMatch('Iarnród Éireann');
-    expect(visibleText(statementOf('railwaycodes') as Element)).toMatch('railwaycodes.org.uk');
+    expect(visibleText(statementOf('irish-rail-realtime'))).toMatch('Iarnród Éireann');
+    expect(visibleText(statementOf('railwaycodes'))).toMatch('railwaycodes.org.uk');
   });
 
   it('credits the TfL timetables only while the TfL network is shown', () => {
@@ -215,11 +215,9 @@ describe('OpenDataAttributionDetails (/attribution)', () => {
     expect(document.getElementById('source-tfl-timetables')).toBeNull();
     cleanup();
     renderWithMantine(<OpenDataAttributionDetails transitNetworks={['tfl']} />);
-    expect(visibleText(statementOf('tfl-timetables') as Element)).toMatch(
-      "Transport for London's journey planner timetables",
-    );
+    expect(visibleText(statementOf('tfl-timetables'))).toMatch("Transport for London's journey planner timetables");
     // TfL's own credit stays, once.
-    expect(visibleText(statementOf('tfl') as Element)).toMatch('Powered by TfL Open Data');
+    expect(visibleText(statementOf('tfl'))).toMatch('Powered by TfL Open Data');
   });
 
   it('states that the service is unofficial and unaffiliated', () => {

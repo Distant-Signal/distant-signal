@@ -245,7 +245,7 @@ function legAlightingStop(leg: JourneyLegDetail): JourneyStop | null {
   const stops = state?.journeyStops ?? null;
   const destination = leg.destinationCrs ?? state?.scheduleDestinationCrs ?? null;
   if (stops === null || destination === null) return null;
-  const same = (crs: string | null, other: string) => crs !== null && crs.toUpperCase() === other.toUpperCase();
+  const same = (crs: string | null, other: string) => crs?.toUpperCase() === other.toUpperCase();
   const origin = leg.originCrs ?? state?.pinOriginCrs ?? null;
   const originIndex = origin === null ? -1 : stops.findIndex((stop) => same(stop.crs, origin));
   return stops.slice(originIndex + 1).find((stop) => same(stop.crs, destination)) ?? null;
