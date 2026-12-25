@@ -81,6 +81,19 @@ test.describe('/trains views', () => {
     await expect(page).toHaveURL(new RegExp(`/train/W62001/${DATE}$`));
   });
 
+  test('on a phone the Search button is on the first screen, and trains come before the introduction', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/trains');
+    await expect(page.getByRole('button', { name: 'Search' })).toBeInViewport({ ratio: 1 });
+    const intro = page.getByText(/^Timetables for the whole network\./);
+    await expect(intro).toBeVisible();
+    await page.goto(`/trains?station=ZFA&date=${DATE}`);
+    await expect(page.getByRole('link', { name: /^10:00 to ZFC\b/ })).toBeVisible();
+    await expect(intro).toBeHidden();
+  });
+
   test('fits a phone: the view switch stacks and nothing scrolls sideways', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/trains?station=ZFA&date=${DATE}`);

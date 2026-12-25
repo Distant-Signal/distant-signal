@@ -211,14 +211,24 @@ function changeDate(value: string) {
   fireEvent.change(panelField('Date (optional)'), { target: { value } });
 }
 
-/** A field by its label, opening the Filters panel first if need be. */
+/** Before the first search the operator and times are in Advanced options. */
+function openAdvancedIfFullForm() {
+  if (screen.queryByRole('button', { name: /^Filters/ })) return;
+  const button = screen.getByRole('button', { name: /^Advanced options/ });
+  if (button.getAttribute('aria-expanded') !== 'true') fireEvent.click(button);
+}
+
+/** A field by its label, opening the Filters panel or Advanced options
+ * first if need be. */
 function panelField(label: string): HTMLElement {
   openFiltersIfCompact();
+  if (!label.startsWith('Date')) openAdvancedIfFullForm();
   return screen.getByLabelText(label);
 }
 
 function panelCombobox(name: string): HTMLElement {
   openFiltersIfCompact();
+  openAdvancedIfFullForm();
   return screen.getByRole('combobox', { name });
 }
 
@@ -1979,6 +1989,19 @@ describe('TrainSearchForm advanced options', () => {
       screen.getByText('MAN is the station on this board: list a station elsewhere on the route.'),
     ).toBeInTheDocument();
     expect(searchCallUrls(fetchMock)).toHaveLength(0);
+  });
+
+  it('keeps the operator and times in Advanced options until the first search, and says what is set', async () => {
+    vi.stubGlobal('fetch', mockFetchByUrl());
+    renderFullForm({ operatorNames: { SW: 'South Western Railway' }, initialOperator: 'SW' });
+    expect(screen.getByLabelText('Date (optional)')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Earliest departure (optional)')).not.toBeInTheDocument();
+    const advanced = screen.getByRole('button', { name: /^Advanced options/ });
+    fireEvent.click(advanced);
+    fireEvent.change(await screen.findByLabelText('Earliest departure (optional)'), { target: { value: '09:00' } });
+    fireEvent.click(advanced);
+    expect(screen.getByRole('button', { name: 'Advanced options (2 set)' })).toBeInTheDocument();
+    expect(screen.getByText('South Western Railway · Earliest departure 09:00')).toBeInTheDocument();
   });
 
   it('keeps Starts at in Advanced options, off the main form', async () => {

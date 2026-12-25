@@ -742,7 +742,8 @@ used, rather than as a literal in a component.
     No button when there is nothing to narrow.
   - *Another main control*: /trains puts Station (between two stations,
     From and To) in the search slot. It shows the full form until the
-    first search, then the bar. Above it, two segmented controls pick the
+    first search, with the operator and times inside "Advanced options" so
+    that a phone shows the Search button, then the bar. Above it, two segmented controls pick the
     view (Station, Between stations, Headcode or UID; stacked below `xs`
     by `.ds-entry-mode-control`) and, on a station, Departures or
     Arrivals.
