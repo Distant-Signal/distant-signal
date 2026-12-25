@@ -1,6 +1,7 @@
 import { test, expect, type APIRequestContext, type BrowserContext } from '@playwright/test';
 import { scanPageBothSchemes } from './a11y-helpers';
 import { londonDate } from './dates';
+import { chooseJourneyAction } from './journeyActions';
 
 // "Track this journey again" and "Move this journey": the whole route
 // planned again, the same trains preferred, shown before saving. Runs
@@ -62,7 +63,7 @@ test.describe('track again and move', () => {
     let repeatedId: string | null = null;
     try {
       await page.goto(`/journeys/${journeyId}`);
-      await page.locator('#main-content').getByRole('button', { name: 'Track this journey again' }).click();
+      await chooseJourneyAction(page, 'Track this journey again');
       // The numeric URL moved to the journey's opaque one.
       const originalPath = new URL(page.url()).pathname;
 
@@ -98,7 +99,7 @@ test.describe('track again and move', () => {
     const journeyId = await saveJourney(request, base, 'E2E move', londonDate(2));
     try {
       await page.goto(`/journeys/${journeyId}`);
-      await page.locator('#main-content').getByRole('button', { name: 'Move this journey' }).click();
+      await chooseJourneyAction(page, 'Move this journey');
 
       const dialog = page.getByRole('dialog', { name: 'Move this journey' });
       await expect(dialog.getByText('The same trains as before.')).toBeVisible();

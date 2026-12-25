@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, Button, Modal, SegmentedControl, Stack, Text, TextInput } from '@mantine/core';
 import { GatedButton } from '@/components/GatedButton';
@@ -10,6 +10,7 @@ import { DateInput } from '@/components/LazyDateFields';
 import { PICKER_DATE_FORMAT } from '@/lib/dateFormat';
 import { nowInLondon } from '@/lib/londonWallClock';
 import { resolvePriorOriginCrs, type LondonDateTime } from '@/lib/journeyLegChaining';
+import type { ConfirmActionButtonHandle } from './ConfirmActionButton';
 import { useNeedsLogin } from './useNeedsLogin';
 import { LoginControl } from './LoginControl';
 import { FieldPair } from './FieldPair';
@@ -115,6 +116,8 @@ export function AddJourneyLegButton({
   nextLegStart = null,
   label = 'Add a leg',
   onAdded,
+  ref,
+  hideTrigger = false,
 }: {
   journeyId: string;
   /** Insert the new leg in front of this leg, named by its opaque id
@@ -138,6 +141,10 @@ export function AddJourneyLegButton({
   /** The button's words; "Add a leg" by default. */
   label?: string;
   priorDestinationCrs: string | null;
+  ref?: Ref<ConfirmActionButtonHandle> | undefined;
+  /** Renders no button; the caller opens it through the ref
+   * (`JourneyActionsMenu`). */
+  hideTrigger?: boolean | undefined;
   /** The TfL stop an untracked previous leg ended at, when it was picked
    * from TfL's stops: mapped to its station for the train modes' origin. */
   priorStopId?: string | null;
@@ -392,11 +399,15 @@ export function AddJourneyLegButton({
     }
   }
 
+  useImperativeHandle(ref, () => ({ open: () => void handleOpen() }));
+
   return (
     <>
-      <Button variant="default" size="xs" loading={resolving} onClick={() => void handleOpen()}>
-        {label}
-      </Button>
+      {!hideTrigger && (
+        <Button variant="default" size="xs" loading={resolving} onClick={() => void handleOpen()}>
+          {label}
+        </Button>
+      )}
       <Modal
         opened={opened}
         onClose={close}

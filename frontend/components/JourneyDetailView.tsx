@@ -1,14 +1,12 @@
 import { breakRef, isTriggerLeg, legRef, optionalTemplateRef } from '@/lib/publicId';
-import { Alert, Box, Group, Stack, Text, Title } from '@mantine/core';
-import { AddJourneyLegButton } from './AddJourneyLegButton';
-import { DownloadCalendarButton } from './DownloadCalendarButton';
+import { Alert, Box, Group, Stack, Text } from '@mantine/core';
 import { RegularJourneyLine } from './RegularJourneyLine';
 import { JourneyLeaveBy } from './JourneyLeaveBy';
 import { londonCalendarDay } from '@/lib/londonWallClock';
 import { RegularPlanCard } from './RegularPlanCard';
 import { showsSuggestion } from '@/lib/regularPlan';
 import { regularOccurrenceStarted } from '@/lib/regularJourneys';
-import { DeleteJourneyButton } from './DeleteJourneyButton';
+import { JourneyActionsMenu } from './JourneyActionsMenu';
 import { JourneyLegCard } from './JourneyLegCard';
 import { JourneyBreakBanner } from './JourneyBreakBanner';
 import { JourneySuggestionsUnmute } from './JourneySuggestionsUnmute';
@@ -17,21 +15,12 @@ import { EarlierPlans } from './EarlierPlans';
 import { MissedOfferProvider } from './MissedOfferContext';
 import { JourneyStatusBadge } from './JourneyStatusBadge';
 import { LastUpdated } from './LastUpdated';
-import { SaveAsTemplateButton } from './SaveAsTemplateButton';
+import { PageHeader } from './PageHeader';
 import { ShareJourneyControl } from './ShareJourneyControl';
 import { TrackJourneyAgainButton } from './TrackJourneyAgainButton';
-import { MoveJourneyButton } from './MoveJourneyButton';
 import { canPlanAgain } from '@/lib/journeyRepeat';
 import { instantLateDepartureTimes, LateDepartureNote } from './LateDepartureNote';
-import {
-  connectionText,
-  journeyCanAddLeg,
-  journeyFirstLegStart,
-  journeyPriorArrival,
-  journeyPriorDestination,
-  journeyPriorDestinationCrs,
-  journeyPriorDestinationName,
-} from '@/lib/journeyLegChaining';
+import { connectionText } from '@/lib/journeyLegChaining';
 import { legDestinationArrivalLabel, legEndpointName } from '@/lib/journeyLegLabel';
 import {
   journeyDefaultName,
@@ -214,17 +203,6 @@ export function JourneyDetailView({
    * owner's, while the api's calendar feed is on). */
   calendarDownload?: boolean;
 }) {
-  // "Add a leg" is hidden until the last leg is matched: while the CURRENT leg
-  // still needs a train there is nothing to chain a new leg onto, and it would
-  // compete for attention with the one action that matters. Both helpers live
-  // in `lib/journeyLegChaining.ts`, shared with `JourneyCreationFlow.tsx`'s own
-  // inline "Add a leg" during initial creation.
-  const priorDestinationCrs = journeyPriorDestinationCrs(journey);
-  const priorArrival = journeyPriorArrival(journey);
-  const priorPlaceName = journeyPriorDestinationName(journey);
-  const priorStopId = journeyPriorDestination(journey)?.stopId ?? null;
-  const firstLegStart = journeyFirstLegStart(journey);
-  const canAddLeg = journeyCanAddLeg(journey);
   const openBreak = journey.openBreak ?? null;
   const sourceTemplate = optionalTemplateRef(journey.sourceTemplatePublicId, journey.sourceTemplateId);
   // Walks and transfers with nothing to act on fold into one row each
@@ -264,80 +242,35 @@ export function JourneyDetailView({
 
   return (
     <MissedOfferProvider legs={journey.legs} initialNow={fetchedAt}>
-      <Group justify="space-between" align="baseline">
-        {/* The owner's share icon is a page-level control: it sits right of
-            the title (owner-only: the popup creates links), not among the
-            action buttons. A long title wraps; the icon keeps its 44px. */}
-        <Group gap="sm" wrap="nowrap" align="flex-start" miw={0}>
-          <Title order={1} miw={0}>
-            {journeyDisplayName(name)}
-          </Title>
-          {journey.isOwner && (
-            <ShareJourneyControl
-              journeyId={journey.publicId}
-              shareLink={journey.shareLink}
-              origin={origin}
-              sharedWithGroups={journey.sharedWithGroups}
-            />
-          )}
-        </Group>
+      {/* Every action but these two is the owner's: the api answers 404 to
+          anyone else, so a button would only be a dead end. Anyone may start
+          the same journey again. */}
+      <PageHeader
+        title={journeyDisplayName(name)}
+        actions={
+          journey.isOwner && (
+            <>
+              <ShareJourneyControl
+                journeyId={journey.publicId}
+                shareLink={journey.shareLink}
+                origin={origin}
+                sharedWithGroups={journey.sharedWithGroups}
+              />
+              <JourneyActionsMenu
+                journey={journey}
+                calendarDownload={calendarDownload}
+                canMove={canPlanAgain(journey) && !regularOccurrenceStarted(journey.legs, new Date(fetchedAt))}
+                viaShareLink={viaShareLink}
+              />
+            </>
+          )
+        }
+      >
         <Group gap="xs">
-          {/* Phase 2's status badge is a pure read -- shown to every viewer,
-              owner or shared-group member alike. */}
           <JourneyStatusBadge legs={journey.legs} />
-          {/* Both ACTIONS are owner-only. "Share" was already gated by
-              Phase 4; "Add leg" is gated here for the same reason -- POST
-              /Journeys/{id}/legs answers 404 for a non-owner (see
-              `post_journey_leg_a_journey_owned_by_someone_else_is_404_not_403`),
-              so offering the button to a shared-group viewer would only
-              produce a dead end. Also gated on `canAddLeg` (M16, above). */}
-          {journey.isOwner && canAddLeg && (
-            <AddJourneyLegButton
-              journeyId={journey.publicId}
-              priorDestinationCrs={priorDestinationCrs}
-              priorStopId={priorStopId}
-              priorArrival={priorArrival}
-              priorPlaceName={priorPlaceName}
-            />
-          )}
-          {/* Insert before the first leg (spec 2026-10-20 §2.3): a Tube
-              ride or walk to the station, added after the trains. */}
-          {journey.isOwner && firstLegStart && (
-            <AddJourneyLegButton
-              journeyId={journey.publicId}
-              priorDestinationCrs={null}
-              beforeLegId={firstLegStart.legRef}
-              nextLegStart={firstLegStart}
-              label="Add a leg at the start"
-            />
-          )}
-          {journey.isOwner && calendarDownload && <DownloadCalendarButton journeyId={journey.publicId} />}
-          {journey.isOwner && <SaveAsTemplateButton journeyId={journey.publicId} />}
-          {/* Feature request: "journeys should be mutable ... you should
-              be able to ... delete parts or even the whole journey."
-              Owner-only, same reasoning as every other action above --
-              `DELETE /Journeys/{id}` 404s a non-owner identically to a
-              nonexistent journey, so offering this to a shared-group
-              viewer (or an anonymous share-link viewer, now that this
-              view is shared between both) would only be a dead end.
-              Placed last among the owner-only controls, immediately
-              before the always-visible `TrackJourneyAgainButton`, so the
-              one destructive action on this page sits at the end of the
-              owner-only run rather than between two non-destructive
-              ones. */}
-          {/* Move: the owner's, until the journey starts, for a journey
-              whose route can be planned again. */}
-          {journey.isOwner && canPlanAgain(journey) && !regularOccurrenceStarted(journey.legs, new Date(fetchedAt)) && (
-            <MoveJourneyButton journeyId={journey.publicId} serviceDate={journey.legs[0]?.serviceDate ?? null} />
-          )}
-          {journey.isOwner && <DeleteJourneyButton journeyId={journey.publicId} />}
-          {/* Deliberately NOT gated on journey.isOwner -- see
-              docs/superpowers/plans/2026-09-22-reusable-journeys-phaseA-track-again-plan.md.
-              Placed last so the owner-only controls
-              above stay visually adjacent to each other. */}
-          <TrackJourneyAgainButton journey={journey} viaShareLink={viaShareLink} />
+          {!journey.isOwner && <TrackJourneyAgainButton journey={journey} viaShareLink={viaShareLink} />}
         </Group>
-      </Group>
+      </PageHeader>
       {/* Made from a regular journey: a link to it, and "Skip" while
           this journey hasn't started (regular journeys design §4.4). */}
       {journey.isOwner && sourceTemplate !== null && journey.legs[0] && (

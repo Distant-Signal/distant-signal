@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, type BrowserContext } from '@playwright/test';
 import { SAME_ORIGIN_HEADERS } from './sameOrigin';
+import { chooseJourneyAction } from './journeyActions';
 
 test.use({ extraHTTPHeaders: SAME_ORIGIN_HEADERS });
 
@@ -55,7 +56,7 @@ const status = async (request: APIRequestContext, id: string) =>
 
 async function confirmDelete(page: import('@playwright/test').Page, id: string) {
   await page.goto(`/journeys/${id}`);
-  await page.getByRole('button', { name: 'Delete journey', exact: true }).click();
+  await chooseJourneyAction(page, 'Delete journey');
   await expect(page.getByRole('dialog')).toContainText('You can undo for a few seconds');
   await page.getByRole('button', { name: 'Confirm delete journey' }).click();
   await expect(page).toHaveURL(/\/journeys$/);

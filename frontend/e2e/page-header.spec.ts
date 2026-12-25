@@ -1,10 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { BOARD_STATION_CRS, gotoOk, REAL_LINE_ID } from './a11y-helpers';
+import { testPublicId } from '../test/apiDefaults';
+import { BOARD_STATION_CRS, gotoOk, REAL_LINE_ID, sessionState } from './a11y-helpers';
+import { journeyActionsButton } from './journeyActions';
 import { PHONE_WIDTHS } from './narrow';
 
 // Station, line and stop pages share one header: the buttons stay level with
 // the name on a phone, and a station's board comes before the links that
 // start something else.
+
+const SESSION_COOKIE = process.env.E2E_SESSION_COOKIE;
 
 const PAGES = [
   ['a station', `/stations/${BOARD_STATION_CRS}`],
@@ -57,6 +61,21 @@ for (const width of PHONE_WIDTHS) {
         await expect(link).toHaveCount(1);
         expect((await link.boundingBox())!.y).toBeGreaterThan(board.y + board.height);
       }
+    });
+
+    test.describe('logged in', () => {
+      test.skip(!SESSION_COOKIE, 'set E2E_SESSION_COOKIE to a raw distant_signal_session value');
+      if (SESSION_COOKIE) test.use({ storageState: sessionState(SESSION_COOKIE) });
+
+      test('a journey: its actions are level with the name, so its status comes next', async ({ page }) => {
+        await gotoOk(page, `/journeys/${testPublicId(1)}`);
+        const heading = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
+        const menu = (await journeyActionsButton(page).boundingBox())!;
+        expect(menu.y).toBeLessThan(heading.y + heading.height);
+        expect(menu.x).toBeGreaterThan(heading.x + heading.width);
+        // No button of its own between the name and the journey's legs.
+        await expect(page.getByRole('button', { name: 'Delete journey' })).toHaveCount(0);
+      });
     });
   });
 }

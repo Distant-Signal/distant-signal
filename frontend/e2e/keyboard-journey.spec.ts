@@ -7,6 +7,7 @@ import {
   ownerHeaders,
   SESSION_COOKIE,
 } from './screenReaderFixtures';
+import { journeyActionsButton } from './journeyActions';
 
 // A journey done with the keyboard alone, asserting where focus is at each
 // step. keyboard-focus.spec.ts checks overlays and every stop's focus
@@ -168,11 +169,19 @@ test.describe('keyboard-only journey', () => {
         await expect(page.getByRole('button', { name: /^Edit leg: Walk/ })).toBeFocused();
       });
 
-      const trigger = page.getByRole('button', { name: 'Delete journey', exact: true });
+      const trigger = journeyActionsButton(page);
       const dialog = page.getByRole('dialog');
+      // From the menu's button: open it, then Tab to its last item.
+      const chooseDelete = async () => {
+        await page.keyboard.press('Enter');
+        const item = page.getByRole('menuitem', { name: 'Delete journey' });
+        await expect(item).toBeVisible();
+        await tabTo(page, item);
+        await page.keyboard.press('Enter');
+      };
       await test.step('Delete journey opens a dialog that holds focus, and Escape gives it back', async () => {
         await tabTo(page, trigger, 'Shift+Tab');
-        await page.keyboard.press('Enter');
+        await chooseDelete();
         await expect(dialog).toContainText('You can undo for a few seconds');
         await expectFocusInside(dialog, 'focus to move into the dialog');
         for (let presses = 0; presses < 6; presses++) {
@@ -185,7 +194,7 @@ test.describe('keyboard-only journey', () => {
       });
 
       await test.step('confirming deletes it, and Undo on the toast brings it back', async () => {
-        await page.keyboard.press('Enter');
+        await chooseDelete();
         const confirm = page.getByRole('button', { name: 'Confirm delete journey' });
         // Tab only once the dialog has taken focus: before that a Tab press
         // moves through the page behind it.

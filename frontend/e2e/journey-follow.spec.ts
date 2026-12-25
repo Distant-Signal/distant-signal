@@ -1,4 +1,5 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { journeyActionsButton } from './journeyActions';
 
 // Following a journey shared with you (DS-146), against the seeded backend
 // (e2e/fixtures/seed.sql): fixture-member shares "Fixture walk and Tube"
@@ -84,8 +85,7 @@ test.describe('following a shared journey', () => {
     // Its page is read-only, with Unfollow.
     await page.goto(journeyPath!);
     await expect(page.getByText('Shared by Rider Fixture')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Delete journey' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Add a leg' })).toHaveCount(0);
+    await expect(journeyActionsButton(page)).toHaveCount(0);
     await page.getByRole('button', { name: 'Unfollow' }).click();
     await expect(page.getByRole('button', { name: 'Follow this journey' })).toBeVisible();
 
