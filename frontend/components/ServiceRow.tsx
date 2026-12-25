@@ -127,6 +127,7 @@ export function ServiceRow({
           train.live?.cancelReason ? { code: null, text: train.live.cancelReason, source: 'trust' } : null,
         )
       : null;
+  const hasDetails = cancelReason !== null || Boolean(details);
   const timetableOnly = isTimetableOnly(train);
   const strip = stations && showStrip ? stopStrip(train, stations) : null;
   const href = `/train/${encodeURIComponent(train.uid)}/${date}`;
@@ -168,18 +169,22 @@ export function ServiceRow({
   const rest = (
     <>
       <span className={`${classes.status} ${TONE_CLASS[status.tone] ?? ''}`}>{status.text}</span>{' '}
-      {cancelReason && (
+      {hasDetails && (
         <>
           <VisuallyHidden>. </VisuallyHidden>
-          <span className={classes.details} data-cancel-reason>
-            Reason: {cancelReason}.
+          {/* One grid cell for both lines: two would be drawn over each other. */}
+          <span className={classes.details}>
+            {cancelReason && (
+              <span className={classes.detailsLine} data-cancel-reason>
+                Reason: {cancelReason}.
+              </span>
+            )}{' '}
+            {details && (
+              <span className={classes.detailsLine} data-row-details>
+                {details}
+              </span>
+            )}
           </span>{' '}
-        </>
-      )}
-      {details && (
-        <>
-          <VisuallyHidden>. </VisuallyHidden>
-          <span className={classes.details}>{details}</span>{' '}
         </>
       )}
       {strip && strip.shown.length > 0 && (
@@ -199,7 +204,7 @@ export function ServiceRow({
       data-beyond-phone={beyondPhone || undefined}
     >
       {hasActions ? (
-        <div className={classes.row} data-details={details ? true : undefined} data-actions>
+        <div className={classes.row} data-details={hasDetails || undefined} data-actions>
           {timeCell}{' '}
           <span className={classes.dest}>
             <Link href={href} className={classes.destLink} data-destination>
@@ -216,7 +221,7 @@ export function ServiceRow({
           <span className={classes.actions}>{actions}</span>
         </div>
       ) : (
-        <Link href={href} className={classes.row} data-details={details ? true : undefined}>
+        <Link href={href} className={classes.row} data-details={hasDetails || undefined}>
           {timeCell}{' '}
           <span className={classes.dest} data-destination>
             <VisuallyHidden>{placePrefix}</VisuallyHidden>
