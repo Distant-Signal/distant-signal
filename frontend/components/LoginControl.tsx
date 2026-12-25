@@ -65,7 +65,7 @@ export function LoginControl({
   const button = (
     <Suspense
       fallback={
-        <Button disabled title={title} h={tokens.button.touch}>
+        <Button disabled title={title} mih={tokens.button.touch}>
           {children}
         </Button>
       }
@@ -103,7 +103,7 @@ function LoginTextLink({
 function LoginButtonLink({ children, title }: { children: ReactNode; title: string | undefined }) {
   const href = useLoginHref();
   return (
-    <Button component={Link} href={href} prefetch={false} title={title} h={tokens.button.touch}>
+    <Button component={Link} href={href} prefetch={false} title={title} mih={tokens.button.touch}>
       {children}
     </Button>
   );

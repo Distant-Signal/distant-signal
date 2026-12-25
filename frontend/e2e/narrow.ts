@@ -71,6 +71,27 @@ export async function cutText(root: Locator): Promise<string[]> {
   }, HIDDEN_BOX_PX);
 }
 
+/** Buttons whose label they hide part of, in width or in height. */
+export async function cutButtons(buttons: Locator): Promise<string[]> {
+  const cut = await cutText(buttons);
+  const short = await buttons.evaluateAll((els) =>
+    els
+      .filter((el) => el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1)
+      .map((el) => `${el.textContent.trim().slice(0, 80)}: ${el.scrollHeight}px in ${el.clientHeight}px`),
+  );
+  return [...cut, ...short];
+}
+
+/** What large text breaks: sideways scrolling, and cut labels of buttons and
+ * segmented controls, in a dialog too. */
+export async function largeTextProblems(page: Page): Promise<string[]> {
+  return [
+    ...(await clippedOrOverflowing(page)),
+    ...(await cutButtons(page.locator('.mantine-Button-root'))),
+    ...(await cutText(page.locator('.mantine-SegmentedControl-root'))),
+  ];
+}
+
 /** Sets the page's text size on `<html>`: every rem grows, and so do the
  * breakpoints of container queries. Media queries stay as they were; they
  * would grow too with the browser's own default font size, which a test can't
