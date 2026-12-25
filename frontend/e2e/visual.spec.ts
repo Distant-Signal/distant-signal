@@ -610,6 +610,7 @@ for (const scheme of SCHEMES) {
           await expect(page.locator('h1').first()).toBeVisible();
 
           await expect(page).toHaveScreenshot(`${name}-${scheme}-${width}.png`, {
+            ...(name === 'line-new' ? { maxDiffPixelRatio: 0, threshold: 0 } : {}),
             fullPage: true,
             animations: 'disabled',
             caret: 'hide',
@@ -633,6 +634,8 @@ for (const scheme of SCHEMES) {
         await expect(page.locator('main .prideSparkle')).toHaveCount(3);
 
         await expect(page).toHaveScreenshot(`preferences-pride-${scheme}-${width}.png`, {
+          maxDiffPixelRatio: 0,
+          threshold: 0,
           fullPage: true,
           animations: 'disabled',
           caret: 'hide',
