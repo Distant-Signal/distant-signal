@@ -723,9 +723,11 @@ used, rather than as a literal in a component.
   row, search on the left and a default-variant "Filters" button on the
   right with a count badge of active filters. Search is never hidden
   behind the button. The filters open in a `Popover` from `sm` up and a
-  bottom `Drawer` below it, both a dialog named "Filters" ending in "Clear
-  filters" and "Show *n* lines" (or "Show lines" while the count is not
-  known). Escape closes an open option list first, then the panel, and
+  bottom `Drawer` below it or in a window under 480px tall, both a dialog
+  named "Filters" ending in "Clear filters" and "Show *n* lines" (or "Show
+  lines" while the count is not known). That last row stays in view while
+  the fields scroll. A panel that can outgrow a laptop window passes
+  `scrollablePanel`. Escape closes an open option list first, then the panel, and
   focus returns to the button. Variants:
   - *Sticky* (the default), for a page's main list: /lines, /incidents,
     /trains (after the first search), /operators, a transit network's A to Z

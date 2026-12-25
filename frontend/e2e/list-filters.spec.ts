@@ -99,6 +99,38 @@ test.describe('/incidents', () => {
   });
 });
 
+// The button that closes the panel stays on screen however short the window,
+// and so does each field once it has focus.
+for (const [name, path, viewport] of [
+  ['/incidents on a laptop', '/incidents', { width: 1366, height: 768 }],
+  ['/incidents on a phone on its side', '/incidents', { width: 844, height: 390 }],
+  ['/incidents on a small phone', '/incidents', { width: 320, height: 568 }],
+  ['/lines on a phone on its side', '/lines', { width: 844, height: 390 }],
+] as const) {
+  test(`${name}: the filters' button is on screen and covers no field`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto(path);
+    await page.getByRole('button', { name: 'Filters' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Filters' });
+    const show = dialog.getByRole('button', { name: /^(Show|Close)/ }).last();
+    await expect(show).toBeInViewport({ ratio: 1 });
+
+    const fields = dialog.locator('input:not([type="hidden"]):visible, select:visible');
+    const count = await fields.count();
+    expect(count).toBeGreaterThan(0);
+    const last = fields.nth(count - 1);
+    await last.focus();
+    await expect(show).toBeInViewport({ ratio: 1 });
+    const foot = (await dialog.locator('.listFilterFoot').boundingBox())!;
+    await expect
+      .poll(async () => {
+        const box = (await last.boundingBox())!;
+        return box.y + box.height;
+      })
+      .toBeLessThanOrEqual(foot.y);
+  });
+}
+
 test.describe('/trains', () => {
   test('shows the full form until the first search, then the compact bar', async ({ page }) => {
     await page.goto('/trains');
