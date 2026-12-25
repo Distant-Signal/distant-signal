@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fireEvent, screen } from '@testing-library/react';
 import { Button, Radio, Text } from '@mantine/core';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import { TextLink } from './TextLink';
 import {
@@ -36,7 +37,7 @@ describe('ClickableCard with a CardTitleLink', () => {
     // The rest of the card's text is not part of the link's name.
     expect(link).not.toHaveTextContent('Departs');
     expect(card).toHaveAttribute('data-with-border', 'true');
-    expect(card).toHaveStyle({ '--paper-shadow': 'var(--mantine-shadow-sm)' });
+    expect(inlineStyle(card, '--paper-shadow')).toBe('var(--mantine-shadow-sm)');
   });
 
   it('takes an aria-label when the title alone does not say where it goes', () => {
@@ -73,7 +74,7 @@ describe('ClickableCard with a CardTitleLink', () => {
       </ClickableCard>,
     );
     const card = container.querySelector('[data-clickable-card]');
-    expect(card).toHaveStyle({ '--card-padding': 'var(--mantine-spacing-lg)' });
+    expect(inlineStyle(card, '--card-padding')).toBe('var(--mantine-spacing-lg)');
     expect(card).toHaveClass('ds-column');
     expect(card).toHaveClass('currentJourneyCard');
     expect(card).toHaveAttribute('data-suggestion', 's1');
@@ -139,7 +140,7 @@ describe('StaticCard', () => {
     const card = container.querySelector('.mantine-Card-root');
     expect(card).toHaveAttribute('data-with-border', 'true');
     expect(card).not.toHaveAttribute('data-clickable-card');
-    expect(card).not.toHaveStyle({ '--paper-shadow': 'var(--mantine-shadow-sm)' });
+    expect(inlineStyle(card, '--paper-shadow')).not.toBe('var(--mantine-shadow-sm)');
   });
 });
 

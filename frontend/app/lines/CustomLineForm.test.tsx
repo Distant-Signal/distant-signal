@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, act, cleanup } from '@testing-library/react';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import { CustomLineForm } from './CustomLineForm';
 import type { CustomLineDetail } from '@/lib/types';
@@ -129,7 +130,7 @@ describe('CustomLineForm', () => {
     renderWithProvider({ existingLine });
 
     const closeButton = await screen.findByRole('button', { name: 'Remove Woking (WOK)' });
-    expect(closeButton).toHaveStyle({ color: 'var(--mantine-color-white)' });
+    expect(inlineStyle(closeButton, 'color')).toBe('var(--mantine-color-white)');
   });
 
   it('the committed station chip shows the station by name and code', async () => {
@@ -390,7 +391,7 @@ describe('CustomLineForm', () => {
     renderWithProvider();
     const hint = screen.getByText(/Creating a line needs a Distant Signal account/);
     // A product notice: grape, not blue (docs/style-guide.md "Alerts").
-    expect(hint.closest('.mantine-Alert-root')).toHaveStyle({ '--alert-bg': 'var(--mantine-color-grape-light)' });
+    expect(inlineStyle(hint.closest('.mantine-Alert-root'), '--alert-bg')).toBe('var(--mantine-color-grape-light)');
 
     cleanup();
     renderWithProvider({ existingLine });

@@ -1,6 +1,7 @@
 import { createRef } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import { ConfirmActionButton, type ConfirmActionButtonHandle } from './ConfirmActionButton';
 
@@ -50,7 +51,7 @@ describe('ConfirmActionButton', () => {
     const trigger = screen.getByRole('button', { name: 'Delete' });
     expect(trigger).toHaveAttribute('data-variant', 'outline');
     expect(trigger).toHaveAttribute('data-size', 'xs');
-    expect(trigger).toHaveStyle({ '--button-color': 'var(--mantine-color-red-outline)' });
+    expect(inlineStyle(trigger, '--button-color')).toBe('var(--mantine-color-red-outline)');
   });
 
   it('renders a default (not red) xs trigger for a neutral action', () => {

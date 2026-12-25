@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { screen } from '@testing-library/react';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import { JourneyStatusBadge } from './JourneyStatusBadge';
 import type { JourneyLegDetail, TrackedTrainState } from '@/lib/types';
@@ -83,7 +84,7 @@ describe('JourneyStatusBadge', () => {
     expect(badge.closest('a')).toHaveAttribute('href', `#leg-${testLegId(2)}`);
     // Grape (the action colour), not blue -- blue means a planned or
     // changed arrangement (docs/style-guide.md "Semantic roles").
-    expect(badge.closest('.mantine-Badge-root')).toHaveStyle({ '--badge-bg': 'var(--mantine-color-grape-light)' });
+    expect(inlineStyle(badge.closest('.mantine-Badge-root'), '--badge-bg')).toBe('var(--mantine-color-grape-light)');
   });
 
   it('shows "N legs need a train" (plural) and links to the FIRST unmatched leg when several are', () => {

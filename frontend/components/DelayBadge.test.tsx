@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { screen } from '@testing-library/react';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import { DELAY_TONE_COLOR, DelayBadge } from './DelayBadge';
 
@@ -13,7 +14,7 @@ describe('DelayBadge', () => {
     renderWithMantine(<DelayBadge delayMinutes={delayMinutes} provisional={provisional} />);
     const badge = screen.getByText(text).closest('.mantine-Badge-root');
     expect(badge).toHaveAttribute('data-variant', 'light');
-    expect(badge).toHaveStyle({ '--badge-bg': `var(--mantine-color-${color}-light)` });
+    expect(inlineStyle(badge, '--badge-bg')).toBe(`var(--mantine-color-${color}-light)`);
   });
 
   it("is sentence case, never Mantine's default uppercase", () => {

@@ -19,7 +19,11 @@ describe('AppMantineProvider', () => {
       </AppMantineProvider>,
     );
     expect(screen.getByTestId('probe')).toBeInTheDocument();
+    // The stylesheet that defines the colours isn't loaded here, so give the
+    // one the anchor colour should point to a value to find.
+    document.documentElement.style.setProperty('--mantine-color-grape-6', 'rgb(1, 2, 3)');
     const anchorColor = getComputedStyle(document.documentElement).getPropertyValue('--mantine-color-anchor');
-    expect(anchorColor).toBe('var(--mantine-color-grape-6)');
+    document.documentElement.style.removeProperty('--mantine-color-grape-6');
+    expect(anchorColor).toBe('rgb(1, 2, 3)');
   });
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import { GroupInviteLinkCard } from './GroupInviteLinkCard';
 
@@ -171,9 +172,9 @@ describe('GroupInviteLinkCard', () => {
         origin={ORIGIN}
       />,
     );
-    expect(screen.getByRole('button', { name: 'Share invite link' })).toHaveStyle({
-      '--ai-size': 'calc(2.25rem * var(--mantine-scale))',
-    });
+    expect(inlineStyle(screen.getByRole('button', { name: 'Share invite link' }), '--ai-size')).toBe(
+      'calc(2.25rem * var(--mantine-scale))',
+    );
   });
 
   it('Regenerate POSTs and refreshes', async () => {

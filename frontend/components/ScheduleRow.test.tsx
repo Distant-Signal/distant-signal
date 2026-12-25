@@ -1,5 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import { ScheduleRow, type ScheduleRowData } from './ScheduleRow';
 
@@ -48,7 +49,7 @@ describe('ScheduleRow', () => {
     renderWithMantine(<ScheduleRow row={row({ delayMinutes: 12 })} />);
     const badge = screen.getByText('12 min late').closest('.mantine-Badge-root');
     expect(badge).toHaveAttribute('data-variant', 'light');
-    expect(badge).toHaveStyle({ '--badge-color': 'var(--mantine-color-orange-light-color)' });
+    expect(inlineStyle(badge, '--badge-color')).toBe('var(--mantine-color-orange-light-color)');
     expect(screen.queryByText(/\+12 min/)).not.toBeInTheDocument();
   });
 
@@ -56,7 +57,7 @@ describe('ScheduleRow', () => {
     renderWithMantine(<ScheduleRow row={row({ delayMinutes: -3 })} />);
     const badge = screen.getByText('3 min early').closest('.mantine-Badge-root');
     expect(badge).toHaveAttribute('data-variant', 'light');
-    expect(badge).toHaveStyle({ '--badge-color': 'var(--mantine-color-teal-light-color)' });
+    expect(inlineStyle(badge, '--badge-color')).toBe('var(--mantine-color-teal-light-color)');
   });
 
   it('keeps status badges in sentence case (tt="none"), not Mantine\'s default uppercase', () => {
@@ -68,7 +69,7 @@ describe('ScheduleRow', () => {
     renderWithMantine(<ScheduleRow row={row({ isCancelled: true })} />);
     const badge = screen.getByText('Cancelled').closest('.mantine-Badge-root');
     expect(badge).toHaveAttribute('data-variant', 'light');
-    expect(badge).toHaveStyle({ '--badge-color': 'var(--mantine-color-red-light-color)' });
+    expect(inlineStyle(badge, '--badge-color')).toBe('var(--mantine-color-red-light-color)');
   });
 
   // Style-guide review: the cancelled row used to be `opacity: 0.6`, which

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import ConnectClaudePage, { metadata } from './page';
 
@@ -81,7 +82,7 @@ describe('/connect-claude', () => {
     // root's inline `style`, not as a colour name in its `className`.
     const alert = screen.getByRole('alert');
     expect(alert).toHaveAttribute('data-variant', 'light');
-    expect(alert).toHaveStyle({ '--alert-bg': 'var(--mantine-color-grape-light)' });
+    expect(inlineStyle(alert, '--alert-bg')).toBe('var(--mantine-color-grape-light)');
   });
 
   it('says "Click the + button", not the terser "Click +"', () => {

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { screen } from '@testing-library/react';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import { StatusBadge } from './StatusBadge';
 
@@ -45,9 +46,9 @@ describe('StatusBadge', () => {
 
   it("is 12px, a step up from Mantine's 11px badge text", () => {
     const { container } = renderWithMantine(<StatusBadge severity={6} />);
-    expect(container.querySelector('.mantine-Badge-root')).toHaveStyle({
-      fontSize: 'var(--mantine-font-size-xs)',
-    });
+    expect(inlineStyle(container.querySelector('.mantine-Badge-root'), 'font-size')).toBe(
+      'var(--mantine-font-size-xs)',
+    );
   });
 
   it("marks the badge so it can be opted out of Mantine's label truncation", () => {

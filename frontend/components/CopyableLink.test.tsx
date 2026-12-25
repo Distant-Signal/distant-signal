@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import { CopyableLink } from './CopyableLink';
 import { COPIED_RESET_MS } from './useShareOrCopy';
@@ -44,9 +45,9 @@ describe('CopyableLink', () => {
 
   it('sizes the button to tokens.iconButton.field (36px), matching the input beside it', () => {
     renderWithMantine(<CopyableLink value="x" label="Connector URL" />);
-    expect(screen.getByRole('button', { name: 'Copy Connector URL' })).toHaveStyle({
-      '--ai-size': 'calc(2.25rem * var(--mantine-scale))',
-    });
+    expect(inlineStyle(screen.getByRole('button', { name: 'Copy Connector URL' }), '--ai-size')).toBe(
+      'calc(2.25rem * var(--mantine-scale))',
+    );
   });
 
   it('copies the value and announces "Copied." for a couple of seconds', async () => {

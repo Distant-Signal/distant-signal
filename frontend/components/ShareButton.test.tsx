@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { inlineStyle } from '@/test/inlineStyle';
 import { renderWithMantine } from '@/test/render';
 import { ShareButton } from './ShareButton';
 
@@ -54,9 +55,9 @@ describe('ShareButton', () => {
   // `'44px'`.
   it('sizes the button to the 44px primary-action touch target, not the 28px default', () => {
     renderWithMantine(<ShareButton />);
-    expect(screen.getByLabelText('Share this page')).toHaveStyle({
-      '--ai-size': 'calc(2.75rem * var(--mantine-scale))',
-    });
+    expect(inlineStyle(screen.getByLabelText('Share this page'), '--ai-size')).toBe(
+      'calc(2.75rem * var(--mantine-scale))',
+    );
   });
 
   it('calls navigator.share with the current URL when available', async () => {
