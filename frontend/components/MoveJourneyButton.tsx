@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useImperativeHandle, useState, type Ref } from 'react';
 import { Button } from '@mantine/core';
+import type { ConfirmActionButtonHandle } from './ConfirmActionButton';
 import { RepeatJourneyDialog } from './RepeatJourneyDialog';
 
 /** "Move this journey", the owner's, until the journey starts: the same
@@ -11,17 +12,26 @@ import { RepeatJourneyDialog } from './RepeatJourneyDialog';
 export function MoveJourneyButton({
   journeyId,
   serviceDate,
+  ref,
+  hideTrigger = false,
 }: {
   journeyId: string;
   /** The journey's first day (`YYYY-MM-DD`): where the dialog starts. */
   serviceDate: string | null;
+  ref?: Ref<ConfirmActionButtonHandle> | undefined;
+  /** Renders no button; the caller opens it through the ref
+   * (`JourneyActionsMenu`). */
+  hideTrigger?: boolean | undefined;
 }) {
   const [opened, setOpened] = useState(false);
+  useImperativeHandle(ref, () => ({ open: () => setOpened(true) }), []);
   return (
     <>
-      <Button variant="default" size="xs" onClick={() => setOpened(true)}>
-        Move this journey
-      </Button>
+      {!hideTrigger && (
+        <Button variant="default" size="xs" onClick={() => setOpened(true)}>
+          Move this journey
+        </Button>
+      )}
       <RepeatJourneyDialog
         journeyId={journeyId}
         mode="move"

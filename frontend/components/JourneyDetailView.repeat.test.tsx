@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
 import { JourneyDetailView } from './JourneyDetailView';
 import { journeyDetail, trainLeg } from '@/test/journeyFixtures';
@@ -29,6 +29,14 @@ function renderView(detail: JourneyDetail, at: string, viaShareLink = false) {
   );
 }
 
+/** Opens the owner's actions menu and reads its items. `hidden`: jsdom
+ * measures everything 0x0, so floating-ui hides the dropdown. */
+async function ownerActions(): Promise<string[]> {
+  fireEvent.click(screen.getByRole('button', { name: 'More actions for this journey' }));
+  const items = await screen.findAllByRole('menuitem', { hidden: true });
+  return items.map((item) => item.textContent);
+}
+
 describe('JourneyDetailView track again and move', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -36,22 +44,22 @@ describe('JourneyDetailView track again and move', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('offers the owner both before the journey starts', () => {
+  it('offers the owner both before the journey starts', async () => {
     renderView(journey(), '2026-09-17T05:00:00Z');
-    expect(screen.getByRole('button', { name: 'Move this journey' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Track this journey again' })).toBeInTheDocument();
+    expect(await ownerActions()).toEqual(expect.arrayContaining(['Move this journey', 'Track this journey again']));
   });
 
-  it('stops offering a move once the journey has started', () => {
+  it('stops offering a move once the journey has started', async () => {
     vi.setSystemTime(new Date('2026-09-18T05:00:00Z'));
     renderView(journey(), '2026-09-18T05:00:00Z');
-    expect(screen.queryByRole('button', { name: 'Move this journey' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Track this journey again' })).toBeInTheDocument();
+    const actions = await ownerActions();
+    expect(actions).not.toContain('Move this journey');
+    expect(actions).toContain('Track this journey again');
   });
 
   it('never offers a move to someone who is not the owner', () => {
     renderView(journey({ isOwner: false }), '2026-09-17T05:00:00Z');
-    expect(screen.queryByRole('button', { name: 'Move this journey' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More actions for this journey' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Track this journey again' })).toBeInTheDocument();
   });
 });

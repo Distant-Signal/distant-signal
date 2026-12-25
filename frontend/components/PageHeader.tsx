@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Stack, Title } from '@mantine/core';
 import classes from './PageHeader.module.css';
 
-/** The top of a detail page (a station, line or stop): its name, the pin
+/** The top of a detail page (a station, line, stop or journey): its name, the pin
  * and share buttons level with the name's first line, then whatever says
  * more about it (`children`: status first, then links). A long name wraps
  * beside the buttons; they go under it together only when its longest word

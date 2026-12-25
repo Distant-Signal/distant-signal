@@ -1,6 +1,7 @@
 'use client';
 
-import { ConfirmActionButton } from './ConfirmActionButton';
+import type { Ref } from 'react';
+import { ConfirmActionButton, type ConfirmActionButtonHandle } from './ConfirmActionButton';
 
 /** Direct, one-click "delete this journey" action on `/journeys/[id]`
  * (feature request: "journeys should be mutable ... you should be able to
@@ -46,9 +47,21 @@ import { ConfirmActionButton } from './ConfirmActionButton';
  * refresh, so there is nothing to refresh back to. `/journeys` is the
  * same "back to my trains & journeys" destination this page's own
  * existing back-link already points to. */
-export function DeleteJourneyButton({ journeyId }: { journeyId: string }) {
+export function DeleteJourneyButton({
+  journeyId,
+  ref,
+  hideTrigger,
+}: {
+  journeyId: string;
+  ref?: Ref<ConfirmActionButtonHandle> | undefined;
+  /** Renders no button; the caller opens it through the ref
+   * (`JourneyActionsMenu`). */
+  hideTrigger?: boolean | undefined;
+}) {
   return (
     <ConfirmActionButton
+      ref={ref}
+      hideTrigger={hideTrigger}
       label="Delete journey"
       actionName="delete journey"
       title="Delete this journey?"

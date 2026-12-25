@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useImperativeHandle, useState, type Ref } from 'react';
 import { Alert, Button, Stack } from '@mantine/core';
+import type { ConfirmActionButtonHandle } from './ConfirmActionButton';
 import { describeFailure } from '@/lib/failure';
 
 /** "Download calendar file": this journey as a one-off `.ics` file
@@ -16,12 +17,29 @@ import { describeFailure } from '@/lib/failure';
 /** How long the saved file's blob URL outlives the click. */
 export const REVOKE_DELAY_MS = 1000;
 
-export function DownloadCalendarButton({ journeyId }: { journeyId: string }) {
+export function DownloadCalendarButton({
+  journeyId,
+  ref,
+  hideTrigger = false,
+  onBusyChange,
+}: {
+  journeyId: string;
+  ref?: Ref<ConfirmActionButtonHandle> | undefined;
+  /** Renders no button; the caller opens it through the ref
+   * (`JourneyActionsMenu`). */
+  hideTrigger?: boolean | undefined;
+  /** The download started or ended, for a caller that renders its own
+   * trigger. */
+  onBusyChange?: ((busy: boolean) => void) | undefined;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function download() {
+    // The menu can still be opened meanwhile, so a second press is refused.
+    if (busy) return;
     setBusy(true);
+    onBusyChange?.(true);
     setError(null);
     try {
       const response = await fetch(`/api/Journeys/${journeyId}/calendar.ics`);
@@ -43,9 +61,23 @@ export function DownloadCalendarButton({ journeyId }: { journeyId: string }) {
       setError(describeFailure('download', 'the calendar file'));
     } finally {
       setBusy(false);
+      onBusyChange?.(false);
     }
   }
 
+  useImperativeHandle(ref, () => ({ open: () => void download() }));
+
+  // From a menu there is only a failure to show, on a row of its own in the
+  // page's header.
+  if (hideTrigger) {
+    return (
+      error && (
+        <Alert color="red" className="pageHeaderNote">
+          {error}
+        </Alert>
+      )
+    );
+  }
   return (
     <Stack gap="xs" align="flex-start">
       <Button variant="default" size="xs" onClick={() => void download()} loading={busy}>

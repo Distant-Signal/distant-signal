@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useImperativeHandle, useState, type Ref } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@mantine/core';
+import type { ConfirmActionButtonHandle } from './ConfirmActionButton';
 import { RepeatJourneyDialog } from './RepeatJourneyDialog';
 import { canPlanAgain } from '@/lib/journeyRepeat';
 import { trackAgainHref } from '@/lib/trackAgainPrefill';
@@ -20,29 +21,44 @@ import type { JourneyDetail } from '@/lib/types';
 export function TrackJourneyAgainButton({
   journey,
   viaShareLink = false,
+  ref,
+  hideTrigger = false,
 }: {
   journey: JourneyDetail;
   /** Opened through a share link, with no session. */
   viaShareLink?: boolean;
+  ref?: Ref<ConfirmActionButtonHandle> | undefined;
+  /** Renders no button; the caller opens it through the ref
+   * (`JourneyActionsMenu`). */
+  hideTrigger?: boolean | undefined;
 }) {
   const router = useRouter();
   const [opened, setOpened] = useState(false);
   const href = trackAgainHref(journey);
   const plansAgain = !viaShareLink && canPlanAgain(journey);
-  if (!plansAgain && href === null) return null;
+
+  function start() {
+    if (plansAgain) setOpened(true);
+    else if (href !== null) router.push(href);
+  }
+  useImperativeHandle(ref, () => ({ open: start }));
+
+  if (!plansAgain && (href === null || hideTrigger)) return null;
 
   if (!plansAgain) {
     return (
-      <Button variant="default" size="xs" onClick={() => href && router.push(href)}>
+      <Button variant="default" size="xs" onClick={start}>
         Track this journey again
       </Button>
     );
   }
   return (
     <>
-      <Button variant="default" size="xs" onClick={() => setOpened(true)}>
-        Track this journey again
-      </Button>
+      {!hideTrigger && (
+        <Button variant="default" size="xs" onClick={start}>
+          Track this journey again
+        </Button>
+      )}
       <RepeatJourneyDialog
         journeyId={journey.publicId}
         mode="repeat"

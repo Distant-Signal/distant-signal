@@ -9,7 +9,8 @@ import {
   sessionState,
 } from './a11y-helpers';
 import { logInAs, MISS_SESSION_COOKIE, PAIR_GROUP } from './missFixtures';
-import { clippedOrOverflowing, largeTextProblems, setTextSize } from './narrow';
+import { clippedOrOverflowing, cutText, largeTextProblems, setTextSize } from './narrow';
+import { chooseJourneyAction, journeyActionsButton } from './journeyActions';
 
 // Accessibility under user-environment settings that change what renders:
 // a 320px-wide viewport (WCAG 1.4.10 reflow: a 1280px window at 400% zoom),
@@ -60,15 +61,39 @@ test.describe('reflow at 320px with 200% text', () => {
       });
     }
 
-    for (const [button, title] of [
-      ['Add a leg', 'Add a leg to this journey'],
-      ['Share this journey', 'Share this journey'],
+    const share = (page: Page) => page.getByRole('button', { name: 'Share this journey', exact: true }).click();
+    for (const [title, open] of [
+      ['Add a leg to this journey', (page: Page) => chooseJourneyAction(page, 'Add a leg')],
+      ['Share this journey', share],
     ] as const) {
       test(`the "${title}" dialog`, async ({ page }) => {
         await gotoOk(page, `/journeys/${testPublicId(1)}`);
-        await page.getByRole('button', { name: button, exact: true }).click();
+        await open(page);
         await expect(page.getByRole('dialog', { name: title })).toBeVisible();
         await expectLargeTextFits(page);
+      });
+    }
+  });
+
+  test.describe('the open journey actions menu', () => {
+    test.skip(!SESSION_COOKIE, 'set E2E_SESSION_COOKIE to a raw distant_signal_session value');
+    if (SESSION_COOKIE) test.use({ storageState: sessionState(SESSION_COOKIE) });
+
+    for (const width of [320, 390]) {
+      test(`at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await gotoOk(page, `/journeys/${testPublicId(1)}`);
+        await setTextSize(page, 200);
+        await journeyActionsButton(page).click();
+        const menu = page.getByRole('menu');
+        await expect(menu.getByRole('menuitem', { name: 'Delete journey' })).toBeVisible();
+        await expect(async () => {
+          const box = (await menu.boundingBox())!;
+          expect(box.x).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width).toBeLessThanOrEqual(width);
+          expect(await cutText(menu)).toEqual([]);
+          expect(await clippedOrOverflowing(page)).toEqual([]);
+        }).toPass({ timeout: 5_000 });
       });
     }
   });
