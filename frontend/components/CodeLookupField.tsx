@@ -14,6 +14,7 @@ import {
 import { useId } from '@mantine/hooks';
 import type { CodeLabelCache } from '@/lib/codeLabels';
 import { NO_MATCH_OPTION_VALUE } from '@/lib/autocompleteNoMatch';
+import { tokens } from '@/lib/theme';
 import { useSuggestions } from '@/lib/useSuggestions';
 import type { Suggestion } from '@/lib/types';
 
@@ -297,7 +298,7 @@ export function CodeLookupField({
           rightSection={
             selected !== null && !disabled && !readOnly ? (
               <CloseButton
-                size="sm"
+                size={tokens.iconButton.clear}
                 aria-label={`Clear ${name}`}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={handleClear}

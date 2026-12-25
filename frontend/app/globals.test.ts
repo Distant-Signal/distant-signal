@@ -697,7 +697,7 @@ describe('background theming', () => {
     'paints every %s flag surface from its one --ds-pride variable',
     (mode) => {
       expect(css).toMatch(new RegExp(`--ds-pride-${mode}: linear-gradient\\(\\s*to right,\\s*#`));
-      for (const selector of [`::before`, ` \\.siteNav::after`, ` \\[data-site-title\\]`]) {
+      for (const selector of [`::before`, ` \\.siteNav::after`, ` \\[data-site-title\\]::after`]) {
         const rule = new RegExp(`body\\[data-pride='${mode}'\\]${selector}\\s*\\{[^}]*\\}`).exec(css);
         expect(rule, selector).not.toBeNull();
         expect(rule![0]).toContain(`background: var(--ds-pride-${mode});`);
@@ -705,6 +705,13 @@ describe('background theming', () => {
       }
     },
   );
+
+  // A flag painted through the letters loses the ones under a pale stripe.
+  it('never paints the site name with a flag', () => {
+    const rules = [...css.matchAll(/\[data-site-title\][^{}]*\{[^}]*\}/g)].map((match) => match[0]);
+    expect(rules.length).toBeGreaterThan(0);
+    expect(rules.join('\n')).not.toMatch(/background-clip|transparent/);
+  });
 
   it('gives nav an unconditional positioning context, not one scoped to pride mode', () => {
     // Regression guard: this used to be `body[data-pride='true'] nav { position: relative; }`,
