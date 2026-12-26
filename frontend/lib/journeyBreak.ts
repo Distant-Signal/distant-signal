@@ -272,7 +272,8 @@ export function suggestionBadges(suggestion: ReplanSuggestion): SuggestionBadge[
 }
 
 /** A suggestion's leg as a `POST /Journeys/itinerary` leg, which `POST
- * .../legs/{id}/replace` takes too, leaving out what is unknown. */
+ * .../legs/{id}/replace` takes too, leaving out what is unknown. A train's
+ * times are the timetabled ones, never the live ones. */
 export function suggestionLegBody(leg: ReplanSuggestionLeg): ItineraryLegBody {
   if (leg.kind === 'train') {
     return {
@@ -280,6 +281,10 @@ export function suggestionLegBody(leg: ReplanSuggestionLeg): ItineraryLegBody {
       serviceDate: leg.serviceDate,
       ...(leg.originCrs ? { originCrs: leg.originCrs } : {}),
       ...(leg.destinationCrs ? { destinationCrs: leg.destinationCrs } : {}),
+      // The api takes the times only with both stations.
+      ...(leg.originCrs && leg.destinationCrs
+        ? { bookedDeparture: leg.scheduledDeparture, bookedArrival: leg.scheduledArrival }
+        : {}),
     };
   }
   return {

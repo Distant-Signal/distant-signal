@@ -3,6 +3,7 @@ import { journeyNameInputFromLegs, journeyRouteLabel } from './journeyName';
 import { listPhrase, livePreviewImage, previewDigest, type StatusPreviewCard } from './livePreview';
 import type { PreviewImage } from './pageMetadata';
 import { isPassingPoint, stopDisplayTime } from './stopTimes';
+import { servedLegCalls } from './legStopRange';
 import type { JourneyLegDetail } from './types';
 
 /** The link preview of an unlisted share link (`/journeys/shared/{token}`):
@@ -41,9 +42,11 @@ function firstDeparture(leg: JourneyLegDetail): string | null {
   if (leg.kind === 'untracked') return leg.plannedDeparture;
   const crs = leg.originCrs?.toUpperCase();
   if (!crs) return null;
-  const stop = leg.trackedTrainState?.journeyStops?.find(
-    (candidate) => !isPassingPoint(candidate) && candidate.crs?.toUpperCase() === crs,
-  );
+  const stops = leg.trackedTrainState?.journeyStops;
+  const served = servedLegCalls(leg, stops);
+  const stop = served
+    ? stops?.[served.start]
+    : stops?.find((candidate) => !isPassingPoint(candidate) && candidate.crs?.toUpperCase() === crs);
   return stop ? stopDisplayTime(stop) : null;
 }
 

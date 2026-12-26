@@ -435,7 +435,16 @@ describe('AlternativesSheet', () => {
     const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/replace'));
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({
       cause: 'choice',
-      legs: [{ trainUid: 'L12345', serviceDate: '2026-09-17', originCrs: 'YRK', destinationCrs: 'EDB' }],
+      legs: [
+        {
+          trainUid: 'L12345',
+          serviceDate: '2026-09-17',
+          originCrs: 'YRK',
+          destinationCrs: 'EDB',
+          bookedDeparture: '2026-09-17T09:04:00Z',
+          bookedArrival: '2026-09-17T11:31:00Z',
+        },
+      ],
       throughLegId: testLegId(7),
     });
   });

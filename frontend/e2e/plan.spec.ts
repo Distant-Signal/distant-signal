@@ -436,7 +436,14 @@ for (const { name, plan, label, saved: expected } of TRANSFER_CASES) {
 
     expect(saved).not.toBeNull();
     expect(saved!.legs).toEqual([
-      { trainUid: 'E2EXF1', serviceDate: '2026-09-17', originCrs: 'ZEA', destinationCrs: 'ZXB' },
+      {
+        trainUid: 'E2EXF1',
+        serviceDate: '2026-09-17',
+        originCrs: 'ZEA',
+        destinationCrs: 'ZXB',
+        bookedDeparture: '2026-09-17T07:00:00.000Z',
+        bookedArrival: '2026-09-17T07:40:00.000Z',
+      },
       // From the first train's arrival (08:40 BST) for 19 minutes.
       {
         kind: 'untracked',
@@ -444,7 +451,14 @@ for (const { name, plan, label, saved: expected } of TRANSFER_CASES) {
         plannedDeparture: '2026-09-17T07:40:00.000Z',
         plannedArrival: '2026-09-17T07:59:00.000Z',
       },
-      { trainUid: 'E2EXF2', serviceDate: '2026-09-17', originCrs: 'ZXC', destinationCrs: 'ZEC' },
+      {
+        trainUid: 'E2EXF2',
+        serviceDate: '2026-09-17',
+        originCrs: 'ZXC',
+        destinationCrs: 'ZEC',
+        bookedDeparture: '2026-09-17T08:10:00.000Z',
+        bookedArrival: '2026-09-17T08:50:00.000Z',
+      },
     ]);
   });
 }

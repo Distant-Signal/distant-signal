@@ -262,12 +262,15 @@ describe('suggestionBadges', () => {
 });
 
 describe('suggestionLegBody', () => {
-  it('maps a train leg, leaving out unknown ends', () => {
-    expect(suggestionLegBody(trainSuggestionLeg())).toEqual({
+  it('maps a train leg with its timetabled times, leaving out unknown ends', () => {
+    const late = { departure: '2026-09-17T09:16:00Z', arrival: '2026-09-17T11:40:00Z' };
+    expect(suggestionLegBody(trainSuggestionLeg(late))).toEqual({
       trainUid: 'L12345',
       serviceDate: '2026-09-17',
       originCrs: 'YRK',
       destinationCrs: 'EDB',
+      bookedDeparture: '2026-09-17T09:04:00Z',
+      bookedArrival: '2026-09-17T11:31:00Z',
     });
     expect(suggestionLegBody(trainSuggestionLeg({ originCrs: null, destinationCrs: null }))).toEqual({
       trainUid: 'L12345',

@@ -69,6 +69,8 @@ export function planOptionLegBodies(option: RegularPlanOption): ItineraryLegBody
         serviceDate: leg.serviceDate,
         ...(leg.originCrs ? { originCrs: leg.originCrs } : {}),
         ...(leg.destinationCrs ? { destinationCrs: leg.destinationCrs } : {}),
+        // Timetabled times, which the api takes only with both stations.
+        ...(leg.originCrs && leg.destinationCrs ? { bookedDeparture: leg.departure, bookedArrival: leg.arrival } : {}),
       };
     }
     return {

@@ -55,6 +55,17 @@ describe('sharedJourneySummary', () => {
     });
   });
 
+  it('leaves at the call the api serves on a train that calls at the origin twice', () => {
+    const journeyStops = [
+      stop('KGX', { scheduledDeparture: '2026-09-22T15:00:00Z' }),
+      stop('KGX', { scheduledDeparture: '2026-09-22T15:40:00Z' }),
+      stop('YRK', { publicArrival: '2026-09-22T17:00:00Z' }),
+    ];
+    const calls = { boardStop: 1, alightStop: 2, departure: null, arrival: null };
+    expect(sharedJourneySummary([trainLeg({}, { journeyStops })])?.departure).toBe('16:00');
+    expect(sharedJourneySummary([trainLeg({ calls }, { journeyStops })])?.departure).toBe('16:40');
+  });
+
   // DS-534: the share view's legs carry no train label or saved search.
   it('builds the same summary from legs with no custom name or search filters', () => {
     const trimmed = trainLeg({ searchFilters: null }, { customName: null });

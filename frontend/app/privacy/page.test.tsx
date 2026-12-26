@@ -54,6 +54,13 @@ describe('PrivacyPage retention copy', () => {
     expect(retentionText('Your account')).toMatch(/If you do not log in for 24 months .* we delete your account/);
   });
 
+  it('says the times of the stops picked are kept', () => {
+    render();
+    expect(retentionText('Tracked trains, journeys and regular journeys')).toMatch(
+      /any names you give them, the timetabled times of the stops you picked, how late/,
+    );
+  });
+
   // DS-379: the regular-journey rule appears only while the api has it on.
   it('says nothing about the regular-journey rule while it is off (the default)', () => {
     render();
