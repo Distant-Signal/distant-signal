@@ -98,12 +98,17 @@ const singleSegmentPlan: TripPlanResponse = {
 // this first), and cleared in `afterEach` below so one test's names never
 // leak into the next.
 const mockStationNames = new Map<string, string>();
+// Held back by a test that needs the names to come after the results.
+let stationNamesReady: Promise<void> = Promise.resolve();
 
 vi.mock('@/lib/suggestions', () => ({
   searchStations: async () => [],
   searchPlannerLocations: async () => [],
   searchTocs: async () => [],
-  getStationNames: async () => new Map(mockStationNames),
+  getStationNames: async () => {
+    await stationNamesReady;
+    return new Map(mockStationNames);
+  },
 }));
 
 // The From and To search also asks the transit networks for tram stations
@@ -115,6 +120,7 @@ describe('PlanTripFlow', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     mockStationNames.clear();
+    stationNamesReady = Promise.resolve();
   });
 
   // The bug this fixes: `GET /Trips/plan` never sends a `*Name` sibling
@@ -1043,6 +1049,7 @@ describe('PlanTripFlow advanced options', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     mockStationNames.clear();
+    stationNamesReady = Promise.resolve();
     window.history.replaceState(null, '', '/');
   });
 
@@ -1295,6 +1302,7 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     mockStationNames.clear();
+    stationNamesReady = Promise.resolve();
     window.history.replaceState(null, '', '/');
   });
 
@@ -1473,6 +1481,90 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
     expect(sentParams(fetchMock, 2).get('departAfter')).toBe('08:14:00');
   });
 
+  it('lists the next departures, closed, and adds five more below without repeating one', async () => {
+    const departures = (resume: string | null, ...rides: [string, string, string][]) => ({
+      ...pageOf(...rides),
+      count: 5,
+      ...(resume && { resumeFrom: { time: resume, dayOffset: 0 } }),
+    });
+    const fetchMock = vi
+      .fn()
+      // A is overtaken by B, and stays.
+      .mockResolvedValueOnce(ok(departures('08:40:00', ['A', '08:00', '09:10'], ['B', '08:10', '08:50'])))
+      .mockResolvedValueOnce(
+        ok(departures('08:41:00', ['B', '08:10', '08:50'], ['C', '08:30', '09:20'], ['D', '08:40', '09:30'])),
+      )
+      .mockResolvedValueOnce(ok(departures(null, ['E', '08:50', '09:40'])));
+    await searchArriveBy(fetchMock, '09:30');
+    await waitFor(() => expect(shownTrains()).toEqual(['A', 'B']));
+    expect(sentParams(fetchMock, 0).get('count')).toBe('5');
+    expect(sentParams(fetchMock, 0).get('direct')).toBe('all');
+    expect(window.location.search).not.toContain('count');
+    expect(screen.getAllByRole('button', { name: /^Details/ })).toHaveLength(2);
+    expect(screen.getByText('08:00 EUS to MKC 09:10')).not.toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
+    await waitFor(() => expect(shownTrains()).toEqual(['A', 'B', 'C', 'D']));
+    expect(sentParams(fetchMock, 1).get('departAfter')).toBe('08:11:00');
+    expect(screen.getByText('2 later routes added.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
+    // The last page says itself that it is the last.
+    expect(await screen.findByText('1 later route added. No later journeys on this day.')).toBeInTheDocument();
+    expect(shownTrains()).toEqual(['A', 'B', 'C', 'D', 'E']);
+    expect(sentParams(fetchMock, 2).get('departAfter')).toBe('08:41:00');
+    expect(screen.queryByRole('button', { name: 'Later routes' })).not.toBeInTheDocument();
+  });
+
+  it('looks further for a first route, and says how far it got instead of that there is none', async () => {
+    const empty = (time: string) => ok({ ...pageOf(), ...{ count: 5, resumeFrom: { time, dayOffset: 0 } } });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(empty('08:00:00'))
+      .mockResolvedValueOnce(empty('07:00:00'))
+      .mockResolvedValueOnce(empty('06:00:00'))
+      .mockResolvedValueOnce(ok({ ...pageOf(['A', '04:30', '05:20']), count: 5 }))
+      .mockResolvedValue(ok({ ...pageOf(), count: 8 }));
+    await searchArriveBy(fetchMock, '09:00');
+    const notice = 'Looked back to 06:00 and found no earlier routes. Try again to keep looking.';
+    await waitFor(() => expect(screen.getAllByText(notice)).toHaveLength(2));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(screen.queryByText(/No route found/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier routes' }));
+    await waitFor(() => expect(shownTrains()).toEqual(['A']));
+    expect(sentParams(fetchMock, 3).get('arriveBy')).toBe('06:00:00');
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+  });
+
+  it('says how far it looked when pages have only the same walk again, and lets the visitor carry on', async () => {
+    const walkAt = (hour: number) => {
+      const at = String(hour).padStart(2, '0');
+      const plan = pageOf(['W', `${at}:00`, `${at}:14`]);
+      plan.segments[0]!.itineraries[0]!.legs = [
+        { kind: 'transfer', mode: 'WALK', originCrs: 'EUS', destinationCrs: 'KGX', minutes: 14 },
+      ];
+      const resumeFrom = { time: `${String(hour + 1).padStart(2, '0')}:00:00`, dayOffset: 0 };
+      return ok({ ...plan, ...{ count: 5, resumeFrom } });
+    };
+    const fetchMock = vi.fn((url: string) => {
+      const time = new URL(url, 'http://localhost').searchParams.get('departAfter');
+      return Promise.resolve(walkAt(time ? Number(time.slice(0, 2)) : 9));
+    });
+    await searchArriveBy(fetchMock, '09:30');
+    fireEvent.click(await screen.findByRole('button', { name: 'Later routes' }));
+    const notice = (time: string) => `Looked on to ${time} and found no later routes. Try again to keep looking.`;
+    await waitFor(() => expect(screen.getAllByText(notice('12:00'))).toHaveLength(2));
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    const button = screen.getByRole('button', { name: 'Later routes' });
+    expect(button).toBeEnabled();
+    expect(button).not.toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getAllByText(notice('15:00'))).toHaveLength(2));
+    expect(fetchMock).toHaveBeenCalledTimes(7);
+    expect(document.querySelectorAll('[data-plan-entry]')).toHaveLength(1);
+  });
+
   it('keeps looking past routes already shown, then says it found none yet and carries on from there', async () => {
     // The same late train, served at its real time however late the search
     // starts (an api that has not learned to leave it out).
@@ -1480,7 +1572,7 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
     await searchArriveBy(fetchMock, '09:00');
     await waitFor(() => expect(shownTrains()).toEqual(['B']));
     fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
-    const notice = 'No later routes found yet. Try again to keep looking.';
+    const notice = 'Looked on to 08:16 and found no later routes. Try again to keep looking.';
     // Under the button, and in the live region.
     await waitFor(() => expect(screen.getAllByText(notice)).toHaveLength(2));
     expect(fetchMock).toHaveBeenCalledTimes(6);
@@ -1553,13 +1645,19 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
     expect(screen.getByRole('button', { name: 'Track this journey' })).toBeEnabled();
   });
 
-  it('holds the card on screen still when earlier routes go in above it', async () => {
-    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
-    // Each card 100px tall, the first one half scrolled past.
+  it('holds the card on screen still when earlier routes go in above it, and when their names arrive late', async () => {
+    let scrolled = 0;
+    const scrollBy = vi.fn((_x: number, y: number) => {
+      scrolled += y;
+    });
+    vi.stubGlobal('scrollBy', scrollBy);
+    // Each card 100px tall, the first one half scrolled past. With station
+    // names their text wraps on to another line, 20px more.
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       const cards = Array.from(document.querySelectorAll('[data-plan-entry]'));
-      const top = cards.indexOf(this) * 100 - 50;
-      return { top, bottom: top + 100, left: 0, right: 0, width: 0, height: 100, x: 0, y: top } as DOMRect;
+      const height = document.body.textContent.includes('London Euston') ? 120 : 100;
+      const top = cards.indexOf(this) * height - 50 - scrolled;
+      return { top, bottom: top + height, left: 0, right: 0, width: 0, height, x: 0, y: top } as DOMRect;
     });
     const fetchMock = vi
       .fn()
@@ -1567,11 +1665,24 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
       .mockResolvedValueOnce(ok(pageOf(['A', '07:00', '07:50'], ['B', '07:30', '08:20'])));
     await searchArriveBy(fetchMock, '09:00');
     await waitFor(() => expect(shownTrains()).toEqual(['C']));
+    let namesArrive = () => {};
+    stationNamesReady = new Promise((resolve) => (namesArrive = resolve));
     fireEvent.click(screen.getByRole('button', { name: 'Earlier routes' }));
     await waitFor(() => expect(shownTrains()).toEqual(['A', 'B', 'C']));
     expect(screen.getByText('2 earlier routes added.')).toBeInTheDocument();
     // C moved down two cards; the window follows it.
-    expect(scrollBy).toHaveBeenCalledWith(0, 200);
+    expect(scrollBy.mock.calls).toEqual([[0, 200]]);
+
+    mockStationNames.set('EUS', 'London Euston');
+    mockStationNames.set('MKC', 'Milton Keynes Central');
+    namesArrive();
+    // The two cards above C are now 20px taller each.
+    await waitFor(() =>
+      expect(scrollBy.mock.calls).toEqual([
+        [0, 200],
+        [0, 40],
+      ]),
+    );
   });
 
   it('shows a failed page by its button and keeps the results', async () => {
@@ -1584,6 +1695,102 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
     expect(await screen.findByText(/Couldn't load later routes\./)).toBeInTheDocument();
     expect(shownTrains()).toEqual(['B']);
     expect(screen.getByRole('button', { name: 'Later routes' })).toBeEnabled();
+  });
+
+  it('keeps the routes it got when the second request of an earlier page fails, and gets the rest on the next click', async () => {
+    const first = { ...pageOf(['B', '08:00', '08:50']), count: 5, resumeFrom: { time: '08:49:00', dayOffset: 0 } };
+    const earlier = { ...pageOf(['A', '07:30', '08:20']), count: 5, resumeFrom: { time: '08:19:00', dayOffset: 0 } };
+    const overtaken = {
+      ...pageOf(['A', '07:30', '08:20'], ['S', '07:40', '08:55'], ['B', '08:00', '08:50']),
+      count: 8,
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(ok(first))
+      .mockResolvedValueOnce(ok(earlier))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(ok(overtaken));
+    await searchArriveBy(fetchMock, '09:00');
+    fireEvent.click(await screen.findByRole('button', { name: 'Earlier routes' }));
+    expect(await screen.findByText(/Couldn't load earlier routes\./)).toBeInTheDocument();
+    expect(shownTrains()).toEqual(['A', 'B']);
+    expect(screen.getByText('1 earlier route added.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier routes' }));
+    await waitFor(() => expect(shownTrains()).toEqual(['A', 'S', 'B']));
+    expect(sentParams(fetchMock, 3).get('departAfter')).toBe('07:30:00');
+  });
+
+  it('says how far it looked back, and names the search for slower trains only once it has begun', async () => {
+    const page = (resume: string | null, count = 5) =>
+      ok({ ...pageOf(), ...{ count, ...(resume && { resumeFrom: { time: resume, dayOffset: 0 } }) } });
+    const first = { ...pageOf(['B', '08:00', '08:50']), count: 5, resumeFrom: { time: '08:49:00', dayOffset: 0 } };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(ok(first))
+      // The third is the last page, so the search for slower trains comes next.
+      .mockResolvedValueOnce(page('07:00:00'))
+      .mockResolvedValueOnce(page('06:00:00'))
+      .mockResolvedValueOnce(page(null))
+      .mockResolvedValueOnce(page('01:00:00', 8))
+      .mockResolvedValueOnce(page('02:00:00', 8))
+      .mockResolvedValueOnce(page('03:00:00', 8));
+    await searchArriveBy(fetchMock, '09:00');
+    fireEvent.click(await screen.findByRole('button', { name: 'Earlier routes' }));
+    const pages = 'Looked back to 00:00 and found no earlier routes. Try again to keep looking.';
+    await waitFor(() => expect(screen.getAllByText(pages)).toHaveLength(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier routes' }));
+    const slower = 'Looked for slower trains between 00:00 and 03:00 and found none. Try again to keep looking.';
+    await waitFor(() => expect(screen.getAllByText(slower)).toHaveLength(2));
+  });
+
+  it('drops a page still on its way when a new search is made', async () => {
+    let answerPage: (value: unknown) => void = () => {};
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(ok(pageOf(['B', '08:00', '08:50'])))
+      .mockReturnValueOnce(new Promise((resolve) => (answerPage = resolve)))
+      .mockResolvedValueOnce(ok(pageOf(['D', '08:10', '09:00'])))
+      .mockResolvedValueOnce(ok(pageOf(['E', '08:40', '09:30'])));
+    await searchArriveBy(fetchMock, '09:00');
+    fireEvent.click(await screen.findByRole('button', { name: 'Later routes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Find routes' }));
+    await waitFor(() => expect(shownTrains()).toEqual(['D']));
+    // The new results can be paged at once, whatever the old page does.
+    const later = screen.getByRole('button', { name: 'Later routes' });
+    expect(later).not.toHaveAttribute('aria-disabled');
+    await act(async () => {
+      answerPage(ok(pageOf(['C', '08:30', '09:20'])));
+      await Promise.resolve();
+    });
+    expect(shownTrains()).toEqual(['D']);
+    fireEvent.click(later);
+    await waitFor(() => expect(shownTrains()).toEqual(['D', 'E']));
+  });
+
+  it('keeps focus on the button while a page loads, and moves it to the line that replaces it', async () => {
+    let answerPage: (value: unknown) => void = () => {};
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(ok(pageOf(['B', '08:00', '08:50'])))
+      .mockReturnValueOnce(new Promise((resolve) => (answerPage = resolve)))
+      .mockResolvedValueOnce(ok(pageOf()));
+    await searchArriveBy(fetchMock, '09:00');
+    const later = await screen.findByRole('button', { name: 'Later routes' });
+    later.focus();
+    fireEvent.click(later);
+    expect(later).toHaveFocus();
+    expect(later).toHaveAttribute('aria-busy', 'true');
+    expect(later).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Earlier routes' })).toHaveAccessibleDescription(
+      'Wait for the other routes to load.',
+    );
+    answerPage(ok(pageOf(['C', '08:30', '09:20'])));
+    await waitFor(() => expect(shownTrains()).toEqual(['B', 'C']));
+    expect(later).toHaveFocus();
+    fireEvent.click(later);
+    await waitFor(() => expect(later).not.toBeInTheDocument());
+    const line = screen.getAllByText('No later journeys on this day.').find((text) => text.hasAttribute('tabindex'));
+    expect(line).toHaveFocus();
   });
 
   it('starts afresh on a new search', async () => {
@@ -1610,6 +1817,7 @@ describe('PlanTripFlow with tram legs', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     mockStationNames.clear();
+    stationNamesReady = Promise.resolve();
   });
 
   const tramPlan: TripPlanResponse = {
@@ -1696,6 +1904,7 @@ describe('PlanTripFlow operator filter (2026-10-31)', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     mockStationNames.clear();
+    stationNamesReady = Promise.resolve();
     window.history.replaceState(null, '', '/');
   });
 
@@ -1818,6 +2027,7 @@ describe('PlanTripFlow Prefer (2026-10-31)', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     mockStationNames.clear();
+    stationNamesReady = Promise.resolve();
     window.history.replaceState(null, '', '/');
   });
 
