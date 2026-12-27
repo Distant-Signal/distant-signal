@@ -79,10 +79,13 @@ interface SegmentSelection {
 }
 
 /** At most this many requests per "Earlier routes" or "Later routes"
- * click: a page whose journeys are all already shown (a delay that grew
- * between two requests) is followed by the next one, so a click always
- * adds something unless the day has run out. */
-const MAX_REQUESTS_PER_PAGE = 3;
+ * click: a page whose journeys are all already shown is followed by the
+ * next one. A page has at most five options and each request steps past one
+ * of them, so five get past them all. Live times that change on the way, or
+ * a walk that beats every train, can still use them up: the page then says
+ * so, and the next click carries on.
+ * The api allows ten searches at once, then 20 a minute. */
+const MAX_REQUESTS_PER_PAGE = 5;
 
 /** The heading of a failed search, unless its message says the same. */
 const PLAN_FAILED = "Couldn't plan this journey";
@@ -180,6 +183,8 @@ export function PlanTripFlow({
   // "Earlier routes" / "Later routes" in flight, and its failure.
   const [paging, setPaging] = useState<PageDirection | null>(null);
   const [pagingError, setPagingError] = useState<{ direction: PageDirection; message: string } | null>(null);
+  // The direction whose last click used up its requests and added nothing.
+  const [nothingYet, setNothingYet] = useState<PageDirection | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   // Where focus goes when a search finishes (DS-626): "Find routes" stays in
   // the Tab order while it runs, so focus is still on it, and moves to the
@@ -238,6 +243,7 @@ export function PlanTripFlow({
     setList(null);
     setAnsweredQuery(null);
     setPagingError(null);
+    setNothingYet(null);
     // Clears out the PREVIOUS search's resolved names immediately (not
     // just once the new lookup resolves) -- otherwise a code the new plan
     // never mentions could keep rendering the old search's name for the
@@ -426,7 +432,10 @@ export function PlanTripFlow({
     const requestId = searchRequestId.current;
     setPaging(direction);
     setPagingError(null);
+    setNothingYet(null);
+    setAnnouncement('');
     let current = list;
+    let added = 0;
     const pages: TripPlanResponse[] = [];
     try {
       for (let request = 0; request < MAX_REQUESTS_PER_PAGE; request += 1) {
@@ -436,11 +445,20 @@ export function PlanTripFlow({
         pages.push(result);
         const merged = mergePage(current, direction, result, sent.date);
         current = merged.list;
-        if (merged.added > 0 || current.earlierDone || current.laterDone) break;
+        added = merged.added;
+        if (added > 0 || isDone(current, direction)) break;
       }
       // Hold the card on screen still while earlier ones go in above it.
       if (direction === 'earlier') pendingAnchor.current = captureScrollAnchor(resultsRef.current, ENTRY_ATTRIBUTE);
       setList(current);
+      if (isDone(current, direction)) {
+        setAnnouncement(noMoreRoutes(direction));
+      } else if (added === 0) {
+        setNothingYet(direction);
+        setAnnouncement(noRoutesYet(direction));
+      } else {
+        setAnnouncement(`${added} ${direction} ${added === 1 ? 'route' : 'routes'} added.`);
+      }
       void Promise.all(pages.map((page) => getStationNames(collectTripPlanStationCodes(page)))).then((found) => {
         if (searchRequestId.current !== requestId) return;
         const stops = pages.flatMap((page) => [...tripPlanStopNames(page)]);
@@ -448,6 +466,8 @@ export function PlanTripFlow({
       });
     } catch (error) {
       if (searchRequestId.current !== requestId) return;
+      // Nothing was added, but the next click starts where this one got to.
+      setList(current);
       setPagingError({
         direction,
         message:
@@ -584,6 +604,7 @@ export function PlanTripFlow({
           direction="earlier"
           done={list.earlierDone}
           error={pagingError?.direction === 'earlier' ? pagingError.message : null}
+          nothingYet={nothingYet === 'earlier'}
           loading={paging === 'earlier'}
           disabled={paging !== null || searching}
           onLoad={() => void loadPage('earlier')}
@@ -664,6 +685,7 @@ export function PlanTripFlow({
           direction="later"
           done={list.laterDone}
           error={pagingError?.direction === 'later' ? pagingError.message : null}
+          nothingYet={nothingYet === 'later'}
           loading={paging === 'later'}
           disabled={paging !== null || searching}
           onLoad={() => void loadPage('later')}
@@ -704,12 +726,25 @@ export function PlanTripFlow({
   );
 }
 
+function isDone(list: PlanList, direction: PageDirection): boolean {
+  return direction === 'earlier' ? list.earlierDone : list.laterDone;
+}
+
+function noMoreRoutes(direction: PageDirection): string {
+  return direction === 'earlier' ? 'No earlier journeys on this day.' : 'No later journeys on this day.';
+}
+
+function noRoutesYet(direction: PageDirection): string {
+  return `No ${direction} routes found yet. Try again to keep looking.`;
+}
+
 /** "Earlier routes" above the results or "Later routes" below them, or,
  * once a page in that direction came back empty, a line saying so. */
 function PageControl({
   direction,
   done,
   error,
+  nothingYet,
   loading,
   disabled,
   onLoad,
@@ -717,6 +752,7 @@ function PageControl({
   direction: PageDirection;
   done: boolean;
   error: string | null;
+  nothingYet: boolean;
   loading: boolean;
   disabled: boolean;
   onLoad: () => void;
@@ -724,7 +760,7 @@ function PageControl({
   if (done) {
     return (
       <Text size="sm" c="dimmed">
-        {direction === 'earlier' ? 'No earlier journeys on this day.' : 'No later journeys on this day.'}
+        {noMoreRoutes(direction)}
       </Text>
     );
   }
@@ -734,6 +770,11 @@ function PageControl({
         <Alert color="red" w="100%">
           {error}
         </Alert>
+      )}
+      {nothingYet && (
+        <Text size="sm" c="dimmed">
+          {noRoutesYet(direction)}
+        </Text>
       )}
       <Button variant="default" loading={loading} disabled={disabled} onClick={onLoad}>
         {direction === 'earlier' ? 'Earlier routes' : 'Later routes'}

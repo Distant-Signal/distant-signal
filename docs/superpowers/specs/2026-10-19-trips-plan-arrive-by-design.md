@@ -175,6 +175,17 @@ lose Saturday morning's trains. Searching both dates fixes both.
 
 ### 4.3 Earlier and later
 
+**Changed 2026-12-27 (DS-1067).** The cursor is no longer the page's extreme.
+It is the page's best journey: the first to arrive, or for an arrive-by search
+the last to leave. "Later" departs a minute after it leaves and "Earlier"
+arrives a minute before it arrives. The latest departure shown can be a direct
+train hours away, and stepping past it lost every journey in between. So
+a page may now add a journey that leaves between two shown ones, below (or
+above) them. The claim below that the cursor always moves on was also wrong: a
+late train could be served at a time before the one asked for. The cursor now
+moves at least a minute a request, a click makes up to five requests, and one
+that still adds nothing says so. `lib/tripPlanPaging.ts` has the rules.
+
 Rewritten 2026-10-22 (DS-143): pages accumulate, and their boundaries line
 up. Until then each page replaced the one before, "Later" departed after
 the **earliest** departure shown plus a minute and "Earlier" arrived by the

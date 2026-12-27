@@ -1,5 +1,5 @@
 import type { TripPlanQuery } from './tripPlan';
-import { calendarAt, serviceMinutes, withTiming } from './tripPlanTiming';
+import { calendarAt, serviceMinutes, timingMode, withTiming, type TimingMode } from './tripPlanTiming';
 import type { TripPlanItinerary, TripPlanJourney, TripPlanLeg, TripPlanResponse } from './types';
 
 /** "Earlier routes" or "Later routes". */
@@ -31,10 +31,11 @@ export interface PlanList {
    * entry's minutes count from. */
   serviceDate: string;
   entries: PlanEntry[];
-  /** The latest departure any page has reported: "Later" departs after it. */
+  /** "Later" departs after this: see [`cursorOf`]. */
   laterFrom: number;
-  /** The earliest arrival any page has reported: "Earlier" arrives before it. */
+  /** "Earlier" arrives before this, and leaves before `earlierLeaving`. */
   earlierBefore: number;
+  earlierLeaving: number;
   /** A page in that direction came back empty: nothing more on this day. */
   earlierDone: boolean;
   laterDone: boolean;
@@ -91,19 +92,80 @@ export function pageEntries(plan: TripPlanResponse, serviceDate: string, listDat
   });
 }
 
+/** Whether a journey has a train or tram: one with none is a walk (or a
+ * Tube ride) that can start at any time, so it is no place to page from. */
+function isTimed(entry: PlanEntry): boolean {
+  return entry.parts.some((part) => part.legs.some((leg) => leg.kind !== 'transfer'));
+}
+
+/** How far to step on from a page that only has a walk. It can start at any
+ * time, so it comes back until a train beats it. Any journey stepped over
+ * would save less than this on walking. */
+const WALK_STEP_MINUTES = 5;
+
+/** Where the next page steps on from: see [`PlanList`]'s fields. */
+type Cursor = Pick<PlanList, 'laterFrom' | 'earlierBefore' | 'earlierLeaving'>;
+
+/** The journey of a page that the next page steps on from, or `null` when
+ * the page has none with a train. It is the best answer to the page's own
+ * search: the first to arrive, or for an arrive-by search the last to leave.
+ *
+ * Not the last to leave of a depart-after page. "Compare options" gives the
+ * best journey for each number of changes, so a direct train can leave hours
+ * after the best one (when the direct trains before it are cancelled, say),
+ * and the search that found it says nothing of the journeys in between.
+ *
+ * Live times can break it (a cancelled train, a missed change). The page then
+ * also counts the best one that still works, and steps on from whichever
+ * passes over less: later from the first to leave, earlier from the last to
+ * arrive. */
+function cursorOf(page: readonly PlanEntry[], mode: TimingMode): Cursor | null {
+  const better = (a: PlanEntry, b: PlanEntry) =>
+    mode === 'arriveBy'
+      ? b.departure - a.departure || a.arrival - b.arrival
+      : a.arrival - b.arrival || b.departure - a.departure;
+  const timed = page.filter(isTimed).sort(better);
+  const best = timed[0];
+  if (!best) return null;
+  const working = timed.find((entry) => entry.journey.liveFeasible !== false) ?? best;
+  return {
+    laterFrom: Math.min(best.departure, working.departure),
+    earlierBefore: Math.max(best.arrival, working.arrival),
+    earlierLeaving: Math.max(best.departure, working.departure),
+  };
+}
+
+/** The time `query` asked for, as minutes from `serviceDate`'s midnight, or
+ * `null` without one. */
+function askedMinutes(query: TripPlanQuery, serviceDate: string): number | null {
+  const time = query.arriveBy ?? query.departAfter;
+  return time ? serviceMinutes({ time, dayOffset: daysBetween(serviceDate, query.date) }) : null;
+}
+
 /** The list for a new search, or `null` when it found no journey (nothing
  * to page from) or can't be paged. */
 export function startList(query: TripPlanQuery, serviceDate: string, plan: TripPlanResponse): PlanList | null {
   const entries = pageEntries(plan, serviceDate, serviceDate);
-  if (!entries || entries.length === 0) return null;
+  if (!entries) return null;
   const unique = entries.filter((entry, i) => entries.findIndex((other) => other.key === entry.key) === i);
+  const first = unique[0];
+  if (!first) return null;
+  const cursor = cursorOf(unique, timingMode(query)) ?? {
+    laterFrom: first.departure,
+    earlierBefore: first.arrival,
+    earlierLeaving: first.departure,
+  };
+  // A broken journey can leave before the time asked for, or arrive after it.
+  // Nothing on that side was asked for, so paging starts from the time itself.
+  const asked = askedMinutes(query, serviceDate);
+  if (asked !== null && timingMode(query) === 'departAfter') cursor.laterFrom = Math.max(cursor.laterFrom, asked);
+  if (asked !== null && timingMode(query) === 'arriveBy') cursor.earlierBefore = Math.min(cursor.earlierBefore, asked);
   return {
     base: plan,
     query,
     serviceDate,
     entries: unique,
-    laterFrom: Math.max(...unique.map((entry) => entry.departure)),
-    earlierBefore: Math.min(...unique.map((entry) => entry.arrival)),
+    ...cursor,
     earlierDone: false,
     laterDone: false,
     provisional: plan.provisional,
@@ -114,11 +176,13 @@ export function startList(query: TripPlanQuery, serviceDate: string, plan: TripP
  * changed. Sent through `apiQuery` like a typed time, so a time after
  * midnight searches the previous day's late trains too.
  *
- * - Later: depart after the latest departure reported so far, plus a
- *   minute. Every journey on it leaves after every one shown.
- * - Earlier: arrive by the earliest arrival reported so far, less a
- *   minute. The latest departures that make it; [`mergePage`] keeps those
- *   leaving before the earliest shown.
+ * - Later: depart after the journey the last page stepped to
+ *   ([`cursorOf`]), plus a minute.
+ * - Earlier: arrive before that journey does, less a minute. The latest
+ *   departures that make it; [`mergePage`] keeps those leaving before it.
+ *
+ * So no journey that is the best from its own time is passed over. A page
+ * can repeat one already shown, which [`mergePage`] drops.
  *
  * The times are the response's `journeys[]` times: the ones the planner
  * searched on, live where it applied live data (DS-140), so the API's own
@@ -136,12 +200,15 @@ export function pageQuery(list: PlanList, direction: PageDirection): TripPlanQue
  * - An earlier page is prepended, a later one appended, each in the API's
  *   order.
  * - A journey already in the list (by [`itineraryKey`]) is dropped.
- * - So is one inside the span already shown: an earlier page keeps only
- *   journeys leaving before the earliest shown, a later one only those
- *   leaving after the latest. Pages never interleave.
- * - The cursors move to the page's extremes even when nothing was added,
- *   so the next request always moves on.
- * - A page with no journey marks that direction done. */
+ * - So is one on the wrong side of the cursor: a later page's leaving before
+ *   the time asked for (a late train the search had later than it is), an
+ *   earlier page's leaving no sooner than the journey it steps from.
+ * - The cursor always moves at least a minute, whatever the page holds, so
+ *   the next request is never the same one again. It moves only a minute past
+ *   a broken journey on the wrong side of it: the API gave that as its best
+ *   answer, so it says nothing of the ones it beat.
+ * - Only a page with no journey marks that direction done. One with only a
+ *   walk is stepped past ([`WALK_STEP_MINUTES`]): a later train can beat it. */
 export function mergePage(
   list: PlanList,
   direction: PageDirection,
@@ -149,30 +216,28 @@ export function mergePage(
   serviceDate: string,
 ): { list: PlanList; added: number } {
   const page = pageEntries(plan, serviceDate, list.serviceDate) ?? [];
-  if (page.length === 0) {
-    return { list: { ...list, [direction === 'earlier' ? 'earlierDone' : 'laterDone']: true }, added: 0 };
-  }
+  const cursor = cursorOf(page, direction === 'later' ? 'departAfter' : 'arriveBy');
   const seen = new Set(list.entries.map((entry) => entry.key));
-  const earliest = Math.min(...list.entries.map((entry) => entry.departure));
-  const latest = Math.max(...list.entries.map((entry) => entry.departure));
   const fresh = page.filter((entry) => {
-    const outside = direction === 'earlier' ? entry.departure < earliest : entry.departure > latest;
-    if (!outside || seen.has(entry.key)) return false;
+    const beyond = direction === 'later' ? entry.departure > list.laterFrom : entry.departure < list.earlierLeaving;
+    if (!beyond || seen.has(entry.key)) return false;
     seen.add(entry.key);
     return true;
   });
-  const next: PlanList = {
-    ...list,
-    entries: direction === 'earlier' ? [...fresh, ...list.entries] : [...list.entries, ...fresh],
-    laterFrom:
-      direction === 'later' ? Math.max(list.laterFrom, ...page.map((entry) => entry.departure)) : list.laterFrom,
-    earlierBefore:
-      direction === 'earlier'
-        ? Math.min(list.earlierBefore, ...page.map((entry) => entry.arrival))
-        : list.earlierBefore,
-    provisional: list.provisional || plan.provisional,
-  };
-  return { list: next, added: fresh.length };
+  const merged = { ...list, provisional: list.provisional || plan.provisional };
+  if (direction === 'later') {
+    merged.entries = [...list.entries, ...fresh];
+    merged.laterFrom = cursor ? Math.max(list.laterFrom + 1, cursor.laterFrom) : list.laterFrom + WALK_STEP_MINUTES;
+    merged.laterDone = page.length === 0;
+  } else {
+    merged.entries = [...fresh, ...list.entries];
+    merged.earlierBefore = cursor
+      ? Math.min(list.earlierBefore - 1, cursor.earlierBefore)
+      : list.earlierBefore - WALK_STEP_MINUTES;
+    merged.earlierLeaving = Math.min(list.earlierLeaving, cursor?.earlierLeaving ?? Infinity);
+    merged.earlierDone = page.length === 0;
+  }
+  return { list: merged, added: fresh.length };
 }
 
 /** The list as one `TripPlanResponse`, shaped as the results view reads a
