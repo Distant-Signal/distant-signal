@@ -3,6 +3,7 @@ import { Divider, Group, Stack, Text, Title } from '@mantine/core';
 import { SectionTitle } from '@/components/SectionTitle';
 import type { Metadata } from 'next';
 import { ApiNotFoundError, getAllTocs, getIncident, getPreviewTocs, getStationName } from '@/lib/api';
+import { forMetadata } from '@/lib/metadataPreview';
 import { boundedTitle } from '@/lib/livePreview';
 import { endedDescription, INCIDENT_ID, upcomingDescription, validityEndedDescription } from '@/lib/incidents';
 import { sanitizeDescription } from '@/lib/sanitizeHtml';
@@ -57,9 +58,9 @@ function describeChanges(entry: IncidentHistoryEntry, older: IncidentHistoryEntr
 
 /** Per-page Open Graph/Twitter/`<title>` metadata for a shared incident
  * link. Fetches the same `getIncident(id)` call the page component makes
- * -- Next's fetch request memoization dedupes the two into one network
- * call per request, same reasoning as the equivalent, more detailed
- * comment on `app/train/[uid]/[date]/page.tsx`'s `generateMetadata`. Same
+ * -- `lib/api.ts` wraps it in React's `cache()`, so it is one network call
+ * per request, same reasoning as the equivalent, more detailed comment on
+ * `app/train/[uid]/[date]/page.tsx`'s `generateMetadata`. Same
  * `notFound()`-on-`ApiNotFoundError` handling as the page component. */
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -77,7 +78,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
   // The description names operators, not codes: the hour-long shared read
   // the preview image uses too, so it is almost never an api call at all.
-  const operatorNames = tocNameLookup(await getPreviewTocs().catch(() => []));
+  // Without the names it leaves the operators out.
+  const operatorNames = tocNameLookup(await forMetadata(getPreviewTocs()).catch(() => []));
   const card = incidentPreviewCard(incident, { operatorNames, now: Date.now() });
 
   // One incident, gone within hours: worth following, not worth indexing.

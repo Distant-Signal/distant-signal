@@ -274,3 +274,11 @@ describe('next.config.mjs hardening headers', () => {
     },
   );
 });
+
+describe('page titles', () => {
+  it('come with the page for every browser, so a refresh never leaves it without one', () => {
+    const browser =
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+    expect(nextConfig.htmlLimitedBots?.test(browser)).toBe(true);
+  });
+});

@@ -187,13 +187,14 @@ export function incidentStatusCard(card: IncidentPreviewCard): StatusPreviewCard
 /** The `og:description`: what and where, not how it stands now, so a
  * preview cached by a chat app stays true after the status changes
  * ("Disruption between Chester and Llandudno Junction affecting Avanti
- * West Coast and Transport for Wales."). The image carries the state. */
+ * West Coast and Transport for Wales."). The image carries the state. The
+ * operators only when every name is known: a code means nothing here. */
 export function incidentPreviewDescription(incident: IncidentDetail, names: ReadonlyMap<string, string>): string {
   const lead = incident.isPlanned ? 'Planned work' : 'Disruption';
   const place = routePhrase(incident.summary);
   const lines = incident.currentlyAffectsLines.map((line) => tidy(line.name)).filter((name) => name !== '');
   const where = place ?? (lines.length > 0 ? `on ${listPhrase(lines)}` : null);
-  const operators = operatorNames(incident, names);
+  const operators = incident.operators.every((code) => names.has(code)) ? operatorNames(incident, names) : [];
   const who = operators.length > 0 ? `affecting ${listPhrase(operators)}` : null;
   if (!where && !who) return `${lead}: ${previewTitle(incident.summary).replace(/\.+$/, '')}.`;
   return `${[lead, where, who].filter(Boolean).join(' ')}.`;
