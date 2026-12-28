@@ -1433,6 +1433,7 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
     await waitFor(() => expect(shownTrains()).toEqual(['B', 'C']));
+    expect(screen.getByText('1 later route added.')).toBeInTheDocument();
     let sent = sentParams(fetchMock, 1);
     // Just after the latest departure shown.
     expect(sent.get('departAfter')).toBe('08:01:00');
@@ -1472,6 +1473,43 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
     expect(sentParams(fetchMock, 2).get('departAfter')).toBe('08:14:00');
   });
 
+  it('keeps looking past routes already shown, then says it found none yet and carries on from there', async () => {
+    // The same late train, served at its real time however late the search
+    // starts (an api that has not learned to leave it out).
+    const fetchMock = vi.fn().mockResolvedValue(ok(pageOf(['B', '08:00', '08:50', 10])));
+    await searchArriveBy(fetchMock, '09:00');
+    await waitFor(() => expect(shownTrains()).toEqual(['B']));
+    fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
+    const notice = 'No later routes found yet. Try again to keep looking.';
+    // Under the button, and in the live region.
+    await waitFor(() => expect(screen.getAllByText(notice)).toHaveLength(2));
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(sentParams(fetchMock, 1).get('departAfter')).toBe('08:11:00');
+    expect(sentParams(fetchMock, 5).get('departAfter')).toBe('08:15:00');
+    expect(shownTrains()).toEqual(['B']);
+
+    fetchMock.mockResolvedValue(ok(pageOf(['C', '08:30', '09:20'])));
+    fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
+    await waitFor(() => expect(shownTrains()).toEqual(['B', 'C']));
+    expect(sentParams(fetchMock, 6).get('departAfter')).toBe('08:16:00');
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+  });
+
+  it('carries on from where a failed page got to', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(ok(pageOf(['B', '08:00', '08:50'])))
+      .mockResolvedValueOnce(ok(pageOf(['B', '08:00', '08:50', 13])))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(ok(pageOf(['C', '08:30', '09:20'])));
+    await searchArriveBy(fetchMock, '09:00');
+    fireEvent.click(await screen.findByRole('button', { name: 'Later routes' }));
+    expect(await screen.findByText(/Couldn't load later routes\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
+    await waitFor(() => expect(shownTrains()).toEqual(['B', 'C']));
+    expect(sentParams(fetchMock, 3).get('departAfter')).toBe('08:14:00');
+  });
+
   it('says when there is nothing earlier on this day, and keeps what is shown', async () => {
     const empty: TripPlanResponse = {
       ...TRIP_PLAN_DEFAULTS,
@@ -1491,7 +1529,8 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
       .mockResolvedValueOnce(ok(empty));
     await searchArriveBy(fetchMock, '09:00');
     fireEvent.click(await screen.findByRole('button', { name: 'Earlier routes' }));
-    expect(await screen.findByText('No earlier journeys on this day.')).toBeInTheDocument();
+    // In place of the button, and in the live region.
+    await waitFor(() => expect(screen.getAllByText('No earlier journeys on this day.')).toHaveLength(2));
     expect(screen.queryByRole('button', { name: 'Earlier routes' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Later routes' })).toBeEnabled();
     expect(shownTrains()).toEqual(['B']);
@@ -1530,6 +1569,7 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
     await waitFor(() => expect(shownTrains()).toEqual(['C']));
     fireEvent.click(screen.getByRole('button', { name: 'Earlier routes' }));
     await waitFor(() => expect(shownTrains()).toEqual(['A', 'B', 'C']));
+    expect(screen.getByText('2 earlier routes added.')).toBeInTheDocument();
     // C moved down two cards; the window follows it.
     expect(scrollBy).toHaveBeenCalledWith(0, 200);
   });

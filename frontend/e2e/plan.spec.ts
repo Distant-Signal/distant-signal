@@ -64,11 +64,12 @@ test('plans by arrival time, then gathers later and earlier routes around it', a
   await expect(page.getByRole('radio', { name: 'Arrive by' })).toBeChecked();
   await expect(page).toHaveURL(/arriveBy=09%3A00/);
 
-  // Nothing earlier or later on the seed's day.
+  // Nothing earlier or later on the seed's day: said in the live region and
+  // in place of each button.
   await page.getByRole('button', { name: 'Earlier routes' }).click();
-  await expect(page.getByText('No earlier journeys on this day.')).toBeVisible();
+  await expect(page.getByText('No earlier journeys on this day.').last()).toBeVisible();
   await page.getByRole('button', { name: 'Later routes' }).click();
-  await expect(page.getByText('No later journeys on this day.')).toBeVisible();
+  await expect(page.getByText('No later journeys on this day.').last()).toBeVisible();
   await expect(cards).toHaveCount(3);
 });
 

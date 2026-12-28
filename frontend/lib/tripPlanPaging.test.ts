@@ -137,10 +137,11 @@ describe('itineraryKey', () => {
 });
 
 describe('pageQuery (the cursors)', () => {
-  it('pages later from just after the latest departure, earlier from just before the earliest arrival', () => {
-    // An options page: the API orders it by changes, not time.
+  it('pages from the journey that arrives first: later from its departure, earlier from its arrival', () => {
+    // An options page: the API orders it by changes, not time. A leaves
+    // last, but another journey may leave between the two.
     const list = started(base, page('2026-10-24', ride('A', '08:45', '10:30'), ride('B', '08:20', '10:10')));
-    expect(pageQuery(list, 'later')).toEqual({ ...base, departAfter: '08:46' });
+    expect(pageQuery(list, 'later')).toEqual({ ...base, departAfter: '08:21' });
     const { departAfter: _departAfter, ...rest } = base;
     expect(pageQuery(list, 'earlier')).toEqual({ ...rest, arriveBy: '10:09' });
   });
@@ -192,6 +193,35 @@ describe('pageQuery (the cursors)', () => {
   });
 });
 
+describe('pages in "Compare options" mode', () => {
+  const uidsAfter = (list: PlanList, direction: 'earlier' | 'later', plan: TripPlanResponse) =>
+    mergePage(list, direction, plan, '2026-10-24');
+
+  it('finds the journeys before a direct train that leaves hours later', () => {
+    // The direct trains are cancelled until 18:00, so the option with the
+    // fewest changes leaves then. The next route is the 11:10, not 18:01.
+    const direct = ride('DIRECT', '18:00', '20:00');
+    const list = started(base, page('2026-10-24', direct, ride('A', '10:10', '12:30')));
+    expect(pageQuery(list, 'later').departAfter).toBe('10:11');
+    const { list: next, added } = uidsAfter(list, 'later', page('2026-10-24', direct, ride('B', '11:10', '13:30')));
+    expect(added).toBe(1);
+    expect(uids(next)).toEqual(['DIRECT', 'A', 'B']);
+    expect(pageQuery(next, 'later').departAfter).toBe('11:11');
+  });
+
+  it('finds the journeys after a direct train that arrives hours earlier', () => {
+    const query: TripPlanQuery = { ...base, departAfter: undefined, arriveBy: '13:00' };
+    const direct = ride('DIRECT', '05:00', '06:30');
+    const list = started(query, page('2026-10-24', direct, ride('B', '11:00', '12:50')));
+    expect(pageQuery(list, 'later').departAfter).toBe('11:01');
+    expect(pageQuery(list, 'earlier').arriveBy).toBe('12:49');
+    const { list: next, added } = uidsAfter(list, 'earlier', page('2026-10-24', direct, ride('A', '10:00', '11:50')));
+    expect(added).toBe(1);
+    expect(uids(next)).toEqual(['A', 'DIRECT', 'B']);
+    expect(pageQuery(next, 'earlier').arriveBy).toBe('11:49');
+  });
+});
+
 describe('mergePage', () => {
   const first = () => started(base, page('2026-10-24', ride('B', '08:00', '08:50')));
 
@@ -239,6 +269,114 @@ describe('mergePage', () => {
     expect(added).toBe(0);
     expect(pageQuery(next, 'later').departAfter).toBe('08:04');
     expect(next.laterDone).toBe(false);
+  });
+
+  it('moves on past a journey served at a time before the one asked for', () => {
+    // Searched on a 30 minute delay, served on the 10 it really had: it
+    // left before "after 08:11", and is not a later journey.
+    const list = started(base, page('2026-10-24', ride('B', '08:00', '08:50', { late: 10 })));
+    const again = page('2026-10-24', ride('B', '08:00', '08:50', { late: 10 }), ride('X', '08:05', '08:55'));
+    const { list: next, added } = mergePage(list, 'later', again, '2026-10-24');
+    expect(added).toBe(0);
+    expect(uids(next)).toEqual(['B']);
+    expect(pageQuery(next, 'later').departAfter).toBe('08:12');
+    const earlier = mergePage(
+      list,
+      'earlier',
+      page('2026-10-24', ride('B', '08:00', '08:50', { late: 10 })),
+      '2026-10-24',
+    );
+    expect(earlier.added).toBe(0);
+    expect(pageQuery(earlier.list, 'earlier').arriveBy).toBe('08:58');
+  });
+
+  it('steps past a walk, which a later train can beat, instead of ending the day there', () => {
+    const walk = page('2026-10-24', ride('W', '08:00', '08:20'));
+    walk.segments[0]!.itineraries[0]!.legs = [
+      { kind: 'transfer', mode: 'WALK', originCrs: 'EUS', destinationCrs: 'MKC', minutes: 20 },
+    ];
+    const start = started(base, walk);
+    expect(pageQuery(start, 'later').departAfter).toBe('08:01');
+    const later = mergePage(start, 'later', walk, '2026-10-24');
+    expect(later.added).toBe(0);
+    expect(later.list.laterDone).toBe(false);
+    expect(pageQuery(later.list, 'later').departAfter).toBe('08:06');
+    const found = mergePage(later.list, 'later', page('2026-10-24', ride('T', '08:10', '08:15')), '2026-10-24');
+    expect(found.added).toBe(1);
+
+    expect(pageQuery(start, 'earlier').arriveBy).toBe('08:19');
+    const earlier = mergePage(start, 'earlier', walk, '2026-10-24');
+    expect(earlier.added).toBe(0);
+    expect(earlier.list.earlierDone).toBe(false);
+    expect(pageQuery(earlier.list, 'earlier').arriveBy).toBe('08:14');
+  });
+
+  it('counts a working journey besides a broken best one, and passes over neither', () => {
+    // The 08:10 is the first to arrive but broken. A direct 08:12 arriving at
+    // 08:50 would be lost by asking from after the working 08:20.
+    const broken = page('2026-10-24', ride('X', '08:10', '08:40'), ride('A', '08:20', '09:10'));
+    broken.journeys[0]!.liveFeasible = false;
+    broken.journeys[1]!.liveFeasible = true;
+    const start = started(base, broken);
+    expect(pageQuery(start, 'later').departAfter).toBe('08:11');
+    const later = mergePage(start, 'later', page('2026-10-24', ride('D', '08:12', '08:50')), '2026-10-24');
+    expect(later.added).toBe(1);
+    // Earlier: before the working one arrives, and any leaving before it.
+    expect(pageQuery(start, 'earlier').arriveBy).toBe('09:09');
+    const earlier = mergePage(start, 'earlier', page('2026-10-24', ride('E', '08:15', '09:00')), '2026-10-24');
+    expect(earlier.added).toBe(1);
+
+    // The working one leaves first: later steps from it.
+    const slower = page('2026-10-24', ride('A', '08:05', '09:10'), ride('X', '08:10', '08:40'));
+    slower.journeys[0]!.liveFeasible = true;
+    slower.journeys[1]!.liveFeasible = false;
+    expect(pageQuery(started(base, slower), 'later').departAfter).toBe('08:06');
+    // None works: from the best one.
+    slower.journeys[0]!.liveFeasible = false;
+    expect(pageQuery(started(base, slower), 'later').departAfter).toBe('08:11');
+  });
+
+  it('never pages later from before the time asked for, whatever a broken journey says', () => {
+    // Asked from 10:21. The broken 10:05 has already left.
+    const query = { ...base, departAfter: '10:21' };
+    const broken = page('2026-10-24', ride('X', '10:05', '10:35'), ride('A', '10:40', '11:10'));
+    broken.journeys[0]!.liveFeasible = false;
+    const start = started(query, broken);
+    expect(pageQuery(start, 'later').departAfter).toBe('10:22');
+    // It comes back on the next page: on by a minute, passing over nothing.
+    const next = mergePage(start, 'later', broken, '2026-10-24');
+    expect(next.added).toBe(0);
+    expect(next.list.laterDone).toBe(false);
+    expect(pageQuery(next.list, 'later').departAfter).toBe('10:23');
+    // Once it is gone, from the best journey as usual.
+    const gone = mergePage(next.list, 'later', page('2026-10-24', ride('B', '10:30', '11:00')), '2026-10-24');
+    expect(gone.added).toBe(1);
+    expect(pageQuery(gone.list, 'later').departAfter).toBe('10:31');
+  });
+
+  it('never pages earlier from after the time asked for, whatever a broken journey says', () => {
+    // Asked to arrive by 11:00. The broken one now arrives at 11:20.
+    const { departAfter: _departAfter, ...rest } = base;
+    const query = { ...rest, arriveBy: '11:00' };
+    const broken = page('2026-10-24', ride('A', '09:40', '10:30'), ride('X', '10:05', '11:20'));
+    broken.journeys[1]!.liveFeasible = false;
+    const start = started(query, broken);
+    expect(pageQuery(start, 'earlier').arriveBy).toBe('10:59');
+    const next = mergePage(start, 'earlier', broken, '2026-10-24');
+    expect(next.list.earlierDone).toBe(false);
+    expect(pageQuery(next.list, 'earlier').arriveBy).toBe('10:58');
+  });
+
+  it('reads the time asked for on the service date of an overnight search', () => {
+    // 00:30 on the 25th is searched on the 24th's late trains.
+    const query = { ...base, date: '2026-10-25', departAfter: '00:30' };
+    const broken = page(
+      '2026-10-24',
+      { uid: 'X', departure: ['00:10:00', 1], arrival: ['00:40:00', 1] },
+      { uid: 'A', departure: ['00:50:00', 1], arrival: ['01:20:00', 1] },
+    );
+    broken.journeys[0]!.liveFeasible = false;
+    expect(pageQuery(started(query, broken), 'later')).toMatchObject({ date: '2026-10-25', departAfter: '00:31' });
   });
 
   it('marks a direction done when its page has no journey', () => {
