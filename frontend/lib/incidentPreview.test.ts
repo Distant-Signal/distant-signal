@@ -251,6 +251,15 @@ describe('incidentPreviewDescription', () => {
     );
   });
 
+  it('leaves the operators out rather than give their codes', () => {
+    expect(incidentPreviewDescription(incident(), new Map())).toBe(
+      'Disruption between Chester and Llandudno Junction.',
+    );
+    expect(incidentPreviewDescription(incident({ summary: 'Signalling problem' }), new Map())).toBe(
+      'Disruption on North Wales Coast Line and West Coast Main Line: North Wales.',
+    );
+  });
+
   it('falls back to the lines, then to the summary', () => {
     expect(incidentPreviewDescription(incident({ summary: 'Signalling problem', operators: [] }), TOCS)).toBe(
       'Disruption on North Wales Coast Line and West Coast Main Line: North Wales.',

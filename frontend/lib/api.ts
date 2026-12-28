@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { clientIpFromHeaders, REAL_IP_HEADER } from './clientIp';
 import { redactTokens } from './redactUrl';
@@ -1018,13 +1019,17 @@ export async function getTrainByUidAndDateForViewer(
  * response, and forwarding a session cookie would only imply otherwise.
  * A 404 (no known train for that uid/date) still surfaces as
  * `ApiNotFoundError` via `errorForResponse`; a 401 is not a reachable
- * outcome for this route at all. */
-export async function getPublicTrainByUidAndDate(uid: string, date: string): Promise<PublicTrainState> {
+ * outcome for this route at all.
+ *
+ * In React's `cache()`: the page and its `generateMetadata` both ask, and
+ * share one call per request. Next merges only fetches without an abort
+ * signal, and every one here has a timeout. */
+export const getPublicTrainByUidAndDate = cache(async (uid: string, date: string): Promise<PublicTrainState> => {
   const url = `${baseUrl()}/Train/by-uid/${encodeURIComponent(uid)}/${encodeURIComponent(date)}`;
   const response = await apiFetch(url, { cache: 'no-store' });
   if (!response.ok) throw errorForResponse(url, response);
   return response.json() as Promise<PublicTrainState>;
-}
+});
 
 /** `GET /Train/mine`. Returns `null` on `401` (not logged in) --
  * deliberately not `ApiNotFoundError`: "no session" is an expected
@@ -1161,13 +1166,14 @@ export async function getMyReliability(): Promise<ReliabilityResponse | null> {
  *
  * Still throws `ApiNotFoundError` on a 404 (via `errorForResponse`, same as
  * every other `fetchJson` caller) — `app/incidents/[id]/page.tsx` catches it
- * and calls `notFound()`, identical to `/lines/[id]`'s existing pattern. */
-export async function getIncident(incidentId: string): Promise<IncidentDetail> {
+ * and calls `notFound()`, identical to `/lines/[id]`'s existing pattern.
+ * In React's `cache()`, as `getPublicTrainByUidAndDate`. */
+export const getIncident = cache(async (incidentId: string): Promise<IncidentDetail> => {
   return fetchJson<IncidentDetail>(`${baseUrl()}/public/incidents/${encodeURIComponent(incidentId)}`, {
     cache: 'no-store',
     ...(await cookieForwardInit()),
   });
-}
+});
 
 /* ---------------------------------------------------------------------------
  * Reads for link-preview images (`lib/livePreview.ts`)
@@ -1760,14 +1766,15 @@ export async function getPreviewIrelandTrain(trainCode: string, serviceDate: str
 
 /** An Iarnród Éireann train's history from the departure boards
  * (`GET /public/island-of-ireland/trains/{code}/{date}`); `null` when no
- * board has shown it (404). Never cached: it changes every poll. */
-export async function getIrelandTrain(trainCode: string, serviceDate: string): Promise<IrelandTrain | null> {
+ * board has shown it (404). Never cached: it changes every poll.
+ * In React's `cache()`, as `getPublicTrainByUidAndDate`. */
+export const getIrelandTrain = cache(async (trainCode: string, serviceDate: string): Promise<IrelandTrain | null> => {
   const url = `${baseUrl()}/public/island-of-ireland/trains/${encodeURIComponent(trainCode)}/${encodeURIComponent(serviceDate)}`;
   const response = await apiFetch(url, { cache: 'no-store' });
   if (response.status === 404) return null;
   if (!response.ok) throw errorForResponse(url, response);
   return (await response.json()) as IrelandTrain;
-}
+});
 
 /** A station's live board, asked for by its catalogue id, which the api
  * resolves to the board's code, with when it was polled (`X-Polled-At`,

@@ -99,6 +99,13 @@ test.describe('later trains and the re-check offer', () => {
       const picker = page.locator('[id^="leg-l_"]:visible').first();
       await expect(picker.getByText(AFTER_MIDNIGHT)).toHaveCount(1);
 
+      // Picking a train refreshes the page, which keeps its title throughout
+      // (next.config.mjs, `htmlLimitedBots`).
+      await page.evaluate(() => {
+        new MutationObserver(() => {
+          if (!document.title) document.documentElement.dataset.lostTitle = 'true';
+        }).observe(document.head, { childList: true, subtree: true, characterData: true });
+      });
       await picker.getByRole('button', { name: /^Track this train: 09:30/ }).click();
       const offer = page.getByRole('status').filter({ hasText: 'Train changed' });
       await expect(offer).toBeVisible();
@@ -108,6 +115,7 @@ test.describe('later trains and the re-check offer', () => {
 
       await offer.getByRole('button', { name: 'Dismiss' }).click();
       await expect(page.getByText('Train changed')).toHaveCount(0);
+      await expect(page.locator('html')).not.toHaveAttribute('data-lost-title');
     } finally {
       await deleteJourney(request, id);
     }

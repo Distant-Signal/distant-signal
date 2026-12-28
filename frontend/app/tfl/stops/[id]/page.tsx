@@ -24,6 +24,7 @@ import {
   getTransitNetworks,
   getTransitStop,
 } from '@/lib/api';
+import { forMetadata } from '@/lib/metadataPreview';
 import { createLogger } from '@/lib/logger';
 import { pageMetadata, previewImageAlt } from '@/lib/pageMetadata';
 import { completeLineReports, tflStopPreviewImage } from '@/lib/transitPreview';
@@ -150,12 +151,12 @@ function expectedLineCount(stop: TflStopDetail): number {
 }
 
 /** The stop's lines' statuses as its preview card reads them (`null` when
- * they can't be read). */
+ * they can't be read, or not in time). */
 async function previewLineStatus(stop: TflStopDetail): Promise<LineStatusReport[] | null> {
   const ids = stop.lines.filter((line) => TFL_LINE_ID.test(line.id)).map((line) => `tfl-${line.id}`);
   if (ids.length === 0) return [];
   try {
-    return await getPreviewLinesStatus(ids);
+    return await forMetadata(getPreviewLinesStatus(ids));
   } catch (err) {
     if (!(err instanceof ApiNotFoundError)) {
       log.warn('TfL line status preview unavailable', { stopId: stop.id, error: String(err) });

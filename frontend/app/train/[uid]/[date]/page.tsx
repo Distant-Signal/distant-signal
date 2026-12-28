@@ -1,6 +1,7 @@
 import { Stack, Title, Text, Group } from '@mantine/core';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
+import { forMetadata } from '@/lib/metadataPreview';
 import { getTrainByUidAndDateForViewer, getMyTrackedTrains, getPreviewTrain, ApiNotFoundError } from '@/lib/api';
 import { ShareButton } from '@/components/ShareButton';
 import { TrainOperator } from '@/components/TrainOperator';
@@ -167,10 +168,9 @@ export function trainPageDescription(
 
 /** Per-page Open Graph/Twitter/`<title>` metadata for a shared train link: this is one of the four pages
  * `ShareButton` renders on. Fetches the same `getPublicTrainByUidAndDate(uid, date)` call the page
- * component makes; Next.js's fetch request memoization dedupes the two into a single network call per
- * request (every `lib/api.ts` fetcher goes through the real `fetch()`, so memoization applies despite
- * their `cache: 'no-store'`; see https://nextjs.org/docs/app/api-reference/functions/fetch), so no extra
- * `cache()` wrapper is needed.
+ * component makes, which `lib/api.ts` wraps in React's `cache()`: one network call per request. Next's own
+ * fetch memoization would not do it, as it skips any fetch with an abort signal and every read there has one
+ * (its timeout).
  *
  * Mirrors the page component's `notFound()`-on-`ApiNotFoundError` handling: `generateMetadata` runs
  * before and independently of the page component, so it needs its own try/catch (Next.js supports
@@ -211,9 +211,9 @@ export async function generateMetadata({
   // image is its own (`card.png`), its URL versioned by what the card
   // shows. Read through the image route's own shared, minute-cached entry
   // (`getPreviewTrain`), so the version and the image come from the same
-  // data; an outage leaves the URL unversioned rather than failing the
-  // page's metadata.
-  const preview = await getPreviewTrain(uid, date).catch(() => null);
+  // data; an outage or a slow read leaves the URL unversioned rather than
+  // failing or holding up the page.
+  const preview = await forMetadata(getPreviewTrain(uid, date)).catch(() => null);
   const card = preview === null ? null : trainPreviewCard(preview, Date.now());
   return pageMetadata(title, description, {
     noindex: true,

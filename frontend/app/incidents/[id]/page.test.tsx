@@ -393,7 +393,7 @@ describe('generateMetadata', () => {
   it('labels planned work distinctly from a disruption', async () => {
     vi.mocked(api.getIncident).mockResolvedValue(detail({ isPlanned: true }));
     const metadata = await generateMetadata({ params: Promise.resolve({ id: '12345' }) });
-    expect(metadata.description).toBe('Planned work at Woking affecting VT.');
+    expect(metadata.description).toBe('Planned work at Woking.');
   });
 
   it('names the lines when the summary names no place', async () => {

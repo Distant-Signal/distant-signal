@@ -150,6 +150,18 @@ const nextConfig = {
   // so none of `output: 'standalone'`'s other edge cases (custom
   // `outputFileTracingRoot`, workspace-relative tracing) apply.
   output: 'standalone',
+  // Every browser gets a page's title with the page, as Next does for the
+  // crawlers this usually lists. By default Next streams it behind a
+  // Suspense boundary that is new on each `router.refresh()`. When the
+  // title came a moment after the content, React took the old one out and
+  // held the new one back for 300 ms or more: every page was without a
+  // <title> (WCAG 2.4.2) for that long, as often as AutoRefresh's 30 seconds.
+  // A page now waits for its `generateMetadata`. That mostly reads what the
+  // page waits for anyway, and gives up on anything only a link preview needs
+  // after half a second (lib/metadataPreview.ts). Following a link still
+  // shows a loading state at once, where the page has one; to a page without
+  // one, the old page stays until the title is there too.
+  htmlLimitedBots: /.*/,
   // No `X-Powered-By: Next.js`.
   poweredByHeader: false,
   // A hash of the frontend's inputs (scripts/build-id.mjs), not Next's

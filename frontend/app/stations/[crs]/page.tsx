@@ -18,6 +18,7 @@ import {
   ApiNotFoundError,
   ApiBadRequestError,
 } from '@/lib/api';
+import { forMetadata } from '@/lib/metadataPreview';
 import { withStaleFallback } from '@/lib/liveDataCache';
 import { LineStatusRow, LineStatusRowItem, LineStatusRowList } from '@/components/LineStatusRow';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -278,8 +279,8 @@ function redirectToUpperCase(crs: string): void {
 /** Per-page `<title>`, description, canonical URL and link-preview cards
  * for a station. The description is evergreen (what the page offers, not
  * today's status), because a search snippet outlives any status by days.
- * Reuses `lookupStation`, which the page component calls too, so the fetch
- * is deduped by Next's request memoization. Mirrors the page component's
+ * Reuses `lookupStation`, which the page component calls too: its fetch is
+ * kept for an hour in Next's data cache. Mirrors the page component's
  * own `notFound()` for an unknown CRS. */
 export async function generateMetadata({ params }: { params: Promise<{ crs: string }> }): Promise<Metadata> {
   const { crs } = await params;
@@ -321,10 +322,10 @@ export async function generateMetadata({ params }: { params: Promise<{ crs: stri
 }
 
 /** The station's disruptions as its preview card reads them, or null when
- * they can't be read. */
+ * they can't be read, or not in time. */
 async function previewDisruptionState(crs: string): Promise<StationDisruptionState | null> {
   try {
-    return { coverage: 'covered', reports: await getPreviewStopPointDisruption(crs) };
+    return { coverage: 'covered', reports: await forMetadata(getPreviewStopPointDisruption(crs)) };
   } catch (err) {
     return err instanceof ApiNotFoundError ? { coverage: 'none' } : null;
   }
