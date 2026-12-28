@@ -171,26 +171,9 @@ function liveNote(live: TripPlanLegLive | null | undefined): string {
   return '';
 }
 
-/** One selectable itinerary card -- design spec §5.3's "route-summary
- * display for both `'fastest'` and `'options'` responses." Disabled with an
- * explanatory message when the itinerary has no train leg at all (there is
- * nothing a `POST /Journeys` call
- * could create for a walk with no train on either side of it). */
-export function ItineraryOption({
-  itinerary,
-  selected,
-  onSelect,
-  stationNames = new Map(),
-  viaPasses = [],
-  waypointStops = [],
-  groups = [],
-  stopAccess,
-  operatorName,
-  operatorOnlyLabel,
-}: {
+/** What an itinerary's legs are drawn from. */
+export interface ItineraryLegsProps {
   itinerary: TripPlanItinerary;
-  selected: boolean;
-  onSelect: () => void;
   /** CRS -> full name, resolved by `PlanTripFlow` -- see `legSummary`'s own
    * doc comment. */
   stationNames?: Map<string, string>;
@@ -210,11 +193,19 @@ export function ItineraryOption({
   /** Names a train, bus or ferry leg's operator (`leg.operator`, an ATOC
    * code) under it (2026-10-31); without it, no operator is shown. */
   operatorName?: ((code: string) => string) | undefined;
-  /** Words an `operatorOnly` label ("LNER only", 2026-10-31). */
-  operatorOnlyLabel?: ((operators: string[]) => string) | undefined;
-}) {
-  const hasTrainLeg = itinerary.legs.some((leg) => leg.kind === 'train');
-  const changes = changesBadge(itinerary);
+}
+
+/** Every leg of an itinerary, in order, with what is known about each, and
+ * where it stopped for the visitor's "Call at" groups. */
+export function ItineraryLegs({
+  itinerary,
+  stationNames = new Map(),
+  viaPasses = [],
+  waypointStops = [],
+  groups = [],
+  stopAccess,
+  operatorName,
+}: ItineraryLegsProps) {
   const stationLabelOf = (hit: { crs: string; matchedCrs?: string | null }) =>
     satisfiedStationLabel(
       hit,
@@ -279,6 +270,54 @@ export function ItineraryOption({
     </Stack>
   );
 
+  return (
+    <Stack gap={4}>
+      {groupCollapsibleLegs(
+        itinerary.legs,
+        (leg, index) => isInertTransfer(leg) && !viaPasses.some((via) => via.leg === index),
+      ).map((group) =>
+        group.kind === 'leg' ? (
+          renderLeg(group.leg, group.index)
+        ) : (
+          <CollapsedLegs key={`walks-${group.startIndex}`} label={transferRunLabel(group.legs, stationNames)}>
+            {group.legs.map((leg, offset) => renderLeg(leg, group.startIndex + offset))}
+          </CollapsedLegs>
+        ),
+      )}
+      {waypointStops.map((stop, stopIndex) => (
+        <Text key={`stop-${stopIndex}`} size="xs" c="dimmed">
+          {waypointSatisfiedLabel(stop, stationLabelOf(stop))}
+        </Text>
+      ))}
+      {itinerary.scheduledOnly && (
+        <Text size="xs" c="dimmed" data-scheduled-only>
+          {SCHEDULED_CAPTION}
+        </Text>
+      )}
+    </Stack>
+  );
+}
+
+/** One selectable itinerary card -- design spec §5.3's "route-summary
+ * display for both `'fastest'` and `'options'` responses." Disabled with an
+ * explanatory message when the itinerary has no train leg at all (there is
+ * nothing a `POST /Journeys` call
+ * could create for a walk with no train on either side of it). */
+export function ItineraryOption({
+  selected,
+  onSelect,
+  operatorOnlyLabel,
+  ...legs
+}: ItineraryLegsProps & {
+  selected: boolean;
+  onSelect: () => void;
+  /** Words an `operatorOnly` label ("LNER only", 2026-10-31). */
+  operatorOnlyLabel?: ((operators: string[]) => string) | undefined;
+}) {
+  const { itinerary, stationNames = new Map<string, string>() } = legs;
+  const hasTrainLeg = itinerary.legs.some((leg) => leg.kind === 'train');
+  const changes = changesBadge(itinerary);
+
   // A route with a train is a selectable card: its radio is the target and
   // a click anywhere on the card picks it. One with no train can't be
   // picked, so it is flat.
@@ -290,32 +329,7 @@ export function ItineraryOption({
           checked={selected}
           onChange={onSelect}
           disabled={!hasTrainLeg}
-          label={
-            <Stack gap={4}>
-              {groupCollapsibleLegs(
-                itinerary.legs,
-                (leg, index) => isInertTransfer(leg) && !viaPasses.some((via) => via.leg === index),
-              ).map((group) =>
-                group.kind === 'leg' ? (
-                  renderLeg(group.leg, group.index)
-                ) : (
-                  <CollapsedLegs key={`walks-${group.startIndex}`} label={transferRunLabel(group.legs, stationNames)}>
-                    {group.legs.map((leg, offset) => renderLeg(leg, group.startIndex + offset))}
-                  </CollapsedLegs>
-                ),
-              )}
-              {waypointStops.map((stop, stopIndex) => (
-                <Text key={`stop-${stopIndex}`} size="xs" c="dimmed">
-                  {waypointSatisfiedLabel(stop, stationLabelOf(stop))}
-                </Text>
-              ))}
-              {itinerary.scheduledOnly && (
-                <Text size="xs" c="dimmed" data-scheduled-only>
-                  {SCHEDULED_CAPTION}
-                </Text>
-              )}
-            </Stack>
-          }
+          label={<ItineraryLegs {...legs} />}
         />
         <Stack gap={4} align="flex-end">
           {/* "Compare options" (DS-196): what this option is. */}

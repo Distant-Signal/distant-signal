@@ -1,0 +1,50 @@
+/* A plain search's result card (`DepartureOption`). The summary is a row of
+   fixed columns from `sm` up, so five cards compare down the list, and two
+   lines below that: times and duration, then the badges. A media query, not
+   a container one: a container would hold the card's stretched target. */
+
+.body {
+  display: flex;
+  width: 100%;
+}
+
+.labelWrapper {
+  flex: 1;
+  min-width: 0;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px var(--mantine-spacing-md);
+  align-items: baseline;
+}
+
+.times,
+.duration {
+  font-variant-numeric: tabular-nums;
+}
+
+.badges,
+.notes {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 48em) {
+  .summary {
+    grid-template-columns: 9rem 7rem minmax(0, 1fr);
+  }
+
+  .badges {
+    grid-column: auto;
+  }
+}
+
+/* Under the summary's text, past the radio. */
+.details {
+  padding-inline-start: calc(20px + var(--mantine-spacing-sm));
+}
+
+.toggle {
+  margin-inline-start: calc(-1 * var(--mantine-spacing-xs));
+}

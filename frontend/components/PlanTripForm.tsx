@@ -26,6 +26,7 @@ import type { PlannerOperatorCatalogue } from '@/lib/types';
 import { GatedButton } from '@/components/GatedButton';
 import { missingFieldsReason } from '@/lib/missingFields';
 import { StationField } from '@/components/StationField';
+import { listsDepartures } from '@/lib/planSearch';
 
 /** `@tabler/icons-react` isn't a project dependency (checked package.json,
  * matching `components/InfoIcon.tsx`/`KebabIcon.tsx`'s own reasoning) --
@@ -528,7 +529,15 @@ export function PlanTripForm({
           change anything visible until the NEXT search, but a screen
           reader user should still hear that the choice registered. */}
       <VisuallyHidden role="status" aria-live="polite">
-        {results === 'options' ? 'Will compare route options.' : 'Will show the fastest route only.'}{' '}
+        {results === 'options'
+          ? 'Will compare route options.'
+          : listsDepartures({
+                results,
+                waypointCrs: waypoints,
+                ...(mode === 'arriveBy' ? { arriveBy: time } : { departAfter: time }),
+              })
+            ? 'Will show up to five departures.'
+            : 'Will show the fastest route only.'}{' '}
         {mode === 'arriveBy' ? 'Will search by arrival time.' : 'Will search by departure time.'}
       </VisuallyHidden>
       <PlanTripAdvancedOptions

@@ -1,5 +1,7 @@
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
 import type { TripPlanItinerary, TripPlanResponse } from '../lib/types';
+import { cutText, largeTextProblems, setTextSize } from './narrow';
 import { ITINERARY_DEFAULTS, SEGMENT_DEFAULTS, TRIP_PLAN_DEFAULTS, plannedTrainLeg } from '../test/apiDefaults';
 
 // /plan in arrive-by mode, end to end against the real api and the seed's
@@ -10,8 +12,8 @@ import { ITINERARY_DEFAULTS, SEGMENT_DEFAULTS, TRIP_PLAN_DEFAULTS, plannedTrainL
 // The browser's clock is fixed on the seed's date, so the date picker
 // (whose first day is today) keeps the date the URL restores.
 //
-// `/Trips/plan` is rate limited per client (20 a minute, burst 10), so the
-// whole file makes ten plan requests.
+// `/Trips/plan` is rate limited per client (20 a minute, burst 10), so few
+// tests here ask the real api; the rest are answered here.
 
 const FIXED_NOW = new Date('2026-09-17T06:00:00Z'); // 07:00 in London
 
@@ -20,6 +22,19 @@ async function openPlan(page: Page, query: string) {
   await page.goto(`/plan?${query}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Plan a journey' })).toBeVisible();
 }
+
+// Asks the real api again when that limit is reached, once it has room. A
+// test's own `page.route` comes before this one.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/Trips/plan?*', async (route) => {
+    let response = await route.fetch();
+    for (let attempt = 0; response.status() === 429 && attempt < 4; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 3_500));
+      response = await route.fetch();
+    }
+    await route.fulfill({ response });
+  });
+});
 
 async function findRoutes(page: Page) {
   const planned = page.waitForResponse((response) => response.url().includes('/api/Trips/plan'));
@@ -37,40 +52,68 @@ test('plans by arrival time, then gathers later and earlier routes around it', a
   expect(sent.get('arriveBy')).toBe('09:00:00');
   expect(sent.has('departAfter')).toBe(false);
 
-  // The latest train arriving by 09:00: the 08:00, arriving 08:50.
+  expect(sent.get('count')).toBe('5');
+  expect(sent.get('direct')).toBe('all');
+
+  // The trains arriving by 09:00: the 07:30 and the 08:00, arriving 08:50.
   const summary = page.getByTestId('plan-timing-summary');
   const cards = page.locator('[data-plan-entry]');
   await expect(summary).toHaveText('Arrive by 09:00, 17 Sep 2026');
-  await expect(cards).toHaveCount(1);
-  await expect(cards.nth(0).getByText(/^08:00 .*08:50$/)).toBeVisible();
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0).getByText('07:30 to 08:20', { exact: true })).toBeVisible();
+  await expect(cards.nth(1).getByText('08:00 to 08:50', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/arriveBy=09%3A00/);
 
   // Later: departs after 08:00, so the 08:30, added below.
-  let paged = page.waitForResponse((r) => r.url().includes('/api/Trips/plan'));
+  const paged = page.waitForResponse((r) => r.url().includes('/api/Trips/plan'));
   await page.getByRole('button', { name: 'Later routes' }).click();
   expect(new URL((await paged).url()).searchParams.get('departAfter')).toBe('08:01:00');
-  await expect(cards).toHaveCount(2);
-  await expect(cards.nth(1).getByText(/^08:30 .*09:20$/)).toBeVisible();
-
-  // Earlier: arrives before 08:50, so the 07:30, added above.
-  paged = page.waitForResponse((r) => r.url().includes('/api/Trips/plan'));
-  await page.getByRole('button', { name: 'Earlier routes' }).click();
-  expect(new URL((await paged).url()).searchParams.get('arriveBy')).toBe('08:49:00');
   await expect(cards).toHaveCount(3);
-  await expect(cards.nth(0).getByText(/^07:30 .*08:20$/)).toBeVisible();
+  await expect(cards.nth(2).getByText('08:30 to 09:20', { exact: true })).toBeVisible();
 
   // The visitor's search is still what the page, form and URL say.
   await expect(summary).toHaveText('Arrive by 09:00, 17 Sep 2026');
   await expect(page.getByRole('radio', { name: 'Arrive by' })).toBeChecked();
   await expect(page).toHaveURL(/arriveBy=09%3A00/);
 
-  // Nothing earlier or later on the seed's day: said in the live region and
-  // in place of each button.
-  await page.getByRole('button', { name: 'Earlier routes' }).click();
-  await expect(page.getByText('No earlier journeys on this day.').last()).toBeVisible();
-  await page.getByRole('button', { name: 'Later routes' }).click();
-  await expect(page.getByText('No later journeys on this day.').last()).toBeVisible();
+  // Nothing earlier or later on the seed's day, said in place of each button.
+  // The api can know that at once, or only a page or more later.
+  for (const direction of ['earlier', 'later']) {
+    const button = page.getByRole('button', { name: `${direction === 'earlier' ? 'Earlier' : 'Later'} routes` });
+    await expect(async () => {
+      if (await button.isVisible()) await button.click({ timeout: 1_000 });
+      await expect(button).toHaveCount(0, { timeout: 3_000 });
+    }).toPass({ timeout: 20_000 });
+    await expect(page.getByText(`No ${direction} journeys on this day.`).last()).toBeVisible();
+  }
   await expect(cards).toHaveCount(3);
+});
+
+// The api's own answers, from the seed's "More trains than one page".
+test('pages the real api by its resumeFrom, both ways and past midnight', async ({ page }) => {
+  await openPlan(page, 'origin=ZUA&destination=ZUB&date=2026-09-17&departAfter=21:40');
+  const response = await findRoutes(page);
+  const plan = (await response.json()) as TripPlanResponse;
+  expect(plan.resumeFrom).toEqual({ time: '23:01:00', dayOffset: 0 });
+  const times = page.locator('[data-departure-summary] > p:first-child');
+  const first = ['21:40 to 22:20', '22:00 to 22:40', '22:20 to 23:00', '22:40 to 23:20', '23:00 to 23:40'];
+  await expect(times).toHaveText(first);
+
+  // The slow 21:30 arrives after the 21:40, so a search of its own finds it.
+  await page.getByRole('button', { name: 'Earlier routes' }).click();
+  const earlier = ['21:00 to 21:40', '21:20 to 22:00', '21:30 to 22:50'];
+  await expect(times).toHaveText([...earlier, ...first]);
+  await expect(page.getByText('No earlier journeys on this day.').last()).toBeVisible();
+
+  // The 17th's last train leaves after midnight, and the 18th's follows it.
+  const later = page.getByRole('button', { name: 'Later routes' });
+  await later.click();
+  await expect(times).toHaveText([...earlier, ...first, '00:10 to 00:50']);
+  await later.click();
+  await expect(times).toHaveText([...earlier, ...first, '00:10 to 00:50', '00:20 to 01:00']);
+  await later.click();
+  await expect(page.getByText('No later journeys on this day.').last()).toBeVisible();
+  await expect(times).toHaveCount(10);
 });
 
 test('the toggle switches a search from departure to arrival time', async ({ page }) => {
@@ -83,7 +126,7 @@ test('the toggle switches a search from departure to arrival time', async ({ pag
 
   // Nothing leaves later and still arrives by 08:30 than the 07:30.
   await expect(page.getByTestId('plan-timing-summary')).toHaveText('Arrive by 08:30, 17 Sep 2026');
-  await expect(page.getByText(/^07:30 .*08:20$/)).toBeVisible();
+  await expect(page.getByText('07:30 to 08:20', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/arriveBy=08%3A30/);
 });
 
@@ -104,8 +147,199 @@ test('an arrival just after midnight searches both dates', async ({ page }) => {
   expect(sent.get('dayOffset')).toBe('1');
   expect(sent.get('acrossMidnight')).toBe('true');
   await expect(page.getByTestId('plan-timing-summary')).toHaveText('Arrive by 00:50, 18 Sep 2026');
-  await expect(page.getByText(/^00:10 .*00:40$/)).toBeVisible();
+  // The api takes no `count` across midnight: one route, as before.
+  expect(sent.has('count')).toBe(false);
+  await expect(page.getByText('00:10 to 00:40', { exact: true })).toBeVisible();
 });
+
+// The default search, on the seed's ZOA to ZOD: the 08:00 arrives at 09:00
+// and overtakes the 08:05, which stays because it is direct.
+test('a plain search lists the next departures, a slower direct train among them', async ({ page }) => {
+  await openPlan(page, 'origin=ZOA&destination=ZOD&date=2026-09-17&departAfter=07:30');
+  await expect(page.getByRole('radio', { name: 'Fastest' })).toBeChecked();
+  await findRoutes(page);
+
+  const cards = page.locator('[data-plan-entry]');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0).getByRole('radio', { name: /08:00 to 09:00.*1 h.*Direct/ })).toBeVisible();
+  await expect(cards.nth(1).getByRole('radio', { name: /08:05 to 09:20.*1 h 15 min.*Direct/ })).toBeVisible();
+
+  const details = cards.nth(1).getByRole('button', { name: /^Details/ });
+  const leg = cards.nth(1).getByText(/^08:05 ZOA.*09:20$/);
+  await expect(leg).toBeHidden();
+  await details.click();
+  await expect(leg).toBeVisible();
+  await expect(cards.nth(1).getByRole('radio')).not.toBeChecked();
+
+  // A click anywhere else on a card chooses it, and opens it.
+  await cards.nth(0).click({ position: { x: 4, y: 4 } });
+  await expect(cards.nth(0).getByRole('radio')).toBeChecked();
+  await expect(cards.nth(0).getByText(/^08:00 ZOA.*09:00$/)).toBeVisible();
+});
+
+/** Answers `/Trips/plan` from a made-up timetable, as the api would: ZOA to
+ * ZOD every 20 minutes from 06:00 to 10:40, taking an hour. `slow` adds a
+ * train by its departure and arrival; `walk` puts a walk of that many
+ * minutes, and 5 to change, before every train. Returns the searches made. */
+async function mockTimetable(
+  page: Page,
+  { slow, walk = 0 }: { slow?: [departs: string, arrives: string]; walk?: number } = {},
+): Promise<URLSearchParams[]> {
+  const sent: URLSearchParams[] = [];
+  const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+  const clock = (at: number) =>
+    `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}:00`;
+  const lead = walk > 0 ? walk + 5 : 0;
+  const trains = Array.from({ length: 15 }, (_, i) => ({ at: 360 + i * 20, to: 420 + i * 20 }));
+  if (slow) trains.push({ at: minutes(slow[0]), to: minutes(slow[1]) });
+  trains.sort((a, b) => a.at - b.at);
+  const access: TripPlanItinerary['legs'] =
+    walk > 0 ? [{ kind: 'transfer', mode: 'WALK', originCrs: 'ZOS', destinationCrs: 'ZOA', minutes: walk }] : [];
+  await page.route('**/api/Trips/plan?*', async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    sent.push(params);
+    const count = Number(params.get('count') ?? 1);
+    const [after, by] = [params.get('departAfter'), params.get('arriveBy')];
+    const all = trains.filter(({ at, to }) => (after ? at - lead >= minutes(after) : to <= minutes(by!)));
+    const found = after ? all.slice(0, count) : all.slice(-count);
+    // As the api does: where the next page finds the rest, if there are any.
+    const rest = all.filter((train) => !found.includes(train));
+    const resume = after ? Math.min(...rest.map(({ at }) => at - lead)) : Math.max(...rest.map(({ to }) => to));
+    await route.fulfill({
+      json: {
+        ...avoidVtPlanBase(),
+        ...(params.has('count') && { count }),
+        ...(params.has('count') && rest.length > 0 && { resumeFrom: { time: clock(resume), dayOffset: 0 } }),
+        segments: [
+          {
+            ...SEGMENT_DEFAULTS,
+            originCrs: 'ZOA',
+            destinationCrs: 'ZOD',
+            itineraries: found.map(({ at, to }) => {
+              const itinerary = trainItinerary(`T${at}`, 'GR', clock(at), clock(to), to - at + lead);
+              return { ...itinerary, legs: [...access, ...itinerary.legs] };
+            }),
+          },
+        ],
+        journeys: found.map(({ at, to }) => ({
+          changeCount: 0,
+          accessChangeCount: 0,
+          departure: { time: clock(at - lead), dayOffset: 0 },
+          arrival: { time: clock(to), dayOffset: 0 },
+          totalDurationMinutes: to - at + lead,
+        })),
+      } satisfies TripPlanResponse,
+    });
+  });
+  return sent;
+}
+
+test('earlier and later each add five new departures, keep the place, and say when there are no more', async ({
+  page,
+}) => {
+  await mockTimetable(page);
+  await openPlan(page, 'origin=ZOA&destination=ZOD&date=2026-09-17&departAfter=08:00');
+  await findRoutes(page);
+  const times = page.locator('[data-departure-summary] > p:first-child');
+  const from = (hhmm: string[]) =>
+    hhmm.map((at) => `${at} to ${String(Number(at.slice(0, 2)) + 1).padStart(2, '0')}${at.slice(2)}`);
+  const first = ['08:00', '08:20', '08:40', '09:00', '09:20'];
+  await expect(times).toHaveText(from(first));
+
+  // The first card stays where it was on screen while five go in above it.
+  await page.getByRole('button', { name: 'Earlier routes' }).scrollIntoViewIfNeeded();
+  const card = page.locator('[data-plan-entry]').filter({ hasText: '08:00 to 09:00' });
+  const before = (await card.boundingBox())!.y;
+  await page.getByRole('button', { name: 'Earlier routes' }).click();
+  const earlier = ['06:20', '06:40', '07:00', '07:20', '07:40'];
+  await expect(times).toHaveText(from([...earlier, ...first]));
+  expect(Math.abs((await card.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+
+  const later = page.getByRole('button', { name: 'Later routes' });
+  await later.click();
+  const last = ['09:40', '10:00', '10:20', '10:40'];
+  await expect(times).toHaveText(from([...earlier, ...first, ...last]));
+  // Those are the last, so the button gives way to a line saying so.
+  await expect(page.getByText('No later journeys on this day.').last()).toBeFocused();
+  await expect(later).toHaveCount(0);
+  await expect(times).toHaveCount(14);
+});
+
+test('earlier routes include a slow direct train that the first one shown overtakes', async ({ page }) => {
+  const sent = await mockTimetable(page, { slow: ['07:50', '09:30'] });
+  await openPlan(page, 'origin=ZOA&destination=ZOD&date=2026-09-17&departAfter=08:00');
+  await findRoutes(page);
+  const cards = page.locator('[data-plan-entry]');
+  await expect(cards).toHaveCount(5);
+  await page.getByRole('button', { name: 'Earlier routes' }).click();
+  await expect(cards).toHaveCount(11);
+  await expect(cards.nth(5)).toContainText('07:50 to 09:30');
+  await expect(cards.nth(6)).toContainText('08:00 to 09:00');
+  // It arrives after the 08:00 does, so only the second request finds it.
+  expect(sent).toHaveLength(3);
+  expect(sent[1]!.get('arriveBy')).toBe('08:59:00');
+  expect(sent[2]!.get('departAfter')).toBe('06:20:00');
+});
+
+test('a trip that starts with a walk says when to set off and when to board', async ({ page }) => {
+  await mockTimetable(page, { walk: 10 });
+  await openPlan(page, 'origin=ZOS&destination=ZOD&date=2026-09-17&departAfter=08:00');
+  await findRoutes(page);
+  const cards = page.locator('[data-plan-entry]');
+  await expect(cards).toHaveCount(5);
+  await expect(cards.nth(0).getByRole('radio', { name: /08:05 to 09:20.*1 h 15 min.*Board at 08:20/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Later routes' }).click();
+  await expect(cards).toHaveCount(8);
+  await expect(cards.nth(5)).toContainText('09:45 to 11:00');
+});
+
+// The api refuses `count` with a stop to call at: one route, no error.
+test('a search with a stop to call at asks for the fastest route alone', async ({ page }) => {
+  const sent = await mockTimetable(page);
+  await openPlan(page, 'origin=ZOA&destination=ZOD&date=2026-09-17&departAfter=08:00&waypoints=ZOS');
+  await findRoutes(page);
+  await expect(page.locator('[data-plan-entry]')).toHaveCount(1);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]!.get('waypoints')).toBe('ZOS');
+  expect(sent[0]!.has('count')).toBe(false);
+  expect(sent[0]!.has('direct')).toBe(false);
+});
+
+test('the departure cards fit a 320px phone with 200% text', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await mockTimetable(page, { walk: 10 });
+  await openPlan(page, 'origin=ZOS&destination=ZOD&date=2026-09-17&departAfter=08:00');
+  await findRoutes(page);
+  const cards = page.locator('[data-plan-entry]');
+  await expect(cards).toHaveCount(5);
+  await cards
+    .nth(1)
+    .getByRole('button', { name: /^Details/ })
+    .click();
+  await setTextSize(page, 200);
+  await expect(async () => {
+    expect(await largeTextProblems(page)).toEqual([]);
+    expect(await cutText(cards)).toEqual([]);
+  }).toPass({ timeout: 5_000 });
+});
+
+for (const width of [320, 390, 844, 1366]) {
+  test(`the departure cards fit and have no axe violations at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await mockTimetable(page);
+    await openPlan(page, 'origin=ZOA&destination=ZOD&date=2026-09-17&departAfter=08:00');
+    await findRoutes(page);
+    const cards = page.locator('[data-plan-entry]');
+    await expect(cards).toHaveCount(5);
+    await cards
+      .nth(1)
+      .getByRole('button', { name: /^Details/ })
+      .click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const { violations } = await new AxeBuilder({ page }).include('[data-plan-entry]').analyze();
+    expect(violations).toEqual([]);
+  });
+}
 
 // Compare options (DS-196): the seed's "Two routes for /plan's Compare
 // options", ZOA to ZOD, fast via ZOS and 20 minutes slower via ZOC.
@@ -143,7 +377,7 @@ test('an operator filter from the URL avoids an operator, and says so', async ({
   expect(sent!.get('avoidOperator')).toBe('VT');
   const cards = page.locator('[data-plan-entry]');
   await expect(cards).toHaveCount(1);
-  await expect(cards.nth(0).getByText(/^08:05 .*09:20$/)).toBeVisible();
+  await expect(cards.nth(0).getByText('08:05 to 09:20', { exact: true })).toBeVisible();
   await expect(cards.nth(0).locator('[data-leg-operator]')).toHaveText('GR');
 
   // "Change" opens Advanced options at the operator field.
@@ -283,7 +517,8 @@ test('plans a route with a tram in the middle, and saves the tram as an untracke
 
   const card = page.locator('[data-plan-entry]').first();
   await expect(card.getByText('07:02 Tram (Blue Line) Piccadilly to Eccles 07:27')).toBeVisible();
-  await expect(card.getByText('Tram', { exact: true })).toBeVisible();
+  await expect(card.locator('[data-departure-summary]').getByText('Tram', { exact: true })).toBeVisible();
+  await expect(card.locator('[data-departure-details]').getByText('Tram', { exact: true })).toBeVisible();
   // The walks are folded into rows of their own until opened (DS-590).
   const walkRows = card.getByRole('button', { name: /^Walk/ });
   await expect(walkRows).toHaveCount(2);

@@ -193,6 +193,47 @@ describe('pageQuery (the cursors)', () => {
   });
 });
 
+describe('pages of departures (`count`)', () => {
+  const departures = (...rides: Ride[]) => ({ ...page('2026-10-24', ...rides), count: 5 });
+  // SLOW is overtaken by FAST, and listed because it is direct.
+  const slow = ride('SLOW', '08:10', '09:40');
+  const fast = ride('FAST', '08:20', '09:20');
+
+  it('goes on after the last to leave, and back from the first to arrive', () => {
+    const list = started(base, departures(slow, fast));
+    expect(pageQuery(list, 'later').departAfter).toBe('08:21');
+    expect(pageQuery(list, 'earlier').arriveBy).toBe('09:19');
+    expect(list.earlierLeaving).toBe(490);
+  });
+
+  it('does the same for an arrive-by search', () => {
+    const query: TripPlanQuery = { ...base, departAfter: undefined, arriveBy: '10:00' };
+    const list = started(query, departures(slow, fast));
+    expect(pageQuery(list, 'later').departAfter).toBe('08:21');
+    expect(pageQuery(list, 'earlier').arriveBy).toBe('09:19');
+  });
+
+  it('adds five whole new departures, then says there are no more', () => {
+    const list = started(base, departures(slow, fast));
+    const next = ['08:40', '09:00', '09:20', '09:40', '10:00'].map((at, i) => ride(`N${i}`, at, '11:30'));
+    const more = { ...departures(...next), resumeFrom: { time: '10:01:00', dayOffset: 0 } };
+    const merged = mergePage(list, 'later', more, '2026-10-24');
+    expect(merged.list.laterDone).toBe(false);
+    expect(merged.added).toBe(5);
+    expect(uids(merged.list)).toEqual(['SLOW', 'FAST', 'N0', 'N1', 'N2', 'N3', 'N4']);
+    expect(pageQuery(merged.list, 'later').departAfter).toBe('10:01');
+    // Empty, with more to find after it.
+    const empty = { ...departures(), resumeFrom: { time: '11:01:00', dayOffset: 0 } };
+    const past = mergePage(merged.list, 'later', empty, '2026-10-24');
+    expect(past.list.laterDone).toBe(false);
+    expect(pageQuery(past.list, 'later').departAfter).toBe('11:01');
+    const end = mergePage(past.list, 'later', departures(), '2026-10-24');
+    expect(end.added).toBe(0);
+    expect(end.list.laterDone).toBe(true);
+    expect(uids(end.list)).toHaveLength(7);
+  });
+});
+
 describe('pages in "Compare options" mode', () => {
   const uidsAfter = (list: PlanList, direction: 'earlier' | 'later', plan: TripPlanResponse) =>
     mergePage(list, direction, plan, '2026-10-24');

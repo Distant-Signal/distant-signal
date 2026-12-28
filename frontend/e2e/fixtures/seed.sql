@@ -783,6 +783,46 @@ VALUES
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------------
+-- More trains than one page of /plan lists, up to and past midnight
+-- (plan.spec.ts), so the api says where the next page starts:
+--   E2EPG1 to E2EPG7  ZUA 21:00 -> ZUB 21:40, then every 20 minutes
+--   E2EPGS            ZUA 21:30 -> ZUB 22:50, overtaken by the 21:40
+--   E2EPG8            ZUA 00:10 -> ZUB 00:50, still the 17th's train
+--   E2EPG9            ZUA 00:20 -> ZUB 01:00, the 18th's own
+-- Made-up codes in `stanox_crs` only, as above.
+-- ---------------------------------------------------------------------
+INSERT INTO stanox_crs (stanox, crs, tiploc, station_name, source_sequence)
+VALUES
+  ('E2EPAGE-ZUA', 'ZUA', 'E2EPGA', 'Fixture Pages', 1),
+  ('E2EPAGE-ZUB', 'ZUB', 'E2EPGB', 'Fixture Midnight', 1)
+ON CONFLICT (stanox) DO NOTHING;
+
+INSERT INTO schedule_calling_points_full
+  (service_date, uid, seq, tiploc, kind, booked_arrival, booked_departure, day_offset)
+VALUES
+  ('2026-09-17', 'E2EPG1', 0, 'E2EPGA', 'origin', NULL, '21:00:00', 0),
+  ('2026-09-17', 'E2EPG1', 1, 'E2EPGB', 'terminate', '21:40:00', NULL, 0),
+  ('2026-09-17', 'E2EPG2', 0, 'E2EPGA', 'origin', NULL, '21:20:00', 0),
+  ('2026-09-17', 'E2EPG2', 1, 'E2EPGB', 'terminate', '22:00:00', NULL, 0),
+  ('2026-09-17', 'E2EPGS', 0, 'E2EPGA', 'origin', NULL, '21:30:00', 0),
+  ('2026-09-17', 'E2EPGS', 1, 'E2EPGB', 'terminate', '22:50:00', NULL, 0),
+  ('2026-09-17', 'E2EPG3', 0, 'E2EPGA', 'origin', NULL, '21:40:00', 0),
+  ('2026-09-17', 'E2EPG3', 1, 'E2EPGB', 'terminate', '22:20:00', NULL, 0),
+  ('2026-09-17', 'E2EPG4', 0, 'E2EPGA', 'origin', NULL, '22:00:00', 0),
+  ('2026-09-17', 'E2EPG4', 1, 'E2EPGB', 'terminate', '22:40:00', NULL, 0),
+  ('2026-09-17', 'E2EPG5', 0, 'E2EPGA', 'origin', NULL, '22:20:00', 0),
+  ('2026-09-17', 'E2EPG5', 1, 'E2EPGB', 'terminate', '23:00:00', NULL, 0),
+  ('2026-09-17', 'E2EPG6', 0, 'E2EPGA', 'origin', NULL, '22:40:00', 0),
+  ('2026-09-17', 'E2EPG6', 1, 'E2EPGB', 'terminate', '23:20:00', NULL, 0),
+  ('2026-09-17', 'E2EPG7', 0, 'E2EPGA', 'origin', NULL, '23:00:00', 0),
+  ('2026-09-17', 'E2EPG7', 1, 'E2EPGB', 'terminate', '23:40:00', NULL, 0),
+  ('2026-09-17', 'E2EPG8', 0, 'E2EPGA', 'origin', NULL, '00:10:00', 1),
+  ('2026-09-17', 'E2EPG8', 1, 'E2EPGB', 'terminate', '00:50:00', NULL, 1),
+  ('2026-09-18', 'E2EPG9', 0, 'E2EPGA', 'origin', NULL, '00:20:00', 0),
+  ('2026-09-18', 'E2EPG9', 1, 'E2EPGB', 'terminate', '01:00:00', NULL, 0)
+ON CONFLICT DO NOTHING;
+
+-- ---------------------------------------------------------------------
 -- Two routes for /plan's Compare options (DS-196; plan.spec.ts), on the
 -- seed's service date: the fast one calls at ZOS, the other at ZOC, 20
 -- minutes slower, within the alternatives' detour bound.

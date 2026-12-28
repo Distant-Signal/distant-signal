@@ -580,6 +580,127 @@ async function openGroupDialog(page: Page, path: string, button: string, title: 
   await expect(page.getByRole('dialog', { name: title })).toBeVisible();
 }
 
+/** A plain search's five departures, one of each thing a card can say:
+ * direct and on time, a slower direct train it overtakes, a change with a
+ * late train, a cancelled train, and two changes after a walk. */
+function departuresPlan(): TripPlanResponse {
+  const live = (fields: Partial<Api.LegLive>): Api.LegLive => ({
+    status: 'OnTime',
+    cancelled: false,
+    delayMinutes: 0,
+    arrivalDelayMinutes: 0,
+    reason: null,
+    reasonSource: null,
+    platform: null,
+    observedAt: null,
+    interchangeFeasible: null,
+    ...fields,
+  });
+  const train = (from: string, to: string, dep: string, arr: string, operator: string, state?: Api.LegLive) => ({
+    ...(tramPlan('tram').segments[0]!.itineraries[0]!.legs[0] as Extract<TripPlanLeg, { kind: 'train' }>),
+    trainUid: `V${dep.replace(':', '')}${from}`,
+    originCrs: from,
+    destinationCrs: to,
+    scheduledDeparture: `${dep}:00`,
+    scheduledArrival: `${arr}:00`,
+    publicDeparture: `${dep}:00`,
+    publicArrival: `${arr}:00`,
+    operator,
+    ...(state && { live: state }),
+  });
+  const walk = { kind: 'transfer' as const, mode: 'WALK', originCrs: 'SPT', destinationCrs: 'MAN', minutes: 14 };
+  const options: [departs: string, arrives: string, minutes: number, changes: number, legs: TripPlanLeg[]][] = [
+    ['07:05', '08:52', 107, 0, [train('SPT', 'LDS', '07:05', '08:52', 'NT', live({}))]],
+    ['07:12', '08:29', 77, 0, [train('SPT', 'LDS', '07:12', '08:29', 'TP', live({}))]],
+    [
+      '07:36',
+      '08:54',
+      78,
+      1,
+      [
+        train('SPT', 'MAN', '07:30', '07:41', 'NT', live({ status: 'Late', delayMinutes: 6, arrivalDelayMinutes: 6 })),
+        train('MAN', 'LDS', '07:55', '08:54', 'TP', live({})),
+      ],
+    ],
+    [
+      '07:42',
+      '08:59',
+      77,
+      0,
+      [
+        train(
+          'SPT',
+          'LDS',
+          '07:42',
+          '08:59',
+          'TP',
+          live({ status: 'Cancelled', cancelled: true, delayMinutes: null, arrivalDelayMinutes: null }),
+        ),
+      ],
+    ],
+    [
+      '07:50',
+      '09:48',
+      118,
+      1,
+      [
+        walk,
+        train('MAN', 'MCV', '08:14', '08:20', 'NT'),
+        { ...train('MCV', 'LDS', '08:31', '09:48', 'NT'), serviceMode: 'replacementBus' as const, liveTracking: false },
+      ],
+    ],
+  ];
+  return {
+    ...tramPlan('tram'),
+    count: 5,
+    resumeFrom: { time: '07:51:00', dayOffset: 0 },
+    segments: [
+      {
+        ...tramPlan('tram').segments[0]!,
+        itineraries: options.map(([, , totalDurationMinutes, changeCount, legs]) => ({
+          legs,
+          changeCount,
+          accessChangeCount: 0,
+          totalDurationMinutes,
+          continuesPreviousTrain: false,
+        })),
+      },
+    ],
+    journeys: options.map(([departs, arrives, totalDurationMinutes, changeCount]) => ({
+      changeCount,
+      accessChangeCount: 0,
+      departure: { time: `${departs}:00`, dayOffset: 0 },
+      arrival: { time: `${arrives}:00`, dayOffset: 0 },
+      totalDurationMinutes,
+    })),
+  };
+}
+
+/** Searches from Stockport to Leeds on /plan, answered by `departuresPlan`,
+ * chooses the third departure and returns the results. */
+async function showDepartures(page: Page) {
+  await page.route('**/api/Trips/plan?*', (route) => route.fulfill({ json: departuresPlan() }));
+  await page.route('**/api/stations?*', (route) => {
+    const code = (new URL(route.request().url()).searchParams.get('q') ?? '').toUpperCase();
+    const name = TRAM_PLAN_STATIONS[code];
+    return route.fulfill({ json: name ? [{ code, name }] : [] });
+  });
+  await page.clock.setFixedTime(FIXED_NOW);
+  await page.goto('/plan?origin=SPT&destination=LDS&date=2026-09-17&departAfter=07:00', { waitUntil: 'networkidle' });
+  await page.addStyleTag({ content: NO_MOTION_CSS });
+  await page.evaluate(() => document.fonts.ready);
+  await page.getByRole('button', { name: 'Find routes' }).click();
+  const cards = page.locator('[data-plan-entry]');
+  await expect(cards).toHaveCount(5);
+  await expect(cards.nth(2).locator('[data-departure-summary]')).toContainText('Change at Manchester Piccadilly');
+  await expect(cards.nth(4).locator('[data-departure-summary]')).toContainText('Board at 08:14');
+  // Chosen, so open, with its change; the rest closed.
+  await cards.nth(2).getByRole('radio').check({ force: true });
+  await expect(cards.nth(2).locator('[data-departure-details]')).toBeVisible();
+  await page.mouse.move(0, 0);
+  return cards.first().locator('xpath=../..');
+}
+
 /** Station names for the tram plan's codes (`getStationNames` searches
  * each code). */
 const TRAM_PLAN_STATIONS: Record<string, string> = {
@@ -628,6 +749,14 @@ async function shootPage(page: Page, context: BrowserContext, name: string, path
 for (const [width, height] of SMALL_SCREENS) {
   test.describe(`light ${width}x${height}`, () => {
     test.use({ colorScheme: 'light', contextOptions: { reducedMotion: 'reduce' }, viewport: { width, height } });
+
+    test('plan-departures', async ({ page }) => {
+      const results = await showDepartures(page);
+      await expect(results).toHaveScreenshot(`plan-departures-light-${width}x${height}.png`, {
+        animations: 'disabled',
+        caret: 'hide',
+      });
+    });
 
     for (const [name, path] of SMALL_SCREEN_PAGES) {
       test(name, async ({ page, context }) => {
@@ -752,6 +881,58 @@ for (const scheme of SCHEMES) {
           });
         });
       }
+
+      // A plain search's five departures, the third chosen.
+      test('plan-departures', async ({ page }) => {
+        const results = await showDepartures(page);
+        await expect(results).toHaveScreenshot(`plan-departures-${scheme}-${width}.png`, {
+          animations: 'disabled',
+          caret: 'hide',
+        });
+      });
+
+      // "Compare options": the card that shows its legs from the start,
+      // one of two chosen.
+      test('plan-options', async ({ page }) => {
+        const answer = tramPlan('tram');
+        const segment = answer.segments[0]!;
+        const byTram = segment.itineraries[0]!;
+        const direct: TripPlanItinerary = {
+          ...byTram,
+          legs: departuresPlan().segments[0]!.itineraries[0]!.legs,
+          changeCount: 0,
+          totalDurationMinutes: 107,
+          scheduledOnly: false,
+          labels: [{ kind: 'fastest' }],
+        };
+        await page.route('**/api/Trips/plan?*', (route) =>
+          route.fulfill({
+            json: { ...answer, results: 'options', segments: [{ ...segment, itineraries: [direct, byTram] }] },
+          }),
+        );
+        await page.route('**/api/stations?*', (route) => {
+          const code = (new URL(route.request().url()).searchParams.get('q') ?? '').toUpperCase();
+          const name = TRAM_PLAN_STATIONS[code];
+          return route.fulfill({ json: name ? [{ code, name }] : [] });
+        });
+        await page.clock.setFixedTime(FIXED_NOW);
+        await page.goto('/plan?origin=SPT&destination=LDS&date=2026-09-17&departAfter=07:00', {
+          waitUntil: 'networkidle',
+        });
+        await page.addStyleTag({ content: NO_MOTION_CSS });
+        await page.evaluate(() => document.fonts.ready);
+        await page.getByText('Compare options', { exact: true }).click();
+        await page.getByRole('button', { name: 'Find routes' }).click();
+        const cards = page.locator('[data-plan-entry]');
+        await expect(cards).toHaveCount(2);
+        await expect(cards.nth(1).getByText('MAN · Manchester Piccadilly', { exact: false }).first()).toBeVisible();
+        await cards.nth(0).getByRole('radio').check({ force: true });
+        await page.mouse.move(0, 0);
+        await expect(cards.first().locator('xpath=../..')).toHaveScreenshot(`plan-options-${scheme}-${width}.png`, {
+          animations: 'disabled',
+          caret: 'hide',
+        });
+      });
 
       // The /stations "Use my location" results
       // (app/stations/NearbyStationList.tsx), which only exist after the

@@ -928,6 +928,39 @@ Don't: a `<Link>` around a whole `Card` (one long link name, and any
 control inside is nested in it), `onClick` or `role="button"` on a `Card`,
 `Box` or `Group`, or a heading link alone in an otherwise dead card.
 
+## Planner results
+
+`/plan` with "Fastest", from one place to another, lists the next five
+departures (`lib/planSearch.ts` asks for them) in departure order, a slower
+direct train among them even when a faster one overtakes it. Each is a
+`DepartureOption`, a selectable `ClickableCard`:
+
+- **Closed, it compares.** "09:17 to 10:59" (600), "1 h 42 min", then badges:
+  "Direct" (green) or "1 change" (gray), the worst thing live data says
+  ("Cancelled", "May no longer work", "12 min late", "Delayed", "On time";
+  nothing when nothing is known), and a tram or Tube line's `StatusBadge`.
+  A bus, ferry, tram or Tube ride has its `ServiceModeBadge` here too, so a
+  rail replacement bus never passes for a train.
+  Under them, dimmed: "Change at Crewe · Avanti West Coast", after "Board at
+  08:14" when it starts with a walk or a Tube ride (the time on the card is
+  then when to set off). The times are
+  the timetable's and the badge says the delay, as on a leg. From `sm` up
+  the times, durations and badges are columns, so they line up down the list.
+- **"Details" opens the legs** (`ItineraryLegs`, as Compare options shows
+  them). A card starts open when it is the only one, and opens when chosen.
+  Nothing closes by itself. The button's hidden words name the card ("of the
+  09:17 to 10:59, Avanti West Coast"), as two can share their times.
+- "Earlier routes" and "Later routes" each add up to five more, above and
+  below; earlier ones bring the slower direct trains among them too. A click
+  that finds none says how far it looked ("Looked on to 14:35 and found no
+  later routes. Try again to keep looking."), so the next is seen to go on
+  from there. They are `GatedButton`s, so they keep focus while the page loads,
+  and the line that says there are no more takes it from them.
+
+The api lists no departures for a time before 03:00 or with no time: one
+route then, in the same card. Compare options, and a trip with stops to call
+at, use `ItineraryOption`, which shows its legs from the start.
+
 ## Regular journeys
 
 Journey templates are **regular journeys**, at `/journeys/regular`

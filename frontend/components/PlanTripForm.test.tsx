@@ -67,6 +67,26 @@ describe('PlanTripForm', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it('says whether the search will list departures or only the fastest route', () => {
+    renderWithMantine(<PlanTripForm onSubmit={vi.fn()} />);
+    const said = (text: RegExp) => expect(screen.getByText(text)).toBeInTheDocument();
+    const time = screen.getByLabelText('Time (optional)');
+    said(/Will show up to five departures\./);
+    for (const [value, text] of [
+      ['02:59', /Will show the fastest route only\./],
+      ['03:00', /Will show up to five departures\./],
+      ['', /Will show the fastest route only\./],
+      ['09:00', /Will show up to five departures\./],
+    ] as const) {
+      fireEvent.change(time, { target: { value } });
+      said(text);
+    }
+    fireEvent.click(screen.getByText('Add a stop to call at'));
+    said(/Will show up to five departures\./);
+    fireEvent.change(screen.getAllByPlaceholderText('Station name or code')[2]!, { target: { value: 'YRK' } });
+    said(/Will show the fastest route only\./);
+  });
+
   it('adds and removes waypoint fields', () => {
     renderWithMantine(<PlanTripForm onSubmit={vi.fn()} />);
     // `getAllByPlaceholderText`, not `queryByPlaceholderText` -- From and
