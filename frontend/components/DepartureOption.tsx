@@ -141,7 +141,7 @@ export function DepartureOption({
             <Text size="sm" className={classes.duration}>
               {durationLabel(times.minutes)}
             </Text>
-            <Group gap={6} className={classes.badges}>
+            <Group gap={6} className={`${classes.badges} ds-wrap-badges`}>
               <ChangesBadge itinerary={itinerary} />
               <ServiceModeBadges itinerary={itinerary} />
               {state && <JourneyStateBadge state={state} />}
@@ -195,7 +195,7 @@ export function DepartureOption({
           Details
           <VisuallyHidden> of {detailsOf}</VisuallyHidden>
         </Button>
-        <Box id={detailsId} hidden={!open} mt="xs" className={classes.legs} data-departure-details>
+        <Box id={detailsId} hidden={!open} mt="xs" data-departure-details>
           {itinerary.liveFeasible === false && (
             <Text size="xs" c="red" mb={4}>
               Live data says this route may no longer work

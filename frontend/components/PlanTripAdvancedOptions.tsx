@@ -238,7 +238,7 @@ const searchVias = withGroupSuggestions(searchPlannerLocations);
 
 const MAX_CHANGES_VALUES = Array.from({ length: MAX_CHANGES_LIMIT + 1 }, (_, n) => ({
   value: String(n),
-  label: n === 0 ? '0 (no train changes)' : String(n),
+  label: n === 0 ? '0 (none)' : String(n),
 }));
 
 /** The cap's choices: the API's default for `results` first. */
@@ -354,8 +354,8 @@ export function PlanTripAdvancedOptions({
           label="Most changes between trains"
           description={`${
             results === 'options'
-              ? 'Compare options never shows a route with more changes than this.'
-              : 'Fastest always shows the fastest route, and says if it needs more changes than this. Compare options never exceeds it.'
+              ? 'Compare options never shows a route with more train changes than this.'
+              : 'Fastest always shows the fastest route, and says if it needs more train changes than this. Compare options never exceeds it.'
           } Walks and Tube, DLR, tram or metro links between stations don't count. Timetabled trams, buses and ferries do.`}
           data={maxChangesOptions(results)}
           value={options.maxChanges === undefined ? '' : String(options.maxChanges)}

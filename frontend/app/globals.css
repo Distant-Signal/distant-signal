@@ -2300,15 +2300,19 @@ a[data-text-link-tone='inherit'] {
 }
 
 /* A badge wider than the whole row or card (large text on a small phone, a
-   long group name) wraps its words; Mantine's would end in an ellipsis. */
+   long group name) wraps its words; Mantine's would end in an ellipsis. A
+   severity badge only wraps in `ds-wrap-badges`: elsewhere its row is always
+   as wide as its text (see `[data-status-badge]` above). */
 .statusRow [data-state-badge],
-[data-clickable-card] [data-state-badge] {
+[data-clickable-card] [data-state-badge],
+.ds-wrap-badges :is([data-state-badge], [data-status-badge]) {
   height: auto;
   min-height: var(--badge-height);
 }
 
 .statusRow [data-state-badge] .mantine-Badge-label,
-[data-clickable-card] [data-state-badge] .mantine-Badge-label {
+[data-clickable-card] [data-state-badge] .mantine-Badge-label,
+.ds-wrap-badges :is([data-state-badge], [data-status-badge]) .mantine-Badge-label {
   overflow: visible;
   overflow-wrap: anywhere;
   white-space: normal;

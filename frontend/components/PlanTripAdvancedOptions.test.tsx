@@ -168,7 +168,7 @@ describe('PlanTripForm advanced options', () => {
     const options = within(control).getAllByRole('option');
     expect(options.map((option) => option.textContent)).toEqual([
       'Default (4)',
-      '0 (no train changes)',
+      '0 (none)',
       ...Array.from({ length: 12 }, (_, n) => String(n + 1)),
     ]);
     fireEvent.change(control, { target: { value: '12' } });
