@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Button, Stack } from '@mantine/core';
 import { LoginControl } from './LoginControl';
 import { FORM_CONTENT_WIDTH } from './PageColumn';
@@ -31,9 +31,13 @@ export interface UntrackedLegOrigin {
  * `TrackTrainForm` and `PlanTripFlow` do for a first train leg. */
 export function UntrackedLegStartForm({
   onCreated,
+  onSavingChange,
   origin,
 }: {
   onCreated: (result: CreateJourneyResponse) => void;
+  /** A save started or ended. Unmounted during one, this would lose its
+   * failure. */
+  onSavingChange?: ((saving: boolean) => void) | undefined;
   /** Pre-fills the mode and the From stop. */
   origin?: UntrackedLegOrigin | null | undefined;
 }) {
@@ -44,6 +48,10 @@ export function UntrackedLegStartForm({
       : fresh;
   });
   const [submitting, setSubmitting] = useState(false);
+  useEffect(() => {
+    onSavingChange?.(submitting);
+    return () => onSavingChange?.(false);
+  }, [submitting, onSavingChange]);
   const [error, setError] = useState<string | null>(null);
   const needsLoginState = useNeedsLogin();
   const request = untrackedDraftRequest(draft);

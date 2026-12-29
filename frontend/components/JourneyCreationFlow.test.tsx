@@ -226,6 +226,33 @@ describe('JourneyCreationFlow', () => {
     await waitFor(() => expect(notice).toHaveFocus());
   });
 
+  it.each([
+    ['fails', new Response('', { status: 503 })],
+    ['needs a login', new Response('', { status: 401 })],
+    ['has its answer lost', new TypeError('Failed to fetch')],
+  ])("can't switch how to start during a save, and can again when it %s", async (_name, answer) => {
+    let end = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise((resolve, reject) => (end = () => (answer instanceof Error ? reject(answer) : resolve(answer)))),
+      ),
+    );
+    const origin = { stopId: '940GZZLUKSX', name: "King's Cross St. Pancras", mode: 'tube' as const };
+    renderWithMantine(<JourneyCreationFlow untrackedOrigin={origin} />);
+    fireEvent.change(screen.getByLabelText('Leaves'), { target: { value: '08:30' } });
+    fireEvent.change(screen.getByLabelText('Arrives'), { target: { value: '08:45' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start journey' }));
+    const plan = screen.getByRole('radio', { name: 'Plan a route for me' });
+    await waitFor(() => expect(plan).toBeDisabled());
+    const group = screen.getByRole('radiogroup', { name: 'How do you want to start this journey?' });
+    expect(group).toHaveAccessibleDescription('You can switch once the save has finished.');
+    end();
+    await waitFor(() => expect(plan).toBeEnabled());
+    expect(group).not.toHaveAccessibleDescription();
+  });
+
   it('says a Tube, bus or walk leg is saved, not tracked', async () => {
     const created = { journeyId: 99, journeyPublicId: testPublicId(99), legId: 1, trackingId: null };
     vi.stubGlobal(
@@ -474,6 +501,8 @@ describe('JourneyCreationFlow', () => {
       fireEvent.click(screen.getByText('Find routes'));
       fireEvent.click(await screen.findByRole('radio', { name: /08:14 to 08:22/ }));
       fireEvent.click(screen.getByRole('button', { name: 'Save this journey' }));
+      // Not while the planner is saving: its failure and its key would go.
+      expect(screen.getByRole('radio', { name: 'I know my route' })).toBeDisabled();
       return screen.findByRole('alert', { name: 'Journey saved' });
     }
 

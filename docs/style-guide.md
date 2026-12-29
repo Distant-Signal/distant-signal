@@ -281,7 +281,8 @@ used, rather than as a literal in a component.
   link in running text. Hrefs with a URL scheme (`https:`, `mailto:`)
   render a plain `<a>` instead of `next/link`. `tone="inherit"` is only for
   credit and licence links inside dimmed or statement text (`DataCredits`,
-  `NationalRailCredit`, `/attribution`): the link keeps the surrounding
+  `NationalRailCredit`, `/attribution`) and a link in a coloured alert, where
+  the anchor grape has too little contrast: the link keeps the surrounding
   colour and is marked by its underline alone. Don't hand-roll
   `<a style={{ color: 'inherit' }}>`. `external` opens a new tab and marks
   it with the `ExternalLinkIcon` SVG plus visually hidden "(opens in a new
@@ -981,6 +982,19 @@ timetable is named in the notice by its line and where it starts, since the
 journey page folds walks away and leaves them out of its leg numbers: "We
 couldn't find your Victoria line ride from King's Cross St. Pancras in the
 timetable, so we can only show the times you planned for it."
+
+A save that fails after another route is chosen, or another search run, says
+which route it was: "Couldn't track the route you chose before, the 10:15 from
+London Euston, arriving 12:05", by its first ride with a time. If it may have
+been saved (a lost answer, a 408, a 409 or a 5xx) it points to the person's
+journeys first, in a new tab, so that the results stay.
+It is an alert above the button and takes no focus. It goes with a new search
+or the next save; with that route chosen again it is the ordinary error. A
+route keeps its `Idempotency-Key` until its save succeeds or is refused, so a
+retry doesn't make a second journey while the planner stays open, for the 24
+hours the api remembers the key (`lib/saveAttempt.ts`). The options for how to
+start a journey are disabled during a save, as switching would lose it, and say
+so to screen readers.
 
 The api lists no departures for a time before 03:00 or with no time: one
 route then, in the same card. Compare options, and a trip with stops to call
