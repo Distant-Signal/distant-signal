@@ -12,6 +12,7 @@ import {
   testPublicId,
   testTrackingId,
 } from '../test/apiDefaults';
+import { TRAM_LEG } from '../test/transitPlanFixtures';
 
 // /plan in arrive-by mode, end to end against the real api and the seed's
 // tiny timetable (frontend/e2e/fixtures/seed.sql, "A tiny timetable for
@@ -238,13 +239,30 @@ async function mockTimetable(
     destinationCrs: to,
     minutes: 10,
   });
-  // The train as two, with a Tube ride between them and another at the end.
+  // The train as two, with a Tube ride between them, then a tram with minor
+  // delays and another Tube ride.
   const byTube = ([leg]: TripPlanItinerary['legs']): TripPlanItinerary['legs'] =>
     leg?.kind === 'train'
       ? [
           { ...leg, destinationCrs: 'ZOS', scheduledArrival: leg.scheduledDeparture, publicArrival: null },
           ride('ZOS', 'ZOC'),
           { ...leg, originCrs: 'ZOC', trainUid: `${leg.trainUid}B` },
+          {
+            ...TRAM_LEG,
+            serviceDate: leg.serviceDate,
+            scheduledDeparture: leg.scheduledArrival,
+            scheduledArrival: leg.scheduledArrival,
+            notices: [
+              {
+                kind: 'disruption',
+                lineId: 'metrolink:blue',
+                severity: 9,
+                description: 'Minor Delays',
+                message: 'Disruption reported on the Blue Line',
+                reason: 'Delays between Piccadilly and Eccles',
+              },
+            ],
+          },
           ride('ZOD', 'ZEC'),
         ]
       : [];
@@ -358,20 +376,25 @@ test('a search with a stop to call at asks for the fastest route alone', async (
   expect(sent[0]!.has('direct')).toBe(false);
 });
 
-test('the departure cards fit a 320px phone with 200% text', async ({ page }) => {
+/** `mockTimetable` with walks and Tube rides between stations whose names are
+ * as long as one gets without a space, on a 320px phone. */
+async function openLongNamesOnSmallPhone(page: Page, results = '') {
   await page.setViewportSize({ width: 320, height: 800 });
   await mockTimetable(page, { walk: 10, tube: true });
-  // As long as a station's name gets without a space.
   await page.route('**/api/stations?*', (route) => {
     const code = (new URL(route.request().url()).searchParams.get('q') ?? '').toUpperCase();
     return route.fulfill({ json: [{ code, name: 'Penrhyndeudraeth' }] });
   });
-  await openPlan(page, 'origin=ZOS&destination=ZOD&date=2026-09-17&departAfter=08:00');
+  await openPlan(page, `origin=ZOS&destination=ZOD&date=2026-09-17&departAfter=08:00${results}`);
   await findRoutes(page);
+}
+
+test('the departure cards fit a 320px phone with 200% text', async ({ page }) => {
+  await openLongNamesOnSmallPhone(page);
   const cards = page.locator('[data-plan-entry]');
   await expect(cards).toHaveCount(5);
   await expect(cards.nth(0).locator('[data-departure-summary]')).toContainText(
-    /Walk to .+ · Board at 08:20 · Change at .+ \(Tube to .+\) · Tube from /,
+    /Walk to .+ · Board at 08:20 · Change at .+ \(Tube to .+\), .+ · Tube from /,
   );
   await cards
     .nth(1)
@@ -384,6 +407,78 @@ test('the departure cards fit a 320px phone with 200% text', async ({ page }) =>
     // "1 h 25 min" goes under the times, not down the side a letter a line.
     const duration = await cards.nth(0).locator('[data-departure-summary] > p').nth(1).boundingBox();
     expect(duration!.width).toBeGreaterThan(duration!.height);
+  }).toPass({ timeout: 5_000 });
+});
+
+test('Compare options and its cap on changes fit a 320px phone with 200% text', async ({ page }) => {
+  await openLongNamesOnSmallPhone(page, '&results=options');
+  const cards = page.locator('[data-plan-entry]');
+  await expect(cards).toHaveCount(1);
+  await expect(cards.getByText(/Penrhyndeudraeth/).first()).toBeVisible();
+  await expect(cards.locator('[data-status-badge]')).toHaveText('Minor delays');
+  await page.getByRole('button', { name: /^Advanced options/ }).click();
+  const cap = page.getByRole('combobox', { name: 'Most changes between trains' });
+  // Both measured at once, as the page may be scrolling to the results.
+  const legsUnderRadio = () =>
+    cards.evaluate((card) => {
+      const radio = card.querySelector('input[type="radio"]')!.getBoundingClientRect();
+      const firstLeg = card.querySelector('[data-collapsed-legs]')!.getBoundingClientRect();
+      return firstLeg.top >= radio.bottom;
+    });
+  await expect.poll(legsUnderRadio).toBe(false);
+  await setTextSize(page, 200);
+  await expect(async () => {
+    expect(await largeTextProblems(page)).toEqual([]);
+    expect(await cutText(cards)).toEqual([]);
+    // There is little room beside the radio now.
+    expect(await legsUnderRadio()).toBe(true);
+  }).toPass({ timeout: 5_000 });
+  // A closed dropdown cuts off words wider than itself.
+  await cap.selectOption('0');
+  const spare = await cap.evaluate((select: HTMLSelectElement) => {
+    const style = getComputedStyle(select);
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.font = style.font;
+    const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return room - context.measureText(select.selectedOptions[0]!.text).width;
+  });
+  expect(spare).toBeGreaterThan(0);
+});
+
+test("a route that can't be picked fits a 320px phone with 200% text", async ({ page }) => {
+  await openLongNamesOnSmallPhone(page, '&results=options');
+  const legs: TripPlanItinerary['legs'] = [
+    { kind: 'transfer', mode: 'TUBE', line: 'Bakerloo', originCrs: 'ZOS', destinationCrs: 'ZOD', minutes: 10 },
+  ];
+  await page.route('**/api/Trips/plan?*', (route) =>
+    route.fulfill({
+      json: {
+        ...avoidVtPlan,
+        segments: [
+          {
+            ...avoidVtPlan.segments[0]!,
+            itineraries: [
+              {
+                ...ITINERARY_DEFAULTS,
+                legs,
+                changeCount: 0,
+                totalDurationMinutes: 10,
+                labels: [{ kind: 'fewestChanges' }],
+              },
+            ],
+          },
+        ],
+      } satisfies TripPlanResponse,
+    }),
+  );
+  await findRoutes(page);
+  const card = page.locator('[data-plan-entry]');
+  await expect(card.getByRole('radio')).toBeDisabled();
+  await expect(card.getByText('Fewest train changes')).toBeVisible();
+  await setTextSize(page, 200);
+  await expect(async () => {
+    expect(await largeTextProblems(page)).toEqual([]);
+    expect(await cutText(card)).toEqual([]);
   }).toPass({ timeout: 5_000 });
 });
 

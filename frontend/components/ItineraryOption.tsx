@@ -38,6 +38,7 @@ import { SCHEDULED_CAPTION } from '@/lib/transitStops';
 import { saveRefusal } from '@/lib/tripPlanSave';
 import { StateBadge } from './StateBadge';
 import { CollapsedLegs } from './CollapsedLegs';
+import classes from './ItineraryOption.module.css';
 import { groupCollapsibleLegs, isInertTransfer, transferRunLabel } from '@/lib/legCollapse';
 import { StatusBadge } from './StatusBadge';
 import { TransitLineSwatch } from './TransitLineSwatch';
@@ -272,7 +273,7 @@ export function ItineraryLegs({
   );
 
   return (
-    <Stack gap={4}>
+    <Stack gap={4} className={`${classes.legs} ds-wrap-badges`}>
       {groupCollapsibleLegs(
         itinerary.legs,
         (leg, index) => isInertTransfer(leg) && !viaPasses.some((via) => via.leg === index),
@@ -340,12 +341,17 @@ export function ItineraryOption({
       <Group justify="space-between" wrap="wrap">
         <Radio
           {...(canChoose && selectableCardRadioProps)}
+          classNames={{
+            body: classes.body,
+            labelWrapper: classes.labelWrapper,
+            ...(canChoose && selectableCardRadioProps.classNames),
+          }}
           checked={selected}
           onChange={onSelect}
           disabled={!canChoose}
           label={<ItineraryLegs {...legs} />}
         />
-        <Stack gap={4} align="flex-end">
+        <Stack gap={4} align="flex-end" className="ds-wrap-badges">
           {/* "Compare options" (DS-196): what this option is. */}
           {itinerary.labels && itinerary.labels.length > 0 && (
             <Group gap={4} justify="flex-end" data-option-labels>
