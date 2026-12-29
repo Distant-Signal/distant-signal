@@ -271,17 +271,18 @@ describe('UntrackedLegCard operator', () => {
 
   it.each([
     ['LT', 'Operated by London Underground (LT)'],
-    ['ds:DLR', 'Operated by Docklands Light Railway (ds:DLR)'],
-    ['ds:LONDON_TRAMS', 'Operated by London Trams (ds:LONDON_TRAMS)'],
-    ['ds:METROLINK', 'Operated by Metrolink (ds:METROLINK)'],
+    ['ds:DLR', 'Operated by DLR'],
+    ['ds:LONDON_TRAMS', 'Operated by London Trams'],
+    ['ds:METROLINK', 'Operated by Metrolink'],
+    ['ds:NET', 'Operated by Nottingham Express Transit'],
   ])('falls back to a fixed name for %s when the list has none', (code, text) => {
     renderWithMantine(<UntrackedLegCard journeyId="1" leg={timetabled(code)} isOwner={false} isOnlyLeg={false} />);
     expect(screen.getByText(text)).toBeInTheDocument();
   });
 
-  it('shows the code alone for an operator it has no name for', () => {
-    renderWithMantine(<UntrackedLegCard journeyId="1" leg={timetabled('ds:NET')} isOwner={false} isOnlyLeg={false} />);
-    expect(screen.getByText('Operated by Operator ds:NET')).toBeInTheDocument();
+  it('shows no operator line for one of our own codes it has no name for', () => {
+    renderWithMantine(<UntrackedLegCard journeyId="1" leg={timetabled('ds:NEW')} isOwner={false} isOnlyLeg={false} />);
+    expect(screen.queryByTestId('train-operator')).toBeNull();
   });
 
   it('shows no operator line without one, or on a leg with no timetable', () => {

@@ -1495,7 +1495,7 @@ exception: a 400/403/409/422 whose body is one of the API's own sentences
 | service | A timetabled run, in explanations only ("a timetabled service") | schedule, CIF row |
 | headcode | The 4-character signalling ID ("1S00"), secondary text only | identity, train ID |
 | UID | The timetable's 6-character ID ("W12345"), secondary text only | id, uid |
-| operator | A train company, by name ("South Western Railway") | TOC, operator code alone |
+| operator | A train company, by name ("South Western Railway"). Its two-letter code may follow ("LNER (GR)"); our own codes (`ds:DLR`) are never shown | TOC, operator code alone |
 | track | Follow a train or journey live | pin a train |
 | pin | Keep a line, station or operator on your home page | track a line |
 | log in / log out | Account access | sign in, sign-in |

@@ -17,11 +17,13 @@ import {
   tripPlanStopNames,
   TripPlanError,
   TRIP_PLAN_UNAVAILABLE_MESSAGE,
+  UNKNOWN_OPERATOR_FILTER_MESSAGE,
   satisfiedStationLabel,
   viaSatisfiedLabel,
   waypointSatisfiedLabel,
   type TripPlanQuery,
 } from './tripPlan';
+import { operatorName as plannerOperatorName } from './plannerOperators';
 import type { TripPlanItinerary, TripPlanLeg, TripPlanResponse } from './types';
 import { RAIL_TRAM_RAIL, TUBE_LEG, WALK_TO_TUBE } from '@/test/transitPlanFixtures';
 import { ITINERARY_DEFAULTS, SEGMENT_DEFAULTS, TRIP_PLAN_DEFAULTS, plannedTrainLeg } from '@/test/apiDefaults';
@@ -370,6 +372,20 @@ describe('fetchTripPlan', () => {
     ).rejects.toMatchObject(new TripPlanError('unknown CRS code', 400));
   });
 
+  it('says a refused operator in its own words, not with our codes', async () => {
+    const body = 'operator: unknown operator ds:NOPE (the ds: operators are ds:DLR, ds:LONDON_TRAMS)';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 400, text: () => Promise.resolve(body) }));
+    await expect(
+      fetchTripPlan({
+        originCrs: 'EUS',
+        destinationCrs: 'MKC',
+        waypointCrs: [],
+        date: '2026-09-23',
+        results: 'fastest',
+      }),
+    ).rejects.toMatchObject(new TripPlanError(UNKNOWN_OPERATOR_FILTER_MESSAGE, 400));
+  });
+
   // The bug: an unreachable/misbehaving backend's raw response body (which
   // can be Next's own proxy error text, an HTML error page, or a stack
   // trace fragment) used to become the message shown verbatim in
@@ -549,6 +565,36 @@ describe('advanced options', () => {
     expect(noResultHint({ constraint: 'avoidOperator', values: ['VT'], message: '' }, name, operatorName)).toBe(
       'Try removing Avanti West Coast from "Avoid these".',
     );
+  });
+
+  it("names our own operator codes in the api's reason for no route", () => {
+    const message =
+      'No itinerary from EUS to LEW after 09:00 on 2026-10-08 while avoiding operators ds:DLR, ds:LONDON_TRAMS: ' +
+      'the route needs ds:DLR, which this filter leaves out.';
+    expect(noResultMessage({ constraint: 'avoidOperator', values: ['ds:DLR', 'ds:LONDON_TRAMS'], message }, 4)).toBe(
+      'No itinerary from EUS to LEW after 09:00 on 2026-10-08 while avoiding operators DLR, London Trams: ' +
+        'the route needs DLR, which this filter leaves out.',
+    );
+  });
+
+  it("names every operator in the api's lists of them, and nothing else", () => {
+    const names: Record<string, string> = { LO: 'London Overground', LT: 'London Underground', GB: 'GB Railfreight' };
+    const nameOf = (code: string) => names[code] ?? plannerOperatorName(code, null);
+    const said = (message: string) => noResultMessage({ constraint: 'operator', values: [], message }, 4, nameOf);
+    expect(
+      said(
+        'No itinerary from EUS to LO by 09:00 on 2026-10-08 while avoiding STA and avoiding operators LO, LT, ds:DLR, ds:LONDON_TRAMS: the route needs LT, ds:DLR, which this filter leaves out.',
+      ),
+    ).toBe(
+      'No itinerary from EUS to LO by 09:00 on 2026-10-08 while avoiding STA and avoiding operators London Overground, London Underground, DLR, London Trams: the route needs London Underground, DLR, which this filter leaves out.',
+    );
+    expect(said('None of the chosen operators (LO, ds:NEW, ds:OLD) runs on 2026-10-08.')).toBe(
+      'None of the chosen operators (London Overground, 2 unknown operators) runs on 2026-10-08.',
+    );
+    // An api that names them itself is left alone.
+    const named =
+      'No itinerary from EUS to LEW while using only GB Railfreight, LNER; one exists with other operators.';
+    expect(said(named)).toBe(named);
   });
 
   it('labels how each via was passed', () => {

@@ -70,6 +70,12 @@ describe('operatorFallbackLabel', () => {
     expect(operatorFallbackLabel({ operator: '', operatorName: null })).toBe('Unknown operator');
     expect(operatorFallbackLabel({})).toBe('Unknown operator');
   });
+
+  it('never shows one of our own codes', () => {
+    expect(operatorFallbackLabel({ operator: 'ds:METROLINK' })).toBe('Metrolink');
+    expect(operatorFallbackLabel({ operator: 'ds:NEW' })).toBe('Unknown operator');
+    expect(operatorFallbackLabel({ operator: 'ds:NEW', operatorName: 'ds:NEW' })).toBe('Unknown operator');
+  });
 });
 
 describe('operatorLookupLabel', () => {
@@ -99,6 +105,13 @@ describe('operatorNameAndCode', () => {
   it('does not repeat a code the name already carries', () => {
     expect(operatorNameAndCode('Avanti West Coast (VT)', 'VT')).toBe('Avanti West Coast (VT)');
     expect(operatorNameAndCode('VT', 'VT')).toBe('VT');
+  });
+
+  it('never shows one of our own codes', () => {
+    expect(operatorNameAndCode('Metrolink', 'ds:METROLINK')).toBe('Metrolink');
+    expect(operatorNameAndCode(null, 'ds:DLR')).toBe('DLR');
+    expect(operatorNameAndCode('ds:DLR', 'ds:DLR')).toBe('DLR');
+    expect(operatorNameAndCode(null, 'ds:NEW')).toBeNull();
   });
 });
 
@@ -185,11 +198,12 @@ describe('withStationWalks', () => {
 });
 
 describe('transitOperatorName', () => {
-  it('names the four transit operator codes when the list has no entry', () => {
+  it('names the transit operator codes when the list has no entry', () => {
     expect(transitOperatorName('LT', {})).toBe('London Underground');
-    expect(transitOperatorName('ds:DLR', {})).toBe('Docklands Light Railway');
+    expect(transitOperatorName('ds:DLR', {})).toBe('DLR');
     expect(transitOperatorName('ds:LONDON_TRAMS', {})).toBe('London Trams');
     expect(transitOperatorName('ds:METROLINK', {})).toBe('Metrolink');
+    expect(transitOperatorName('ds:NET', {})).toBe('Nottingham Express Transit');
   });
 
   it("prefers the list's name", () => {

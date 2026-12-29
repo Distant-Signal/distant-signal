@@ -29,7 +29,7 @@ export function JourneyOperatorFilter({ journeyId, filter }: { journeyId: string
   const [error, setError] = useState<string | null>(null);
 
   // The names (and Change's choices): the planner's catalogue. Without it
-  // the line names operators by code.
+  // the line names train operators by code.
   useEffect(() => {
     let cancelled = false;
     fetch('/api/Trips/operators')

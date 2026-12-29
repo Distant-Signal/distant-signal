@@ -31,6 +31,7 @@ describe('isUserFacingApiMessage', () => {
     expect(isUserFacingApiMessage('<html><body>502 Bad Gateway</body></html>')).toBe(false);
     expect(isUserFacingApiMessage('{"error":"x"}')).toBe(false);
     expect(isUserFacingApiMessage('')).toBe(false);
+    expect(isUserFacingApiMessage('operator: unknown operator ds:NOPE')).toBe(false);
     expect(isUserFacingApiMessage('x'.repeat(300))).toBe(false);
   });
 });

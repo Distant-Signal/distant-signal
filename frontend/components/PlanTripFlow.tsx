@@ -62,6 +62,7 @@ import {
   operatorFilterBanner,
   savedOperatorFilter,
   operatorName,
+  operatorNames,
   operatorOnlyLabel,
   preferOutcomeNote,
   type OperatorMode,
@@ -660,7 +661,7 @@ export function PlanTripFlow({
   const preferNote = plan
     ? preferOutcomeNote(
         plan.preferOperatorResult,
-        joinNames((preferEntries?.length ? preferEntries : plan.preferOperator).map(nameOfOperator), 'or'),
+        joinNames(operatorNames(preferEntries?.length ? preferEntries : plan.preferOperator, nameOfOperator), 'or'),
       )
     : null;
   // A plain search from one place to another lists departures, to compare
@@ -773,7 +774,7 @@ export function PlanTripFlow({
         <Text size="sm" data-operator-filter-banner>
           {banner}{' '}
           {plan?.operatorsNotRunning.length
-            ? `${plan.operatorsNotRunning.map(nameOfOperator).join(', ')} ${
+            ? `${operatorNames(plan.operatorsNotRunning, nameOfOperator).join(', ')} ${
                 plan.operatorsNotRunning.length === 1 ? 'runs' : 'run'
               } nothing on this day. `
             : ''}
@@ -832,7 +833,11 @@ export function PlanTripFlow({
                     No route found for {segmentLabel}.
                     {segment.noResultReason && (
                       <Text size="sm">
-                        {nameStationsIn(noResultMessage(segment.noResultReason, plan.maxChanges), stationNames, groups)}
+                        {nameStationsIn(
+                          noResultMessage(segment.noResultReason, plan.maxChanges, nameOfOperator),
+                          stationNames,
+                          groups,
+                        )}
                       </Text>
                     )}
                     {segment.noResultReason && hintFor(segment.noResultReason) && (

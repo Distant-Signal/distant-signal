@@ -277,6 +277,11 @@ describe('suggestionBadges', () => {
         }),
       ).map((badge) => badge.label),
     ).toEqual(['LNER only']);
+    expect(
+      suggestionBadges(
+        replanSuggestion({ pickLabels: [], fit: null, fitLabel: null, operatorOnly: ['ds:METROLINK'] }),
+      ).map((badge) => badge.label),
+    ).toEqual(['Metrolink only']);
   });
 });
 

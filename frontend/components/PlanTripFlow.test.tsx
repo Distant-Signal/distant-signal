@@ -2701,6 +2701,11 @@ describe('PlanTripFlow operator filter (2026-10-31)', () => {
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(filteredPlan) });
     await searchWith(fetchMock, { operatorMode: 'only', operators: ['VT', 'SN'] });
     expect(await screen.findByText(/Crossing London needs the Tube/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /while using only Southern, Avanti West Coast: the route needs London Underground, which this filter leaves out\.$/,
+      ),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add London Underground' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(new URL(String(fetchMock.mock.calls[1]![0]), 'http://x').searchParams.get('operator')).toBe('VT,SN,LT');

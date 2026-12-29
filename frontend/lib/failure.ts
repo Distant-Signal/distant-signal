@@ -42,10 +42,16 @@ const MAX_API_MESSAGE_LENGTH = 240;
 /** Whether `body` is one of the API's own messages written for people
  * ("You're already tracking 100 upcoming trains, which is the maximum.",
  * "the group owner can't be demoted"), rather than a framework error, an
- * HTML page, JSON or a code such as "not_admin". */
+ * HTML page, JSON, a code such as "not_admin" or a sentence with one of our
+ * own operator codes (`ds:DLR`, `group:GTR`) in it. */
 export function isUserFacingApiMessage(body: string): boolean {
   const text = body.trim();
-  return text.length > 0 && text.length <= MAX_API_MESSAGE_LENGTH && /^[A-Za-z]/.test(text) && !/[\n<>{}`_]/.test(text);
+  return (
+    text.length > 0 &&
+    text.length <= MAX_API_MESSAGE_LENGTH &&
+    /^[A-Za-z]/.test(text) &&
+    !/[\n<>{}`_]|\b(?:ds|group):/.test(text)
+  );
 }
 
 /** An API message as a sentence: capital first letter, closing full stop. */

@@ -53,6 +53,20 @@ describe('JourneyOperatorFilter', () => {
     });
   });
 
+  it('names our own operators before the catalogue is read, never by their code', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    );
+    renderWithMantine(
+      <JourneyOperatorFilter
+        journeyId="12"
+        filter={{ mode: 'avoid', codes: ['ds:LONDON_TRAMS'], entries: ['ds:LONDON_TRAMS'] }}
+      />,
+    );
+    expect(screen.getByText(/^Planned avoiding London Trams\./)).toBeInTheDocument();
+  });
+
   it('changes the mode with the planner field and saves it', async () => {
     const fetchMock = stubFetch();
     renderWithMantine(

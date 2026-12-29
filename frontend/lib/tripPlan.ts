@@ -1,4 +1,10 @@
-import { MAX_OPERATORS, UNDERGROUND, type OperatorMode } from './plannerOperators';
+import {
+  MAX_OPERATORS,
+  operatorName as plannerOperatorName,
+  operatorNames,
+  UNDERGROUND,
+  type OperatorMode,
+} from './plannerOperators';
 import { isGroupCode, isTiplocCode, normalizeLocationCode, tflStopPlaceName } from './stationLabel';
 import { transitServiceModeLabel } from './serviceMode';
 import { transitNetworkName, transitStopPlaceName } from './transitStops';
@@ -329,6 +335,11 @@ export function trainLegsForTracking(itineraries: TripPlanItinerary[]): TrainLeg
  * 2026-10-06): Distant Signal is temporarily unavailable, not "no route". */
 export const TRIP_PLAN_UNAVAILABLE_MESSAGE = 'Journey planning is unavailable right now. Try again in a minute.';
 
+/** For a 400 about the operator filter that names our own codes (an old
+ * link's operator: "unknown operator ds:X (the ds: operators are ...)"). */
+export const UNKNOWN_OPERATOR_FILTER_MESSAGE =
+  "We don't know one of the operators chosen. Plan the route again with other operators.";
+
 export class TripPlanError extends Error {
   status: number;
 
@@ -366,6 +377,9 @@ export async function fetchTripPlan(query: TripPlanRequest): Promise<TripPlanRes
       log.error('fetchTripPlan: request failed', { status: response.status, body });
       throw new TripPlanError(describeFailure('plan', 'this journey', response.status), response.status);
     }
+    if (response.status === 400 && /operator.*\b(?:ds|group):/.test(body)) {
+      throw new TripPlanError(UNKNOWN_OPERATOR_FILTER_MESSAGE, 400);
+    }
     throw new TripPlanError(body || describeFailure('plan', 'this journey', response.status), response.status);
   }
   return (await response.json()) as TripPlanResponse;
@@ -378,10 +392,29 @@ export function isTooLargeSearchError(error: TripPlanError): boolean {
   return error.status === 400 && error.message.includes('too large a search');
 }
 
+/** The api's lists of operator codes in a sentence, after the words that start
+ * one. Followed by a lower-case word or punctuation, so that a name starting
+ * like a code ("GB Railfreight") isn't taken for one. */
+const OPERATOR_CODE_LIST =
+  /(using only |avoiding operators |the route needs |chosen operators \()((?:ds:[A-Z_]+|[A-Z0-9]{2})(?:, (?:ds:[A-Z_]+|[A-Z0-9]{2}))*)(?=[,;:.)]|\s[a-z]|$)/g;
+
 /** Why a segment has no route: the api's message, but in the form's own words
- * when it is the cap on changes (`maxChanges`, the answer's). */
-export function noResultMessage(reason: TripPlanNoResultReason, maxChanges: number): string {
-  if (reason.constraint !== 'maxChanges') return reason.message;
+ * when it is the cap on changes (`maxChanges`, the answer's), and with
+ * operators' names in place of their codes in its lists of them ("using only
+ * VT, ds:DLR"). A two-letter word elsewhere in it isn't one. */
+export function noResultMessage(
+  reason: TripPlanNoResultReason,
+  maxChanges: number,
+  operatorName: (code: string) => string = (code) => plannerOperatorName(code, null),
+): string {
+  if (reason.constraint !== 'maxChanges') {
+    return reason.message
+      .replace(
+        OPERATOR_CODE_LIST,
+        (_match, before: string, codes: string) => before + operatorNames(codes.split(', '), operatorName).join(', '),
+      )
+      .replace(/\bds:[A-Z_]+/g, operatorName);
+  }
   if (maxChanges === 0) return 'Every route found for this time needs a train change.';
   return `Every route found for this time needs more than ${maxChanges} train ${maxChanges === 1 ? 'change' : 'changes'}.`;
 }
@@ -425,7 +458,7 @@ export function noResultHint(
     case 'avoidOperator':
       return needsUnderground
         ? 'Every route needs the Tube somewhere: remove London Underground from "Avoid these".'
-        : `Try removing ${reason.values.map(operatorName).join(', ') || 'an operator'} from "Avoid these".`;
+        : `Try removing ${operatorNames(reason.values, operatorName).join(', ') || 'an operator'} from "Avoid these".`;
     default:
       return null;
   }
