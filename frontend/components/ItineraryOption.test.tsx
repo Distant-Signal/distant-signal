@@ -344,6 +344,17 @@ describe('ItineraryOption', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    [50, '50 min'],
+    [60, '1 h'],
+    [107, '1 h 47 min'],
+  ])('says %i minutes in all as a route card does', (totalDurationMinutes, text) => {
+    renderWithMantine(
+      <ItineraryOption itinerary={{ ...trainItinerary, totalDurationMinutes }} selected={false} onSelect={vi.fn()} />,
+    );
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
   // The bug this fixes: `GET /Trips/plan` never sends a name alongside a
   // leg's bare `originCrs`/`destinationCrs` (unlike every other
   // station-bearing response in this app), so this line used to render

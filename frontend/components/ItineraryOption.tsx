@@ -32,7 +32,7 @@ import {
   transferLegLabel,
   withStationWalks,
 } from '@/lib/displayLabels';
-import { changesBadge } from '@/lib/departureSummary';
+import { changesBadge, durationLabel } from '@/lib/departureSummary';
 import { transitServiceModeLabel } from '@/lib/serviceMode';
 import { SCHEDULED_CAPTION } from '@/lib/transitStops';
 import { saveRefusal } from '@/lib/tripPlanSave';
@@ -365,7 +365,7 @@ export function ItineraryOption({
               ))}
             </Group>
           )}
-          <Text size="sm">{itinerary.totalDurationMinutes} min</Text>
+          <Text size="sm">{durationLabel(itinerary.totalDurationMinutes)}</Text>
           {/* Every change of vehicle, with what they are ("1 train, 1 Tube
               train") in its tooltip and for screen readers. */}
           <StateBadge
