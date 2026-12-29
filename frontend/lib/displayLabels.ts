@@ -60,13 +60,41 @@ export function operatorLabel(code: string, lookup: ReadonlyMap<string, string>)
   return name ? `${name} (${code})` : code;
 }
 
+/** Display names for the operator codes a timetabled Tube, DLR, tram or
+ * Metrolink ride carries (`timetable.line.operator`). The reference list
+ * (`getAllTocs()`) is the ATOC table: it can name `LT` but has no row for
+ * the `ds:` codes, whose names here are ours: the planner's list says
+ * "NET". Used only when the list has no entry, so a name from the
+ * list always wins. */
+const TRANSIT_OPERATOR_NAMES: Readonly<Record<string, string>> = {
+  LT: 'London Underground',
+  'ds:DLR': 'DLR',
+  'ds:LONDON_TRAMS': 'London Trams',
+  'ds:METROLINK': 'Metrolink',
+  'ds:NET': 'Nottingham Express Transit',
+};
+
+/** A transit operator's name: the reference list's, else the fixed name
+ * above, else `undefined`. */
+export function transitOperatorName(code: string, names: Readonly<Record<string, string>>): string | undefined {
+  return ownValue(names, code) ?? ownValue(TRANSIT_OPERATOR_NAMES, code);
+}
+
+/** Whether an operator code is one of Distant Signal's own (`ds:DLR`), for
+ * an operator with no ATOC code. Nobody outside knows them, so one is never
+ * shown, unlike an ATOC code (`GR`), which is on tickets. */
+export function isInternalOperatorCode(code: string): boolean {
+  return /^ds:/i.test(code);
+}
+
 /** What a row with no operator code or name says. */
 export const UNKNOWN_OPERATOR = 'Unknown operator';
 
 /** The one way an operator is shown when it may have no name: its name
  * when the api gave one, else "Operator LF" (the code is on tickets, so a
  * reader can match it), else "Unknown operator" when there is no code
- * either. Blank strings count as absent. */
+ * either. Blank strings count as absent. One of our own codes is never
+ * shown (`isInternalOperatorCode`): its fixed name is, or nothing known. */
 export function operatorFallbackLabel({
   operator,
   operatorName,
@@ -75,8 +103,9 @@ export function operatorFallbackLabel({
   operatorName?: string | null | undefined;
 }): string {
   const name = operatorName?.trim() ?? '';
-  if (name !== '') return name;
+  if (name !== '' && !isInternalOperatorCode(name)) return name;
   const code = operator?.trim() ?? '';
+  if (isInternalOperatorCode(code)) return transitOperatorName(code, {}) ?? UNKNOWN_OPERATOR;
   return code === '' ? UNKNOWN_OPERATOR : `Operator ${code}`;
 }
 
@@ -93,31 +122,16 @@ export function operatorLookupLabel(code: string, lookup: ReadonlyMap<string, st
  * alone is shown: a train the reference list has no name for shows
  * "Operator WM", and one without a code shows its name; neither
  * gives `null`, never "()" or "undefined". A name that already ends in its
- * own code is not given it twice. */
+ * own code is not given it twice. One of our own codes is never shown
+ * (`isInternalOperatorCode`): the name alone is, or `null`. */
 export function operatorNameAndCode(name?: string | null, code?: string | null): string | null {
-  const n = name?.trim() || null;
   const c = code?.trim() || null;
+  let n = name?.trim() || null;
+  if (n && isInternalOperatorCode(n)) n = null;
+  if (c && isInternalOperatorCode(c)) return n ?? transitOperatorName(c, {}) ?? null;
   if (n && c) return n.endsWith(`(${c})`) || n === c ? n : `${n} (${c})`;
   if (n) return n;
   return c ? operatorFallbackLabel({ operator: c }) : null;
-}
-
-/** Display names for the four operator codes a timetabled Tube, DLR, tram
- * or Metrolink ride carries (`timetable.line.operator`). The reference list
- * (`getAllTocs()`) is the ATOC table: it can name `LT` but has no row for
- * the `ds:` codes, which the api itself only knows as "DLR" and so on. Used
- * only when the list has no entry, so a name from the list always wins. */
-const TRANSIT_OPERATOR_NAMES: Readonly<Record<string, string>> = {
-  LT: 'London Underground',
-  'ds:DLR': 'Docklands Light Railway',
-  'ds:LONDON_TRAMS': 'London Trams',
-  'ds:METROLINK': 'Metrolink',
-};
-
-/** A transit operator's name: the reference list's, else the fixed name
- * above, else `undefined` (the code is then shown alone). */
-export function transitOperatorName(code: string, names: Readonly<Record<string, string>>): string | undefined {
-  return ownValue(names, code) ?? ownValue(TRANSIT_OPERATOR_NAMES, code);
 }
 
 const TRANSFER_MODE_LABELS: Record<string, string> = {

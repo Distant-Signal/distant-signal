@@ -6,7 +6,7 @@ import { legIsOver } from './homeJourneys';
 import { operatorNameAndCode } from './displayLabels';
 import { legDepartureInstant } from './journeyLegChaining';
 import { ownValue } from './ownValue';
-import { operatorOnlyLabel } from './plannerOperators';
+import { operatorName, operatorOnlyLabel } from './plannerOperators';
 import type { ItineraryLegBody } from './tripPlanSave';
 import type {
   BreakCause,
@@ -240,7 +240,7 @@ function operatorBadges(suggestion: ReplanSuggestion): SuggestionBadge[] {
       for (const leg of suggestion.legs) {
         if (leg.kind === 'train' && leg.operator === code && leg.operatorName) return leg.operatorName;
       }
-      return code;
+      return operatorName(code, null);
     };
     badges.push({ label: operatorOnlyLabel(suggestion.operatorOnly, nameOf), tone: 'neutral', reason: null });
   }

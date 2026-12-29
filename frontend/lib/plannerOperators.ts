@@ -1,3 +1,4 @@
+import { transitOperatorName, UNKNOWN_OPERATOR } from './displayLabels';
 import type { ComboboxItem, ComboboxParsedItem, OptionsFilter } from '@mantine/core';
 import type { JourneyOperatorFilter, PlannerOperatorCatalogue, TripPlanResponse } from './types';
 
@@ -96,7 +97,7 @@ export function operatorChoices(catalogue: PlannerOperatorCatalogue): { group: s
     .map(({ sortKey: _sortKey, named: _named, ...choice }) => choice);
   const other = catalogue.dsOperators.map((operator) => ({
     value: operator.code,
-    label: operator.name,
+    label: operatorName(operator.code, catalogue),
     search: operator.name,
   }));
   return [
@@ -133,7 +134,8 @@ export function operatorSearchFilter(choices: { group: string; items: OperatorCh
 }
 
 /** What a person calls an entry: a group's name, an operator's name (the
- * catalogue's, else its code), London Underground for `LT`. */
+ * catalogue's, else its code), London Underground for `LT`. Our own `ds:`
+ * codes are never shown: they have fixed names, else the catalogue's. */
 export function operatorName(entry: string, catalogue: PlannerOperatorCatalogue | null | undefined): string {
   if (entry === UNDERGROUND) return 'London Underground';
   if (entry.startsWith(OPERATOR_GROUP_PREFIX)) {
@@ -141,9 +143,22 @@ export function operatorName(entry: string, catalogue: PlannerOperatorCatalogue 
     return catalogue?.groups.find((group) => group.code === code)?.name.replace(/ \(.*\)$/, '') ?? code;
   }
   if (entry.startsWith(DS_OPERATOR_PREFIX)) {
-    return catalogue?.dsOperators.find((operator) => operator.code === entry)?.name ?? entry;
+    return (
+      transitOperatorName(entry, {}) ??
+      catalogue?.dsOperators.find((operator) => operator.code === entry)?.name ??
+      UNKNOWN_OPERATOR
+    );
   }
   return catalogue?.operators.find((operator) => operator.code === entry)?.name ?? entry;
+}
+
+/** Each entry's name, for a list in a sentence: several we can't name are one
+ * item, "2 unknown operators". */
+export function operatorNames(entries: readonly string[], nameOf: (entry: string) => string): string[] {
+  const names = entries.map(nameOf);
+  const unknown = names.filter((name) => name === UNKNOWN_OPERATOR).length;
+  if (unknown < 2) return names;
+  return [...names.filter((name) => name !== UNKNOWN_OPERATOR), `${unknown} unknown operators`];
 }
 
 /** "Avanti West Coast", "Avanti West Coast and LNER", "A, B and C";
@@ -161,7 +176,7 @@ export function operatorOnlyLabel(
   nameOf: (entry: string) => string,
   entries?: readonly string[],
 ): string {
-  return `${joinNames((entries?.length ? entries : codes).map(nameOf), 'or')} only`;
+  return `${joinNames(operatorNames(entries?.length ? entries : codes, nameOf), 'or')} only`;
 }
 
 /** What a Prefer search's outcome says when it added nothing visible;
@@ -186,7 +201,7 @@ export function operatorFilterSummary(
 ): string | null {
   if (!mode || !entries?.length) return null;
   const word = mode === 'only' ? 'Only' : mode === 'avoid' ? 'Avoid' : 'Prefer';
-  return `${word} ${entries.map(nameOf).join(', ')}`;
+  return `${word} ${operatorNames(entries, nameOf).join(', ')}`;
 }
 
 /** The line above filtered results, from what the plan applied (§4.4);
@@ -200,13 +215,13 @@ export function operatorFilterBanner(
   const only = plan.operator;
   const avoid = plan.avoidOperator;
   if (only.length > 0) {
-    const names = joinNames((entries?.length ? entries : only).map(nameOf));
+    const names = joinNames(operatorNames(entries?.length ? entries : only, nameOf));
     return only.includes(UNDERGROUND)
       ? `Showing routes using only ${names}.`
       : `Showing routes using only ${names}. Walks between stations are included; the Tube is not.`;
   }
   if (avoid.length > 0) {
-    const names = joinNames((entries?.length ? entries : avoid).map(nameOf));
+    const names = joinNames(operatorNames(entries?.length ? entries : avoid, nameOf));
     return avoid.includes(UNDERGROUND)
       ? `Showing routes that avoid ${names}, including the Tube. London crossings are by other trains or on foot.`
       : `Showing routes that avoid ${names}.`;
@@ -247,7 +262,7 @@ export function journeyOperatorFilterLine(
   filter: Pick<JourneyOperatorFilter, 'mode' | 'entries'>,
   nameOf: (entry: string) => string,
 ): string {
-  const names = (conjunction: 'and' | 'or') => joinNames(filter.entries.map(nameOf), conjunction);
+  const names = (conjunction: 'and' | 'or') => joinNames(operatorNames(filter.entries, nameOf), conjunction);
   switch (filter.mode) {
     case 'only':
       return `Planned using only ${names('and')}`;

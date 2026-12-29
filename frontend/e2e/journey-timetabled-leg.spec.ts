@@ -118,6 +118,8 @@ test.describe('timetabled legs', () => {
       '/transit/metrolink/lines/blue',
     );
     await expect(today.getByText('Towards Eccles')).toBeVisible();
+    // By name, without our own code for it (DS-1245).
+    await expect(today.getByText('Operated by Metrolink', { exact: true })).toBeVisible();
     const calls = today.locator('[data-timetabled-call]');
     await expect(calls).toHaveCount(3);
     await expect(calls.nth(0)).toContainText('07:02');

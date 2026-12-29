@@ -98,6 +98,36 @@ describe('operator names', () => {
     expect(operatorName('VT', null)).toBe('VT');
   });
 
+  it('never shows one of our own codes, even without the catalogue', () => {
+    expect(['ds:DLR', 'ds:LONDON_TRAMS', 'ds:METROLINK', 'ds:NET'].map((code) => operatorName(code, null))).toEqual([
+      'DLR',
+      'London Trams',
+      'Metrolink',
+      'Nottingham Express Transit',
+    ]);
+    expect(nameOf('ds:NEW')).toBe('Unknown operator');
+  });
+
+  it("spells out NET, the catalogue's short name, and still finds it", () => {
+    const withNet = { ...catalogue, dsOperators: [{ code: 'ds:NET', name: 'NET' }] };
+    expect(operatorName('ds:NET', withNet)).toBe('Nottingham Express Transit');
+    const [trams] = operatorChoices(withNet).filter((section) => section.group === 'Trams and light rail');
+    expect(trams?.items).toEqual([{ value: 'ds:NET', label: 'Nottingham Express Transit', search: 'NET' }]);
+  });
+
+  it('counts the operators it cannot name', () => {
+    expect(operatorFilterSummary('avoid', ['ds:NEW'], nameOf)).toBe('Avoid Unknown operator');
+    expect(operatorFilterSummary('avoid', ['ds:NEW', 'VT', 'ds:OLD'], nameOf)).toBe(
+      'Avoid Avanti West Coast, 2 unknown operators',
+    );
+    expect(operatorFilterBanner({ operator: ['ds:NEW', 'ds:OLD'], avoidOperator: [] }, nameOf)).toMatch(
+      /^Showing routes using only 2 unknown operators\./,
+    );
+    expect(
+      journeyOperatorFilterLine({ mode: 'prefer', entries: ['ds:NEW', 'VT', 'ds:OLD'] }, (entry) => nameOf(entry)),
+    ).toBe('Planned preferring Avanti West Coast or 2 unknown operators');
+  });
+
   it('joins names in plain English', () => {
     expect(joinNames([])).toBe('');
     expect(joinNames(['A'])).toBe('A');
