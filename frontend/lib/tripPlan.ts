@@ -185,6 +185,14 @@ export interface TripPlanQuery {
   direct?: 'all' | undefined;
 }
 
+/** What `GET /Trips/plan` is asked: a visitor's search, or that search as
+ * the next few departures (`results=departures`, `lib/planSearch.ts`). */
+export interface TripPlanRequest extends Omit<TripPlanQuery, 'results'> {
+  results: TripPlanQuery['results'] | 'departures';
+  /** `false` with `departures`: no other routes after them. */
+  alternatives?: false | undefined;
+}
+
 /** `GET /Trips/plan`'s own limits (`crates/api/src/routes/trips.rs`:
  * `MAX_VIAS`, `MAX_AVOIDED`; `trip_planning_itinerary::MAX_CHANGES_LIMIT`
  * and `DEFAULT_MAX_CHANGES`). The form enforces them so a visitor meets
@@ -244,7 +252,7 @@ const LIST_PARAMS = [
  * pure and independently testable, matching this codebase's own
  * "small pure helper, tested separately from the fetch call" convention
  * (e.g. `lib/trackAgainPrefill.ts`'s own `trackAgainHref`). */
-export function buildTripPlanQuery(query: TripPlanQuery): string {
+export function buildTripPlanQuery(query: TripPlanRequest): string {
   const params = new URLSearchParams({
     origin: normalizeLocationCode(query.originCrs),
     destination: normalizeLocationCode(query.destinationCrs),
@@ -272,6 +280,7 @@ export function buildTripPlanQuery(query: TripPlanQuery): string {
     params.set('count', String(query.count));
     if (query.direct) params.set('direct', query.direct);
   }
+  if (query.alternatives === false) params.set('alternatives', 'false');
   const operatorFilter = operatorFilterParam(query);
   if (operatorFilter) params.set(...operatorFilter);
   return params.toString();
@@ -280,7 +289,7 @@ export function buildTripPlanQuery(query: TripPlanQuery): string {
 /** Every list parameter (`waypoints`, `via`, the avoid lists): normalized,
  * empties dropped, comma-joined, and omitted when empty. Shared with the
  * `/plan` page URL (`lib/tripPlanUrl.ts`) so the two never disagree. */
-export function setListParams(params: URLSearchParams, query: Partial<TripPlanQuery>): void {
+export function setListParams(params: URLSearchParams, query: Partial<Omit<TripPlanQuery, 'results'>>): void {
   for (const [param, field] of LIST_PARAMS) {
     const codes = (query[field] ?? []).map(normalizeLocationCode).filter((c) => c.length > 0);
     if (codes.length > 0) params.set(param, codes.join(','));
@@ -349,7 +358,7 @@ export class TripPlanError extends Error {
  * looks broken and can leak implementation details, so
  * those statuses get a generic, honest message instead -- the raw body is
  * still logged to the console for debugging, just not shown to the visitor. */
-export async function fetchTripPlan(query: TripPlanQuery): Promise<TripPlanResponse> {
+export async function fetchTripPlan(query: TripPlanRequest): Promise<TripPlanResponse> {
   const response = await fetch(`/api/Trips/plan?${buildTripPlanQuery(query)}`);
   if (!response.ok) {
     const body = await response.text();

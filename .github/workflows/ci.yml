@@ -186,7 +186,8 @@ jobs:
       shard-total: 3
       save-caches: ${{ matrix.shard == 1 }}
 
-  # The shards of the suite against an api that serves numeric ids as 0.
+  # The shards of the suite against an api that serves numeric ids as 0, and
+  # that has no `results=departures` for /plan, which then falls back.
   e2e-numeric-ids-off:
     strategy:
       fail-fast: false
@@ -197,6 +198,7 @@ jobs:
       mode: tests
       label: numeric-ids-off-${{ matrix.shard }}
       numeric-ids-off: true
+      departures-search: false
       shard: ${{ matrix.shard }}
       shard-total: 3
 

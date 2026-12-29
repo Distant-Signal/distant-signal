@@ -29,6 +29,14 @@ on:
         type: boolean
         required: false
         default: false
+      departures-search:
+        description: >-
+          Start the api with TRIP_PLAN_DEPARTURES=true, for /plan's
+          `results=departures`. Off: the api refuses it, as an older one does,
+          and the page falls back.
+        type: boolean
+        required: false
+        default: true
       shard:
         description: This job's shard, 1 to shard-total.
         type: number
@@ -176,6 +184,14 @@ jobs:
       # exists (ds-api's API_SERVE_NUMERIC_IDS, off by default there). Empty
       # for the other callers, where the api is not given it.
       API_SERVE_NUMERIC_IDS: ${{ inputs.numeric-ids-off && 'false' || '' }}
+      # The api's `results=departures` (ds-api's docs/api-changelog.md,
+      # 2026-12-28), off by default there. The specs read it too: /plan's
+      # requests differ, and its results don't.
+      TRIP_PLAN_DEPARTURES: ${{ inputs.departures-search && 'true' || 'false' }}
+      # Every test plans from one address, so together they pass what the api
+      # lets one visitor ask for (10 at once, 20 a minute).
+      API_RATE_LIMIT_TRIP_PLAN_PER_MINUTE: "600"
+      API_RATE_LIMIT_TRIP_PLAN_BURST: "100"
 
     steps:
       - name: Checkout repository
@@ -307,7 +323,9 @@ jobs:
             SSO_REDIRECT_URL SSO_POST_LOGIN_REDIRECT_URL VAPID_PUBLIC_KEY
             API_TRANSIT_NETWORKS API_TRIP_PLAN_TRANSIT_NETWORKS TFL_BASE_URL
             REGULAR_JOURNEY_RECURRENCE_ENABLED REGULAR_JOURNEY_DAY_OVERRIDES_ENABLED
-            CALENDAR_FEED_ENABLED RECENTLY_DELETED_ENABLED STATION_BOARD_ENABLED)
+            CALENDAR_FEED_ENABLED RECENTLY_DELETED_ENABLED STATION_BOARD_ENABLED
+            TRIP_PLAN_DEPARTURES API_RATE_LIMIT_TRIP_PLAN_PER_MINUTE
+            API_RATE_LIMIT_TRIP_PLAN_BURST)
           # Passed only when the matrix sets it: an empty value is not "unset".
           if [[ -n "${API_SERVE_NUMERIC_IDS}" ]]; then names+=(API_SERVE_NUMERIC_IDS); fi
           args=()

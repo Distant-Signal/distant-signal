@@ -676,10 +676,9 @@ function departuresPlan(): TripPlanResponse {
   };
 }
 
-/** Searches from Stockport to Leeds on /plan, answered by `departuresPlan`,
- * chooses the third departure and returns the results. */
-async function showDepartures(page: Page) {
-  await page.route('**/api/Trips/plan?*', (route) => route.fulfill({ json: departuresPlan() }));
+/** Searches from Stockport to Leeds on /plan, answered by `answer`. */
+async function mockPlan(page: Page, answer: TripPlanResponse) {
+  await page.route('**/api/Trips/plan?*', (route) => route.fulfill({ json: answer }));
   await page.route('**/api/stations?*', (route) => {
     const code = (new URL(route.request().url()).searchParams.get('q') ?? '').toUpperCase();
     const name = TRAM_PLAN_STATIONS[code];
@@ -690,6 +689,11 @@ async function showDepartures(page: Page) {
   await page.addStyleTag({ content: NO_MOTION_CSS });
   await page.evaluate(() => document.fonts.ready);
   await page.getByRole('button', { name: 'Find routes' }).click();
+}
+
+/** `departuresPlan`'s results, with the third departure chosen. */
+async function showDepartures(page: Page) {
+  await mockPlan(page, departuresPlan());
   const cards = page.locator('[data-plan-entry]');
   await expect(cards).toHaveCount(5);
   await expect(cards.nth(2).locator('[data-departure-summary]')).toContainText('Change at Manchester Piccadilly');
@@ -886,6 +890,27 @@ for (const scheme of SCHEMES) {
       test('plan-departures', async ({ page }) => {
         const results = await showDepartures(page);
         await expect(results).toHaveScreenshot(`plan-departures-${scheme}-${width}.png`, {
+          animations: 'disabled',
+          caret: 'hide',
+        });
+      });
+
+      // The other routes under a page of departures, the first chosen.
+      test('plan-other-routes', async ({ page }) => {
+        const answer = departuresPlan();
+        await mockPlan(page, {
+          ...answer,
+          results: 'departures',
+          journeys: answer.journeys.map((journey, i) => ({
+            ...journey,
+            labels: i >= 3 ? [{ kind: 'alternative' as const, viaCrs: i === 3 ? 'MCV' : 'MAN' }] : [],
+          })),
+        });
+        const others = page.locator('[data-other-routes]');
+        await expect(others.getByText('Via Manchester Victoria')).toBeVisible();
+        await others.getByRole('radio').first().check({ force: true });
+        await page.mouse.move(0, 0);
+        await expect(others).toHaveScreenshot(`plan-other-routes-${scheme}-${width}.png`, {
           animations: 'disabled',
           caret: 'hide',
         });

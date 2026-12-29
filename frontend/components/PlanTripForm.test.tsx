@@ -68,7 +68,7 @@ describe('PlanTripForm', () => {
   });
 
   it('says whether the search will list departures or only the fastest route', () => {
-    // The time starts as now, and before 03:00 only the fastest is shown.
+    // The time starts as now.
     vi.useFakeTimers({ now: new Date(FIXED_NOW), toFake: ['Date'] });
     onTestFinished(() => {
       vi.useRealTimers();
@@ -78,8 +78,8 @@ describe('PlanTripForm', () => {
     const time = screen.getByLabelText('Time (optional)');
     said(/Will show up to five departures\./);
     for (const [value, text] of [
-      ['02:59', /Will show the fastest route only\./],
-      ['03:00', /Will show up to five departures\./],
+      ['', /Will show the fastest route only\./],
+      ['02:59', /Will show up to five departures\./],
       ['', /Will show the fastest route only\./],
       ['09:00', /Will show up to five departures\./],
     ] as const) {

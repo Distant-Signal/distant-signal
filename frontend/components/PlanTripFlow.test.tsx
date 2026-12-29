@@ -1585,7 +1585,8 @@ describe('PlanTripFlow advanced options', () => {
 
   it('turns the search-size 400 into advice', async () => {
     await search(
-      vi.fn().mockResolvedValueOnce({
+      // A plain search asks twice: as departures, then as before.
+      vi.fn().mockResolvedValue({
         ok: false,
         status: 400,
         text: () =>
@@ -1859,9 +1860,10 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
       .mockResolvedValueOnce(ok(departures(null, ['E', '08:50', '09:40'])));
     await searchArriveBy(fetchMock, '09:30');
     await waitFor(() => expect(shownTrains()).toEqual(['A', 'B']));
+    expect(sentParams(fetchMock, 0).get('results')).toBe('departures');
     expect(sentParams(fetchMock, 0).get('count')).toBe('5');
-    expect(sentParams(fetchMock, 0).get('direct')).toBe('all');
     expect(window.location.search).not.toContain('count');
+    expect(window.location.search).not.toContain('results');
     expect(screen.getAllByRole('button', { name: /^Details/ })).toHaveLength(2);
     expect(screen.getByText('08:00 EUS to MKC 09:10')).not.toBeVisible();
 
@@ -1872,10 +1874,242 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
     // The last page says itself that it is the last.
-    expect(await screen.findByText('1 later route added. No later journeys on this day.')).toBeInTheDocument();
+    expect(await screen.findByText('1 later route added. Found no later journeys.')).toBeInTheDocument();
     expect(shownTrains()).toEqual(['A', 'B', 'C', 'D', 'E']);
     expect(sentParams(fetchMock, 2).get('departAfter')).toBe('08:41:00');
     expect(screen.queryByRole('button', { name: 'Later routes' })).not.toBeInTheDocument();
+  });
+
+  describe('with the departures search', () => {
+    const at = (time: string, dayOffset = 0) => ({ time: `${time}:00`, dayOffset });
+    /** `rides`, the last `others` of them other routes via Crewe. */
+    function departures(resume: string | null, others: number, ...rides: [string, string, string][]): TripPlanResponse {
+      const plan = pageOf(...rides);
+      const labels = (i: number) =>
+        i >= rides.length - others ? [{ kind: 'alternative' as const, viaCrs: 'CRE' }] : [];
+      return {
+        ...plan,
+        results: 'departures',
+        count: 5,
+        segments: plan.segments.map((segment) => ({
+          ...segment,
+          itineraries: segment.itineraries.map((itinerary, i) => ({ ...itinerary, labels: labels(i) })),
+        })),
+        journeys: plan.journeys.map((journey, i) => ({ ...journey, labels: labels(i) })),
+        ...(resume !== null && { resumeFrom: at(resume) }),
+      };
+    }
+
+    async function searchFrom(departAfter: string, ...answers: unknown[]) {
+      const fetchMock = vi.fn();
+      for (const answer of answers) fetchMock.mockResolvedValueOnce(answer);
+      vi.stubGlobal('fetch', fetchMock);
+      renderWithMantine(
+        <PlanTripFlow
+          onCreated={vi.fn()}
+          initialQuery={{ originCrs: 'EUS', destinationCrs: 'MKC', date: DATE, departAfter }}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Find routes' }));
+      await screen.findByTestId('plan-timing-summary');
+      return fetchMock;
+    }
+    const others = () => document.querySelector<HTMLElement>('[data-other-routes]');
+    const radios = () => screen.getAllByRole('radio').filter((radio) => radio.closest('[data-plan-entry]'));
+
+    it('shows other routes after the departures, under a heading, each saying where it goes', async () => {
+      mockStationNames.set('CRE', 'Crewe');
+      await searchFrom('08:00', ok(departures('08:31', 1, ['A', '08:10', '08:50'], ['X', '08:05', '09:20'])));
+      expect(shownTrains()).toEqual(['A', 'X']);
+      expect(within(others()!).getByRole('heading', { level: 3, name: 'Other routes' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 2, name: /to/ })).toBeInTheDocument();
+      expect(within(others()!).getAllByRole('radio')).toHaveLength(1);
+      expect(await within(others()!).findByText('Via Crewe')).toBeInTheDocument();
+      expect(screen.getByText(/^1 route found, and 1 other route\./)).toBeInTheDocument();
+      const later = screen.getByRole('button', { name: 'Later routes' });
+      expect(later.compareDocumentPosition(others()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('says how far a page with fewer than five got, with the day when it is another', async () => {
+      const fetchMock = await searchFrom('08:00', ok(departures('13:01', 0, ['A', '13:00', '13:50'])));
+      expect(screen.getByText('Showing trains that leave up to 13:00.')).toBeInTheDocument();
+      expect(screen.getByText('1 route found. Showing trains that leave up to 13:00.')).toBeInTheDocument();
+      const nextDay = departures(null, 0, ['B', '23:50', '23:58']);
+      fetchMock.mockResolvedValueOnce(ok({ ...nextDay, resumeFrom: at('00:00', 1) }));
+      fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
+      await waitFor(() => expect(shownTrains()).toEqual(['A', 'B']));
+      expect(screen.getByText('Showing trains that leave up to 23:59.')).toBeInTheDocument();
+      const night = departures(null, 0, ['C', '01:00', '01:40']);
+      night.journeys[0]!.departure = at('01:00', 1);
+      night.journeys[0]!.arrival = at('01:40', 1);
+      fetchMock.mockResolvedValueOnce(ok({ ...night, resumeFrom: at('04:00', 1) }));
+      fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
+      await waitFor(() => expect(shownTrains()).toEqual(['A', 'B', 'C']));
+      expect(screen.getByText('Showing trains that leave up to 03:59 on 25 Oct 2030.')).toBeInTheDocument();
+    });
+
+    it('says there may be more when the search stopped early, and nothing for a full page', async () => {
+      const cut = { ...departures('08:31', 0, ['A', '08:10', '08:50']), searchCutShort: true };
+      const full = { ...departures('09:00', 0, ['B', '08:35', '09:20']), count: 1 };
+      await searchFrom('08:00', ok(cut), ok(full));
+      expect(screen.getByText('There may be more trains.')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
+      await waitFor(() => expect(shownTrains()).toEqual(['A', 'B']));
+      expect(screen.queryByText(/There may be more|Showing trains/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Later routes' })).toBeInTheDocument();
+    });
+
+    it('says from when trains arrive for an arrive-by search', async () => {
+      const fetchMock = vi.fn().mockResolvedValueOnce(ok(departures('14:11', 0, ['A', '17:10', '17:50'])));
+      await searchArriveBy(fetchMock, '18:00');
+      expect(await screen.findByText('Showing trains that arrive from 14:12.')).toBeInTheDocument();
+    });
+
+    it("doesn't claim every train that arrives in the morning, when the day before's still do", async () => {
+      const fetchMock = vi.fn().mockResolvedValueOnce(ok(departures('05:11', 0, ['A', '08:10', '08:50'])));
+      await searchArriveBy(fetchMock, '09:00');
+      expect(await screen.findByText('There may be more trains.')).toBeInTheDocument();
+    });
+
+    it('never says how far it got again once a page without `count` is in the list', async () => {
+      const fetchMock = await searchFrom('23:30', ok(departures('23:59', 0, ['A', '23:50', '23:58'])));
+      expect(screen.getByText('Showing trains that leave up to 23:58.')).toBeInTheDocument();
+      const nights = (uid: string, plan: TripPlanResponse) => {
+        for (const name of ['departure', 'arrival'] as const) {
+          plan.journeys[0]![name] = at(plan.journeys[0]![name].time.slice(0, 5), 1);
+        }
+        return { ...plan, uid };
+      };
+      // Busy after midnight, where the older search takes no `count`.
+      const over = { ...departures(null, 0, ['B', '23:59', '23:59']), resumeFrom: at('00:00', 1) };
+      fetchMock.mockResolvedValueOnce(ok(over));
+      fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
+      await waitFor(() => expect(shownTrains()).toEqual(['A', 'B']));
+      fetchMock
+        .mockResolvedValueOnce({ ok: false, status: 503, text: () => Promise.resolve('busy') })
+        .mockResolvedValueOnce(ok(nights('C', pageOf(['C', '01:00', '01:40']))));
+      fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
+      await waitFor(() => expect(shownTrains()).toEqual(['A', 'B', 'C']));
+      fetchMock.mockResolvedValueOnce(
+        ok({ ...nights('D', departures(null, 0, ['D', '02:00', '02:40'])), resumeFrom: at('05:00', 1) }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
+      await waitFor(() => expect(shownTrains()).toEqual(['A', 'B', 'C', 'D']));
+      expect(screen.queryByText(/Showing trains/)).not.toBeInTheDocument();
+      expect(screen.getByText('There may be more trains.')).toBeInTheDocument();
+      fetchMock.mockResolvedValueOnce(ok(departures(null, 0)));
+      fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
+      expect((await screen.findAllByText('Found no later journeys.')).length).toBeGreaterThan(0);
+    });
+
+    it('shows a route over the cap on changes, with what the saved link asked for', async () => {
+      const over = pageOf(['A', '08:10', '08:50']);
+      over.segments[0]!.cappedByMaxChanges = true;
+      const fetchMock = vi.fn().mockResolvedValue(ok({ ...over, count: 5 }));
+      vi.stubGlobal('fetch', fetchMock);
+      renderWithMantine(
+        <PlanTripFlow
+          onCreated={vi.fn()}
+          initialQuery={{
+            originCrs: 'EUS',
+            destinationCrs: 'MKC',
+            waypointCrs: [],
+            date: DATE,
+            departAfter: '08:00',
+            results: 'fastest',
+            maxChanges: 0,
+          }}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Find routes' }));
+      await waitFor(() => expect(shownTrains()).toEqual(['A']));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(sentParams(fetchMock, 0).get('results')).toBe('fastest');
+      expect(sentParams(fetchMock, 0).get('maxChanges')).toBe('0');
+    });
+
+    it('goes unnoticed when the search is busy', async () => {
+      const page = { ...pageOf(['A', '08:10', '08:50']), count: 5, resumeFrom: at('08:11') };
+      const fetchMock = await searchFrom(
+        '08:00',
+        { ok: false, status: 503, text: () => Promise.resolve('busy') },
+        ok(page),
+      );
+      expect(shownTrains()).toEqual(['A']);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(others()).toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    // The first answer has X on time; a later page has it 6 minutes late.
+    const lateX = (plan: TripPlanResponse): TripPlanResponse => {
+      const leg = plan.segments[0]!.itineraries[0]!.legs[0]!;
+      if (leg.kind === 'train') {
+        leg.live = {
+          status: 'Late',
+          cancelled: false,
+          delayMinutes: 6,
+          arrivalDelayMinutes: 6,
+          reason: null,
+          reasonSource: 'trust',
+          platform: null,
+          observedAt: null,
+          interchangeFeasible: null,
+        };
+      }
+      plan.journeys[0]!.departure = at('08:46');
+      return plan;
+    };
+    const X: [string, string, string] = ['X', '08:40', '09:50'];
+    const keysOf = (fetchMock: ReturnType<typeof vi.fn>) =>
+      fetchMock.mock.calls
+        .filter(([url]) => url === '/api/Journeys/itinerary')
+        .map((call) => ((call[1] as RequestInit).headers as Record<string, string>)['Idempotency-Key']);
+
+    it.each([
+      ['departures', departures(null, 0, X)],
+      ['fallback', { ...pageOf(X), count: 5 }],
+    ])('keeps another route chosen, with its save key, when a %s page lists it', async (_name, page) => {
+      const fetchMock = await searchFrom('08:00', ok(departures('08:31', 1, ['A', '08:10', '08:50'], X)));
+      fireEvent.click(radios()[1]!);
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      fireEvent.click(screen.getByRole('button', { name: 'Track this journey' }));
+      await screen.findByText("Couldn't track this journey. Try again.");
+
+      fetchMock.mockResolvedValueOnce(ok(lateX(structuredClone(page))));
+      fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
+      await waitFor(() => expect(others()).toBeNull());
+      expect(shownTrains()).toEqual(['A', 'X']);
+      expect(radios()[1]).toBeChecked();
+      expect(screen.getByText('08:40 EUS to MKC 09:50')).toBeVisible();
+      expect(screen.queryByText(/^Via/)).not.toBeInTheDocument();
+
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      fireEvent.click(screen.getByRole('button', { name: 'Track this journey' }));
+      await waitFor(() => expect(keysOf(fetchMock)).toHaveLength(2));
+      expect(new Set(keysOf(fetchMock)).size).toBe(1);
+      await screen.findByText("Couldn't track this journey. Try again.");
+    });
+
+    it('keeps the save key when a fallback search finds the same journey with other live times', async () => {
+      const fetchMock = await searchFrom('08:00', ok(departures(null, 0, X)));
+      const save = async (times: number) => {
+        fireEvent.click(radios()[0]!);
+        fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+        fireEvent.click(screen.getByRole('button', { name: 'Track this journey' }));
+        await waitFor(() => expect(keysOf(fetchMock)).toHaveLength(times));
+        await screen.findByText("Couldn't track this journey. Try again.");
+      };
+      await save(1);
+      const fallback = lateX({ ...pageOf(X), count: 5, resumeFrom: at('08:47') });
+      fetchMock
+        .mockResolvedValueOnce({ ok: false, status: 503, text: () => Promise.resolve('') })
+        .mockResolvedValueOnce(ok(fallback));
+      fireEvent.click(screen.getByRole('button', { name: 'Find routes' }));
+      await waitFor(() => expect(shownTrains()).toEqual(['X']));
+      await save(2);
+      expect(new Set(keysOf(fetchMock)).size).toBe(1);
+    });
   });
 
   it('looks further for a first route, and says how far it got instead of that there is none', async () => {
@@ -1934,18 +2168,18 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
     await searchArriveBy(fetchMock, '09:00');
     await waitFor(() => expect(shownTrains()).toEqual(['B']));
     fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
-    const notice = 'Looked on to 08:16 and found no later routes. Try again to keep looking.';
+    const notice = 'Looked on to 08:15 and found no later routes. Try again to keep looking.';
     // Under the button, and in the live region.
     await waitFor(() => expect(screen.getAllByText(notice)).toHaveLength(2));
-    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
     expect(sentParams(fetchMock, 1).get('departAfter')).toBe('08:11:00');
-    expect(sentParams(fetchMock, 5).get('departAfter')).toBe('08:15:00');
+    expect(sentParams(fetchMock, 4).get('departAfter')).toBe('08:14:00');
     expect(shownTrains()).toEqual(['B']);
 
     fetchMock.mockResolvedValue(ok(pageOf(['C', '08:30', '09:20'])));
     fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
     await waitFor(() => expect(shownTrains()).toEqual(['B', 'C']));
-    expect(sentParams(fetchMock, 6).get('departAfter')).toBe('08:16:00');
+    expect(sentParams(fetchMock, 5).get('departAfter')).toBe('08:15:00');
     expect(screen.queryByText(notice)).not.toBeInTheDocument();
   });
 
@@ -1984,7 +2218,7 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
     await searchArriveBy(fetchMock, '09:00');
     fireEvent.click(await screen.findByRole('button', { name: 'Earlier routes' }));
     // In place of the button, and in the live region.
-    await waitFor(() => expect(screen.getAllByText('No earlier journeys on this day.')).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText('Found no earlier journeys.')).toHaveLength(2));
     expect(screen.queryByRole('button', { name: 'Earlier routes' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Later routes' })).toBeEnabled();
     expect(shownTrains()).toEqual(['B']);
@@ -2151,7 +2385,7 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
     expect(later).toHaveFocus();
     fireEvent.click(later);
     await waitFor(() => expect(later).not.toBeInTheDocument());
-    const line = screen.getAllByText('No later journeys on this day.').find((text) => text.hasAttribute('tabindex'));
+    const line = screen.getAllByText('Found no later journeys.').find((text) => text.hasAttribute('tabindex'));
     expect(line).toHaveFocus();
   });
 
