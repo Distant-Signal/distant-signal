@@ -84,7 +84,7 @@ describe('OpenDataAttribution', () => {
 
   it('hides the legal page links while the legal pages are unpublished (the default)', () => {
     renderWithMantine(<OpenDataAttribution />);
-    for (const name of ['Privacy', 'Terms', 'Cookies', 'Contact', 'Accessibility']) {
+    for (const name of ['Privacy', 'Terms', 'Cookies', 'Contact', 'Accessibility', 'Send feedback']) {
       expect(screen.queryByRole('link', { name })).toBeNull();
     }
   });
@@ -109,6 +109,7 @@ describe('OpenDataAttribution', () => {
       ['Terms', '/terms'],
       ['Cookies', '/cookies'],
       ['Contact', '/contact'],
+      ['Send feedback', '/contact'],
       ['Accessibility', '/accessibility'],
     ];
     for (const [name, href] of links) {

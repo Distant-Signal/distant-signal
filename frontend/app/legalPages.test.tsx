@@ -73,6 +73,27 @@ describe('draft legal pages', () => {
     expect(live.container.querySelector('[data-legal-draft]')).toBeNull();
   });
 
+  it('asks for feedback first on the Contact page, at the same address with a subject filled in', () => {
+    vi.mocked(legal.legalPagesMode).mockReturnValue('published');
+    const { container } = renderWithMantine(ContactPage());
+    expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('Send feedback');
+    const [general, feedback] = [...container.querySelectorAll('a[href^="mailto:"]')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(feedback).toBe(`${general}?subject=Distant%20Signal%20feedback`);
+  });
+
+  it('names the two addresses on the Contact page apart, each starting with the address itself', () => {
+    vi.mocked(legal.legalPagesMode).mockReturnValue('published');
+    renderWithMantine(ContactPage());
+    const address = legal.LEGAL_CONFIG.CONTACT_EMAIL;
+    expect(screen.getByRole('link', { name: address })).toHaveAttribute('href', `mailto:${address}`);
+    expect(screen.getByRole('link', { name: `${address}, to send feedback` })).toHaveAttribute(
+      'href',
+      expect.stringContaining('?subject='),
+    );
+  });
+
   it('marks the pages noindex while they are not really published', () => {
     expect(PrivacyGenerateMetadata().robots).toEqual({ index: false, follow: false });
   });

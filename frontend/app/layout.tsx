@@ -14,7 +14,7 @@ import { ServiceWorkerRegister } from '@/components/ServiceWorkerRegister';
 import { UsageTracker } from '@/components/UsageTracker';
 import { OpenDataAttribution } from '@/components/OpenDataAttribution';
 import { LoginConsentProvider } from '@/components/LoginConsentNote';
-import { LEGAL_CONFIG, legalPagesPublished } from '@/lib/legal';
+import { LEGAL_CONFIG, legalPagesPublished, legalPagesVisible } from '@/lib/legal';
 import { AppMantineProvider } from '@/components/AppMantineProvider';
 import { ConnectivityMonitor } from '@/components/ConnectivityMonitor';
 import { PendingDeleteToasts } from '@/components/PendingDeleteToasts';
@@ -144,7 +144,12 @@ async function NavBarWithSession({ freshness }: { freshness: DataFreshness | nul
   // no round trip of its own. It renders nothing.
   return (
     <>
-      <AppNavBar session={session} freshness={freshness} transitOn={transitNetworks.length > 0} />
+      <AppNavBar
+        session={session}
+        freshness={freshness}
+        transitOn={transitNetworks.length > 0}
+        feedbackOn={legalPagesVisible()}
+      />
       <UsageTracker signedIn={session.authenticated} accountOptIn={session.analyticsOptIn} />
       {/* `getSessionOrLoggedOut()` returns `LOGGED_OUT_SESSION` itself only
           when the check failed; a real answer is a fresh object. A failed
@@ -292,7 +297,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   above), so the fallback carries "Trams and metros" too and
                   the inline links don't shift when the session lands. */}
                 <Suspense
-                  fallback={<AppNavBar session={LOGGED_OUT_SESSION} freshness={freshness} transitOn={transitOn} />}
+                  fallback={
+                    <AppNavBar
+                      session={LOGGED_OUT_SESSION}
+                      freshness={freshness}
+                      transitOn={transitOn}
+                      feedbackOn={legalPagesVisible()}
+                    />
+                  }
                 >
                   <NavBarWithSession freshness={freshness} />
                 </Suspense>

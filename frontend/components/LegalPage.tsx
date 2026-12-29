@@ -48,10 +48,19 @@ export function LegalSection({ title, children }: { title: string; children: Rea
 
 /** The contact email as a mailto link, with the address visible as text.
  * A `TextLink` like the `/privacy`, `/contact` links in the same
- * paragraphs, so every link in legal body text looks the same. */
-export function ContactEmail() {
+ * paragraphs, so every link in legal body text looks the same. `subject`
+ * fills in the message's subject line. `purpose` ("to send feedback") is
+ * added to the name screen readers give the link, for a page that shows the
+ * address twice. */
+export function ContactEmail({ subject, purpose }: { subject?: string; purpose?: string }) {
+  const query = subject === undefined ? '' : `?subject=${encodeURIComponent(subject)}`;
   return (
-    <TextLink href={`mailto:${LEGAL_CONFIG.CONTACT_EMAIL}`} underline="always" inline>
+    <TextLink
+      href={`mailto:${LEGAL_CONFIG.CONTACT_EMAIL}${query}`}
+      underline="always"
+      inline
+      {...(purpose === undefined ? {} : { ariaLabel: `${LEGAL_CONFIG.CONTACT_EMAIL}, ${purpose}` })}
+    >
       {LEGAL_CONFIG.CONTACT_EMAIL}
     </TextLink>
   );

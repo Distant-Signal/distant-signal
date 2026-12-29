@@ -1177,8 +1177,10 @@ the site calls itself "an independent, unofficial service".
   data.
 - **The footer** (`OpenDataAttribution`) keeps only "Independent and
   unofficial." and its `nav aria-label="Site information"`: "Data sources
-  and licences", "Source code", "Developers" and "Preferences", plus the
-  legal pages' links once those are switched on.
+  and licences", "Source code", "Developers" and "Preferences", plus "Send feedback"
+  and the legal pages' links once those are switched on. "Send feedback"
+  opens the Contact page, whose first section gives the address; the phone
+  menu and the account menu end with it too (`FEEDBACK_DESTINATION`).
 - A live link preview draws its credit as plain text (`lib/creditText.ts`).
 
 ## Island of Ireland pages

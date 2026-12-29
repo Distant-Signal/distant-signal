@@ -14,11 +14,13 @@ import { withAbsoluteTitle } from '@/lib/pageMetadata';
 // Reads the legal-pages flags per request (see lib/legal.ts).
 export const dynamic = 'force-dynamic';
 
+const FEEDBACK_SUBJECT = 'Distant Signal feedback';
+
 export function generateMetadata(): Metadata {
   return withAbsoluteTitle(
     legalPageMetadata(
       'Contact',
-      'How to contact Distant Signal, report content or make a privacy request.',
+      'How to send Distant Signal feedback, report content or make a privacy request.',
       '/contact',
     ),
   );
@@ -31,6 +33,16 @@ export default function ContactPage() {
       <Text>
         Distant Signal is run by {LEGAL_CONFIG.OPERATOR_NAME}. Email <ContactEmail /> for any of the following.
       </Text>
+
+      {/* First: "Send feedback" in the menus and the footer opens this page
+          (`FEEDBACK_DESTINATION`, lib/navLinks.ts). */}
+      <LegalSection title="Send feedback">
+        <Text>
+          Tell us what looks wrong, what is hard to use or what you would like to see:{' '}
+          <ContactEmail subject={FEEDBACK_SUBJECT} purpose="to send feedback" />. If a train, line or station looks
+          wrong, say which one and when you looked.
+        </Text>
+      </LegalSection>
 
       <LegalSection title="Report content">
         <Text>
