@@ -15,11 +15,11 @@ import type { JourneyLegDetail, LegTimetable } from '@/lib/types';
  * reads as live. */
 export function TimetabledLegDetails({ leg, timetable }: { leg: JourneyLegDetail; timetable: LegTimetable }) {
   const done = leg.untrackedStatus === 'done';
-  const note = timetableNote(timetable, leg.transitMode, done);
+  const note = timetableNote(timetable, leg.transitMode, done, leg.plannedDeparture);
   const lineHref = timetabledLineHref(timetable);
   const headsign = timetable.headsign ?? leg.headsign;
   return (
-    <Stack gap="xs" data-timetabled-leg>
+    <Stack gap="xs" className="ds-wrap-badges" data-timetabled-leg>
       {(timetable.line !== null || !!headsign) && (
         <Group gap="xs" wrap="wrap">
           {timetable.line && (

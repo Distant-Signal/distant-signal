@@ -28,6 +28,8 @@ function timetable(overrides: Partial<LegTimetable> = {}): LegTimetable {
   };
 }
 
+const MORNING = '2026-11-04T08:14:00Z';
+
 describe('timetabled legs (DS-237)', () => {
   it('says whose timetable the times are from, never that they are live', () => {
     expect(timetableCaption(timetable(), 'tube')).toBe("Times from TfL's timetable, not live.");
@@ -42,8 +44,8 @@ describe('timetabled legs (DS-237)', () => {
   });
 
   it('notes a retimed, dropped or closed ride, and nothing once the leg is done', () => {
-    expect(timetableNote(timetable(), 'tube', false)).toBeNull();
-    expect(timetableNote(timetable({ state: 'retimed' }), 'tube', false)).toEqual({
+    expect(timetableNote(timetable(), 'tube', false, MORNING)).toBeNull();
+    expect(timetableNote(timetable({ state: 'retimed' }), 'tube', false, MORNING)).toEqual({
       text: 'The timetable now has this train at 08:14 to 08:24.',
       tone: 'neutral',
     });
@@ -51,19 +53,58 @@ describe('timetabled legs (DS-237)', () => {
       'Victoria line',
     );
     expect(lineLabel(timetable({ line: { id: 'tfl:dlr', name: 'DLR', colour: null, mode: 'dlr' } }))).toBe('DLR');
-    expect(timetableNote(timetable({ state: 'notInTimetable' }), 'tube', false)?.text).toBe(
+    expect(timetableNote(timetable({ state: 'notInTimetable' }), 'tube', false, MORNING)?.text).toBe(
       'The timetable has no train at this time. The Victoria line still runs between these stops that day, so check the times before you travel.',
     );
-    expect(timetableNote(timetable({ state: 'noService' }), 'tram', false)).toEqual({
+    expect(timetableNote(timetable({ state: 'noService' }), 'tram', false, MORNING)).toEqual({
       text: 'The timetable has no Victoria line trams between these stops that day. It may be closed for planned work, so check before you travel.',
       tone: 'caution',
     });
-    expect(timetableNote(timetable({ state: 'noTimetable' }), 'tube', false)?.text).toBe(
+    expect(timetableNote(timetable({ state: 'noTimetable' }), 'tube', false, MORNING)?.text).toBe(
       "We don't have the timetable for that day yet.",
     );
     for (const state of ['notInTimetable', 'noService', 'noTimetable'] as const) {
-      expect(timetableNote(timetable({ state }), 'tube', true)).toBeNull();
+      expect(timetableNote(timetable({ state }), 'tube', true, MORNING)).toBeNull();
     }
+  });
+
+  // The api judges a ride before 04:00 London time with the night before.
+  it.each([
+    // 00:30 after a closed day, with trains again from 05:20.
+    [
+      'noService',
+      '2026-11-04T00:30:00Z',
+      'The timetable has no Victoria line trains between these stops that night. It may be closed for planned work, so check before you travel.',
+    ],
+    // 00:30 on the first closed day: the line ran the day before, but perhaps
+    // not into the night.
+    [
+      'notInTimetable',
+      '2026-11-04T00:30:00Z',
+      'The timetable has no train at this time. The Victoria line may have finished for the night, so check the times before you travel.',
+    ],
+    // Just after 04:00, with the night service still running.
+    [
+      'notInTimetable',
+      '2026-11-04T04:05:00Z',
+      'The timetable has no train at this time. The Victoria line still runs between these stops that day, so check the times before you travel.',
+    ],
+    // Judged by the calendar day.
+    ['noTimetable', '2026-11-04T00:30:00Z', "We don't have the timetable for that day yet."],
+  ] as const)('says %s of a ride at %s for its night or its day', (state, planned, text) => {
+    expect(timetableNote(timetable({ state }), 'tube', false, planned)?.text).toBe(text);
+  });
+
+  it.each([
+    ['2026-11-04T03:59:00Z', 'that night'],
+    ['2026-11-04T04:00:00Z', 'that day'],
+    // London time, not UTC: 03:59 in summer, then 04:00.
+    ['2026-07-04T02:59:00Z', 'that night'],
+    ['2026-07-04T03:00:00Z', 'that day'],
+  ])('puts a ride at %s on %s', (planned, when) => {
+    expect(timetableNote(timetable({ state: 'noService' }), 'tube', false, planned)?.text).toContain(
+      `between these stops ${when}.`,
+    );
   });
 
   it('links a disruption to its page, and a line to its page', () => {

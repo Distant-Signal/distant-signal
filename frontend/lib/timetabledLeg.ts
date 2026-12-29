@@ -40,16 +40,28 @@ export function lineLabel(timetable: LegTimetable): string {
   return line.name;
 }
 
+/** Before this London time a ride belongs to the night before, as the api
+ * judges whether its line runs (`NIGHT_ENDS_MINUTE`). */
+const NIGHT_ENDS = '04:00';
+
 /** The note when the timetable no longer has the ride as planned, or
  * `null` when it does (or when there is nothing worth saying). `done`
- * legs say nothing about a missing timetable: it has moved on. */
+ * legs say nothing about a missing timetable: it has moved on.
+ *
+ * A ride planned for the small hours is one of the night before's, whose
+ * line may have run only earlier in the day (`notInTimetable`), or run again
+ * from that same morning (`noService`). A missing timetable is judged by the
+ * calendar day. */
 export function timetableNote(
   timetable: LegTimetable,
   mode: TransitMode | null | undefined,
   done: boolean,
+  plannedDeparture: string | null,
 ): { text: string; tone: 'neutral' | 'caution' } | null {
   const vehicle = vehicleNoun(mode);
   const line = lineLabel(timetable);
+  const atNight = plannedDeparture !== null && formatTime(plannedDeparture) < NIGHT_ENDS;
+  const then = atNight ? 'that night' : 'that day';
   switch (timetable.state) {
     case 'matched':
       return null;
@@ -62,13 +74,15 @@ export function timetableNote(
     case 'notInTimetable':
       if (done) return null;
       return {
-        text: `The timetable has no ${vehicle} at this time. The ${line} still runs between these stops that day, so check the times before you travel.`,
+        text: atNight
+          ? `The timetable has no ${vehicle} at this time. The ${line} may have finished for the night, so check the times before you travel.`
+          : `The timetable has no ${vehicle} at this time. The ${line} still runs between these stops that day, so check the times before you travel.`,
         tone: 'caution',
       };
     case 'noService':
       if (done) return null;
       return {
-        text: `The timetable has no ${line} ${vehicle}s between these stops that day. It may be closed for planned work, so check before you travel.`,
+        text: `The timetable has no ${line} ${vehicle}s between these stops ${then}. It may be closed for planned work, so check before you travel.`,
         tone: 'caution',
       };
     case 'noTimetable':

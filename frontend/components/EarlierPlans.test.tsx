@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
 import { OperatorNamesProvider } from './OperatorNamesContext';
 import { EarlierPlans } from './EarlierPlans';
@@ -57,12 +58,16 @@ function revision(overrides: Partial<Revision> = {}): Revision {
 }
 
 const revisions: Revision[] = [
-  revision({ revisionNo: 3, reason: 'replace', legs: [revisionLeg({ bookedDeparture: '2026-09-17T09:04:00Z' })] }),
+  revision({
+    revisionNo: 3,
+    reason: 'replace',
+    legs: [revisionLeg({ trainUid: 'L3', bookedDeparture: '2026-09-17T09:04:00Z' })],
+  }),
   revision({
     revisionNo: 2,
     reason: 'replace',
     canRevert: true,
-    legs: [revisionLeg({ bookedDeparture: '2026-09-17T08:58:00Z', fate: 'not_used' })],
+    legs: [revisionLeg({ trainUid: 'L2', bookedDeparture: '2026-09-17T08:58:00Z', fate: 'not_used' })],
   }),
   revision({ revisionNo: 1, legs: [revisionLeg({ fate: 'cancelled' }), revisionLeg({ position: 1, fate: 'missed' })] }),
 ];
@@ -123,7 +128,174 @@ describe('EarlierPlans', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Earlier plans (2)' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Go back to this plan' }));
     await vi.waitFor(() => expect(refreshMock).toHaveBeenCalled());
-    expect(fetchMock).toHaveBeenCalledWith('/api/Journeys/42/revisions/2/revert', { method: 'POST' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/Journeys/42/revisions/2/revert',
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
+
+  it('says the plan is back, with focus, and no longer offers it', async () => {
+    const plan = (revisionNo: number, trainUid: string) =>
+      revision({ revisionNo, canRevert: true, legs: [revisionLeg({ trainUid })] });
+    let now = [plan(3, 'L3'), plan(2, 'L2'), plan(1, 'L1')];
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const back = /revisions\/(\d)\/revert$/.exec(String(input));
+      if (!back) return new Response(JSON.stringify({ revisions: now }));
+      const revisionNo = now.length + 1;
+      now = [plan(revisionNo, `L${back[1]}`), ...now];
+      return new Response(JSON.stringify({ revisionNo, newLegIds: [9] }));
+    });
+    renderWithMantine(<EarlierPlans journeyId="42" revisionCount={3} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier plans (2)' }));
+    const card = (no: number) => document.querySelector<HTMLElement>(`[data-revision="${no}"]`)!;
+    const goBack = (no: number) => within(card(no)).queryByRole('button', { name: 'Go back to this plan' });
+    await screen.findAllByRole('button', { name: 'Go back to this plan' });
+    fireEvent.click(goBack(2)!);
+    const said = await screen.findByRole('group', { name: 'Your earlier plan is back.' });
+    expect(said).toHaveFocus();
+    // The plan just left has joined the list, and can be gone back to.
+    await vi.waitFor(() => expect(goBack(3)).toBeEnabled());
+    expect(goBack(2)).toBeNull();
+
+    // Then to another, and this one is offered again.
+    await vi.waitFor(() => expect(goBack(1)).toBeEnabled());
+    fireEvent.click(goBack(1)!);
+    await vi.waitFor(() => expect(goBack(1)).toBeNull());
+    expect(await screen.findByRole('group', { name: 'Your earlier plan is back.' })).toHaveFocus();
+    await vi.waitFor(() => expect(goBack(2)).toBeEnabled());
+  });
+
+  describe('when the journey changes', () => {
+    const plan = (revisionNo: number, trainUid: string) =>
+      revision({ revisionNo, canRevert: true, legs: [revisionLeg({ trainUid })] });
+    const said = () => screen.queryByRole('group', { name: 'Your earlier plan is back.' });
+    const toggle = () => fireEvent.click(screen.getByRole('button', { name: /^Earlier plans/ }));
+    const offered = () =>
+      screen
+        .queryAllByRole('button', { name: 'Go back to this plan' })
+        .map((button) => button.closest('[data-revision]')?.getAttribute('data-revision'));
+    let now: Revision[];
+    let setCount: (count: number) => void;
+
+    function Page() {
+      const [count, set] = useState(3);
+      setCount = set;
+      return <EarlierPlans journeyId="42" revisionCount={count} />;
+    }
+
+    /** The page after a change made anywhere but in this list. */
+    const change = (trainUid: string) => {
+      now = [plan(now.length + 1, trainUid), ...now];
+      act(() => setCount(now.length));
+    };
+
+    /** Goes back to plan 2, which makes plan 4. */
+    async function goBack() {
+      renderWithMantine(<Page />);
+      toggle();
+      await vi.waitFor(() => expect(offered()).toEqual(['2', '1']));
+      fireEvent.click(document.querySelector('[data-revision="2"] button')!);
+      await vi.waitFor(() => expect(said()).toHaveFocus());
+      act(() => setCount(4));
+      expect(offered()).toEqual(['3', '1']);
+    }
+
+    beforeEach(() => {
+      now = [plan(3, 'L3'), plan(2, 'L2'), plan(1, 'L1')];
+      fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+        const back = /revisions\/(\d)\/revert$/.exec(String(input));
+        if (!back) return new Response(JSON.stringify({ revisions: now }));
+        now = [plan(now.length + 1, `L${back[1]}`), ...now];
+        return new Response(JSON.stringify({ revisionNo: now.length, newLegIds: [9] }));
+      });
+    });
+
+    it('keeps the message, and reads nothing more, as the page shows the plan gone back to', async () => {
+      await goBack();
+      expect(said()).toBeInTheDocument();
+      // The first read, the going back and the read after it.
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('reads the plans again and says nothing is back', async () => {
+      await goBack();
+      change('L9');
+      expect(said()).toBeNull();
+      await vi.waitFor(() => expect(offered()).toEqual(['4', '3', '2', '1']));
+      expect(said()).toBeNull();
+    });
+
+    it('reads them on the next opening when it is closed', async () => {
+      await goBack();
+      toggle();
+      const before = fetchMock.mock.calls.length;
+      change('L9');
+      expect(fetchMock).toHaveBeenCalledTimes(before);
+      toggle();
+      await vi.waitFor(() => expect(offered()).toEqual(['4', '3', '2', '1']));
+      expect(said()).toBeNull();
+    });
+
+    it('ignores an older read that answers last', async () => {
+      const answers: (() => void)[] = [];
+      fetchMock.mockImplementation(() => {
+        const body = JSON.stringify({ revisions: now });
+        return new Promise((resolve) => answers.push(() => resolve(new Response(body))));
+      });
+      renderWithMantine(<Page />);
+      toggle();
+      change('L9');
+      expect(answers).toHaveLength(2);
+      await act(async () => answers[1]!());
+      await vi.waitFor(() => expect(offered()).toEqual(['3', '2', '1']));
+      await act(async () => answers[0]!());
+      expect(offered()).toEqual(['3', '2', '1']);
+    });
+
+    it.each(['wheel', 'touchmove', 'pointerdown', 'keydown'])('stops keeping it in view on a %s', async (move) => {
+      const grown: (() => void)[] = [];
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          readonly callback: () => void;
+          constructor(callback: () => void) {
+            this.callback = callback;
+          }
+          observe(target: Element) {
+            if (target === document.body) grown.push(this.callback);
+          }
+          disconnect() {
+            const at = grown.indexOf(this.callback);
+            if (at !== -1) grown.splice(at, 1);
+          }
+        },
+      );
+      const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+      try {
+        await goBack();
+        scroll.mockClear();
+        grown.forEach((callback) => callback());
+        expect(scroll).toHaveBeenCalledTimes(1);
+        fireEvent(document.body, new Event(move, { bubbles: true }));
+        expect(grown).toHaveLength(0);
+      } finally {
+        scroll.mockRestore();
+      }
+    });
+  });
+
+  it('never offers the plan the journey has now', async () => {
+    const same = [revisionLeg({ trainUid: 'L9' })];
+    const plans = [
+      revision({ revisionNo: 3, reason: 'revert', legs: same }),
+      revision({ revisionNo: 2, canRevert: true }),
+      revision({ revisionNo: 1, canRevert: true, legs: same }),
+    ];
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ revisions: plans })));
+    renderWithMantine(<EarlierPlans journeyId="42" revisionCount={3} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier plans (2)' }));
+    const offered = await screen.findAllByRole('button', { name: 'Go back to this plan' });
+    expect(offered.map((button) => button.closest('[data-revision]')?.getAttribute('data-revision'))).toEqual(['2']);
   });
 
   it('says when it could not go back', async () => {

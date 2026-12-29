@@ -1,5 +1,6 @@
 import type { ItineraryLegBody } from './tripPlanSave';
-import type { JourneyDetail, TransitMode } from './types';
+import type { LastSave } from './saveAttempt';
+import type { JourneyDetail, ReplanResult, Revision, RevisionsResponse, TransitMode } from './types';
 
 type Legs = JourneyDetail['legs'];
 
@@ -65,4 +66,41 @@ export async function journeyHasLegs(journeyId: string, legPublicIds: readonly s
   const { legs } = (await response.json()) as Pick<JourneyDetail, 'legs'>;
   const now = new Set(legs.map((leg) => leg.publicId));
   return legPublicIds.every((id) => now.has(id));
+}
+
+/** Whether two of a journey's plans are the same trains and rides. A leg with
+ * no train yet is never the same: a plan doesn't keep what it searches for. */
+export function samePlan(a: Pick<Revision, 'legs'>, b: Pick<Revision, 'legs'>): boolean {
+  const plan = ({ legs }: Pick<Revision, 'legs'>) =>
+    JSON.stringify(
+      legs.map((leg) =>
+        leg.kind === 'train'
+          ? [leg.trainUid, leg.serviceDate, leg.originCrs, leg.destinationCrs]
+          : ridePart({ ...leg, originName: leg.originPlace, destinationName: leg.destinationPlace }),
+      ),
+    );
+  const searches = a.legs.some((leg) => leg.kind === 'train' && leg.trainUid === null);
+  return !searches && plan(a) === plan(b);
+}
+
+/** Whether a change's answer is how the journey is now. `tried` is what `last`
+ * held before the change was sent: still there, it was sent again, and the
+ * answer can be older than another change. The plan it made is then compared
+ * with the newest one, as one that only took legs off the end names no new
+ * leg. Until the journey starts or breaks, each change rewrites its one plan,
+ * so there the new legs are looked for. Throws when it can't tell. */
+export async function answerStands(
+  journeyId: string,
+  tried: LastSave['current'],
+  last: LastSave,
+  result: Pick<ReplanResult, 'revisionNo' | 'newLegPublicIds'>,
+): Promise<boolean> {
+  if (tried === null || tried !== last.current) return true;
+  const response = await fetch(`/api/Journeys/${journeyId}/revisions`);
+  if (!response.ok) throw new Error(`the journey's plans answered ${response.status}`);
+  const { revisions } = (await response.json()) as RevisionsResponse;
+  const newest = revisions[0];
+  const made = revisions.find(({ revisionNo }) => revisionNo === result.revisionNo);
+  if (!newest || !made) throw new Error('the plan that the change made is missing');
+  return made === newest ? journeyHasLegs(journeyId, result.newLegPublicIds) : samePlan(made, newest);
 }

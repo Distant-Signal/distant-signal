@@ -2299,6 +2299,11 @@ a[data-text-link-tone='inherit'] {
   container: status-row / inline-size;
 }
 
+/* Scrolled to with room for its focus ring (`EarlierPlans`). */
+.ds-scroll-margin {
+  scroll-margin-block: var(--mantine-spacing-md);
+}
+
 /* A badge wider than the whole row or card (large text on a small phone, a
    long group name) wraps its words; Mantine's would end in an ellipsis. A
    severity badge only wraps in `ds-wrap-badges`: elsewhere its row is always

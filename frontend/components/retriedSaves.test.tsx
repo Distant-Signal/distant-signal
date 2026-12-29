@@ -9,6 +9,7 @@ import type { JourneyDetail } from '@/lib/types';
 import { saveRegularJourneyDraft } from '@/lib/regularJourneys';
 import { AddJourneyLegButton } from './AddJourneyLegButton';
 import { AlternativesSheet } from './AlternativesSheet';
+import { EarlierPlans } from './EarlierPlans';
 import { RegularJourneyForm } from './RegularJourneyForm';
 import { SaveAsTemplateButton } from './SaveAsTemplateButton';
 import { TrackThisTrainButton } from './TrackThisTrainButton';
@@ -247,17 +248,100 @@ describe('a save sent again after a lost answer', () => {
     expect(second).toBe(first);
   });
 
-  it('says so when a train taken again has been changed since', async () => {
+  const REVERT = '/api/Journeys/42/revisions/3/revert';
+  const UNDOS = [
+    {
+      name: 'Undo',
+      element: CASES.find(({ name }) => name === 'taking another train by choice')?.element(),
+      prepare: () => press(/^Take this one: 10:04/),
+      button: 'Undo',
+      changed: 'This journey has changed since you first tried that. Close this to see it as it is now.',
+    },
+    {
+      name: 'Go back to this plan',
+      element: <EarlierPlans journeyId="42" revisionCount={2} />,
+      prepare: () => press('Earlier plans (1)'),
+      button: 'Go back to this plan',
+      changed: "This journey has changed since you first tried that. It's shown above as it is now.",
+    },
+  ];
+
+  const plan = (revisionNo: number, ...trains: string[]) => ({
+    revisionNo,
+    reason: 'booked',
+    createdAt: '2026-09-17T08:00:00Z',
+    canRevert: true,
+    legs: trains.map((trainUid, position) => ({ position, kind: 'train', trainUid, serviceDate: '2026-09-17' })),
+  });
+
+  /** Presses an undo to plan 3 twice, its first answer lost. It made plan 5,
+   * by taking a leg off the end, so its answer names no new leg. The
+   * journey's plans then start with `since`. */
+  async function undoTwice(
+    { element, prepare, button: name }: (typeof UNDOS)[number],
+    ...since: ReturnType<typeof plan>[]
+  ) {
+    const keys: (string | undefined)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === REVERT) {
+          keys.push((init?.headers as Record<string, string>)['Idempotency-Key']);
+          if (keys.length === 1) throw new TypeError('Failed to fetch');
+          return json({ revisionNo: 5, newLegIds: [], newLegPublicIds: [], undoRevisionNo: null });
+        }
+        if (url === '/api/Journeys/42') return json({ legs: [{ publicId: testLegId(1) }] });
+        if (url.endsWith('/replace')) {
+          return json({ newLegIds: [11], newLegPublicIds: [testLegId(11)], undoRevisionNo: 3 });
+        }
+        if (url.endsWith('/revisions')) {
+          const before = [plan(4, 'W1', 'W2'), plan(3, 'W1')];
+          return json({ revisions: keys.length > 0 ? [...since, plan(5, 'W1'), ...before] : before });
+        }
+        return json(suggestionSet());
+      }),
+    );
+    renderWithMantine(element);
+    await prepare();
+    await press(name);
+    await screen.findByText(/^Couldn't (undo this change|go back to this plan)\. Try again\.$/);
+    await press(name);
+    await waitFor(() => expect(keys).toHaveLength(2));
+    expect(keys[0]).toMatch(/^\S{8,}$/);
+    expect(keys[1]).toBe(keys[0]);
+  }
+
+  it.each(UNDOS)('$name keeps its key, and is done when the journey has that plan', async (undo) => {
+    router.refresh.mockClear();
+    await undoTwice(undo);
+    expect(await screen.findByText('Your earlier plan is back.')).toBeInTheDocument();
+    if (undo.name !== 'Undo') await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(screen.queryByText(undo.changed)).not.toBeInTheDocument();
+  });
+
+  it.each(UNDOS)('$name says so when the journey was changed in between', async (undo) => {
+    await undoTwice(undo, plan(6, 'W1', 'W3'));
+    expect(await screen.findByText(undo.changed)).toBeInTheDocument();
+    expect(screen.queryByText('Your earlier plan is back.')).not.toBeInTheDocument();
+  });
+
+  // As a new plan, or, before the journey starts, in the one plan rewritten.
+  it.each([
+    ['a new plan', 2, [plan(3, 'W3'), plan(2, 'W2'), plan(1, 'W1')]],
+    ['the plan rewritten', 1, [plan(1, 'W3')]],
+  ])('says so when a train taken again has been changed since: %s', async (_, revisionNo, revisions) => {
     let tries = 0;
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
+        if (url.endsWith('/revisions')) return json({ revisions });
         if (url === '/api/Journeys/42') return json({ legs: [{ publicId: testLegId(12) }] });
         if (!url.endsWith('/replace')) return json(suggestionSet());
         tries += 1;
         if (tries === 1) throw new TypeError('Failed to fetch');
-        return json({ newLegIds: [11], newLegPublicIds: [testLegId(11)], undoRevisionNo: 1 });
+        return json({ revisionNo, newLegIds: [11], newLegPublicIds: [testLegId(11)], undoRevisionNo: 1 });
       }),
     );
     renderWithMantine(CASES.find(({ name }) => name === 'taking another train by choice')?.element());

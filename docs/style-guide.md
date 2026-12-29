@@ -1019,7 +1019,8 @@ start a journey are disabled during a save, as switching would lose it, and say
 so to screen readers.
 
 Every form that saves a journey, a leg or a regular journey, moves a journey or
-takes another train sends a key too (`postSave`). The same press again after a
+takes another train sends a key too (`postSave`), as do "Undo" on that change and
+"Go back to this plan". The same press again after a
 lost answer or a 503 keeps it, so nothing is saved twice; once there is an
 answer, or anything in the form or the journey it saves is changed, the next
 save has a new one.
@@ -1112,6 +1113,9 @@ regular journey"."
   over "View journey" or "Done". It takes focus, so it isn't an alert, and it
   opens again if the dialog was closed during the save. So does the dialog
   itself, with focus on the failure, when that save fails.
+- **Earlier plans** (`EarlierPlans`): "Go back to this plan" is on each plan
+  that still works, but not on one the journey has now. Once it's done, a green
+  "Your earlier plan is back." is first in the list, and takes focus.
 - **Ticket details on a leg** (`LegTicketDetails`, `lib/legTicket.ts`): a
   ticket is no longer a thing of its own but a few optional details on
   each of the owner's train legs, beside its Delay Repay estimate

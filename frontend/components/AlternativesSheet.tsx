@@ -33,7 +33,7 @@ import { StateBadge } from './StateBadge';
 import { instantLateDepartureTimes, LateDepartureNote, trainToSubject } from './LateDepartureNote';
 import { readApiError } from '@/lib/apiError';
 import { apiErrorSentence, describeFailure } from '@/lib/failure';
-import { journeyHasLegs } from '@/lib/journeyPlan';
+import { answerStands } from '@/lib/journeyPlan';
 import { postSave, type LastSave } from '@/lib/saveAttempt';
 import { typedStationCode } from '@/lib/codeLabels';
 import { formatTime } from '@/lib/dateFormat';
@@ -337,6 +337,7 @@ function AlternativesSheetBody({
   const [notice, setNotice] = useState<string | null>(null);
   const [takingId, setTakingId] = useState<string | null>(null);
   const lastSave = useRef<LastSave['current']>(null);
+  const lastUndo = useRef<LastSave['current']>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [accepted, setAccepted] = useState<ReplanResult | null>(null);
   const [undoOpen, setUndoOpen] = useState(false);
@@ -482,9 +483,7 @@ function AlternativesSheetBody({
         return;
       }
       const result = (await response.json()) as ReplanResult;
-      // `lastSave` is still `tried` only for the same change sent again.
-      const stands =
-        tried === null || tried !== lastSave.current || (await journeyHasLegs(journeyId, result.newLegPublicIds));
+      const stands = await answerStands(journeyId, tried, lastSave, result);
       lastSave.current = null;
       if (!stands) {
         setActionError(CHANGED_SINCE_MESSAGE);
@@ -507,15 +506,19 @@ function AlternativesSheetBody({
     setUndoing(true);
     setActionError(null);
     try {
-      const response = await fetch(`/api/Journeys/${journeyId}/revisions/${accepted.undoRevisionNo}/revert`, {
-        method: 'POST',
-      });
+      const tried = lastUndo.current;
+      const path = `/api/Journeys/${journeyId}/revisions/${accepted.undoRevisionNo}/revert`;
+      const response = await postSave(lastUndo, path, {});
       if (!response.ok) {
         setActionError(await failureMessage(['undo', 'this change'], response));
         return;
       }
+      const result = (await response.json()) as ReplanResult;
+      const stands = await answerStands(journeyId, tried, lastUndo, result);
+      lastUndo.current = null;
       setUndoOpen(false);
-      setUndone(true);
+      if (stands) setUndone(true);
+      else setActionError(CHANGED_SINCE_MESSAGE);
       onChanged(true);
     } catch {
       setActionError(describeFailure('undo', 'this change'));
