@@ -941,9 +941,15 @@ direct train among them even when a faster one overtakes it. Each is a
   nothing when nothing is known), and a tram or Tube line's `StatusBadge`.
   A bus, ferry, tram or Tube ride has its `ServiceModeBadge` here too, so a
   rail replacement bus never passes for a train.
-  Under them, dimmed: "Change at Crewe · Avanti West Coast", after "Board at
-  08:14" when it starts with a walk or a Tube ride (the time on the card is
-  then when to set off). The times are
+  Under them, dimmed, in the order they happen: "Change at Crewe · Avanti West
+  Coast". Every walk, Tube ride or other transfer between two places is named
+  there, by its mode and place: "Walk to London Kings Cross · Board at 08:14"
+  at the start (the time on the card is then when to set off), "Change at London
+  Euston (Tube to London Kings Cross)" between trains, "Tube from London
+  Marylebone" at the end. Between a station and a tram stop of the same name it
+  is "(walk)" alone. The line and minutes are in the legs. The badge
+  counts the changes between trains and those within a Tube ride to or from a TfL
+  stop, so any other transfer adds none. The times are
   the timetable's and the badge says the delay, as on a leg. From `sm` up
   the times, durations and badges are columns, so they line up down the list.
 - **"Details" opens the legs** (`ItineraryLegs`, as Compare options shows

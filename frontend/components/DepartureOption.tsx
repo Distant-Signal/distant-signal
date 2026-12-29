@@ -2,12 +2,12 @@ import { useId, useState } from 'react';
 import { Box, Button, Group, Radio, Text, VisuallyHidden } from '@mantine/core';
 import { changesBadge } from '@/lib/displayLabels';
 import {
-  changePlaces,
   departureTimes,
   durationLabel,
   journeyOperators,
   journeyState,
   otherModes,
+  routeNotes,
   worstLineSeverity,
   type JourneyState,
   type SetOff,
@@ -95,16 +95,24 @@ export function DepartureOption({
   const times = departureTimes(itinerary, setOff, extraChangeMinutes);
   const state = journeyState(itinerary);
   const lineSeverity = worstLineSeverity(itinerary);
-  const places = changePlaces(itinerary, (code) => stationNames?.get(code) ?? code);
+  const route = routeNotes(itinerary, (code) => stationNames?.get(code) ?? code);
   const operators = operatorName ? journeyOperators(itinerary, operatorName) : [];
-  const changesAt = places.length > 0 ? `Change at ${places.join(', ')}` : '';
-  const notes = [times.boards && `Board at ${times.boards}`, changesAt, operators.join(', ')].filter(Boolean);
+  // In the order they happen.
+  const notes = [
+    route.start,
+    times.boards && `Board at ${times.boards}`,
+    route.changes,
+    route.end,
+    operators.join(', '),
+  ].filter(Boolean);
   const heading = times.departs === null ? 'Leave at any time' : `${times.departs} to ${times.arrives}`;
   // Two routes can share their times: the button says which is which.
   const detailsOf = [
     times.departs === null ? 'this route' : `the ${heading}`,
     ...otherModes(itinerary),
-    changesAt,
+    route.start,
+    route.changes,
+    route.end,
     ...operators,
   ]
     .filter(Boolean)
@@ -187,7 +195,7 @@ export function DepartureOption({
           Details
           <VisuallyHidden> of {detailsOf}</VisuallyHidden>
         </Button>
-        <Box id={detailsId} hidden={!open} mt="xs" data-departure-details>
+        <Box id={detailsId} hidden={!open} mt="xs" className={classes.legs} data-departure-details>
           {itinerary.liveFeasible === false && (
             <Text size="xs" c="red" mb={4}>
               Live data says this route may no longer work

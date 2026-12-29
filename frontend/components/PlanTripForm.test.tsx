@@ -1,5 +1,5 @@
 import { act, screen, fireEvent, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { renderWithMantine } from '@/test/render';
 import { PlanTripForm } from './PlanTripForm';
 
@@ -68,6 +68,11 @@ describe('PlanTripForm', () => {
   });
 
   it('says whether the search will list departures or only the fastest route', () => {
+    // The time starts as now, and before 03:00 only the fastest is shown.
+    vi.useFakeTimers({ now: new Date(FIXED_NOW), toFake: ['Date'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     renderWithMantine(<PlanTripForm onSubmit={vi.fn()} />);
     const said = (text: RegExp) => expect(screen.getByText(text)).toBeInTheDocument();
     const time = screen.getByLabelText('Time (optional)');
