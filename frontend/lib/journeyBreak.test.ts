@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   breakBody,
   breakTitle,
-  changesLabel,
   fateBadge,
   MISSED_UNDO_CAP_MS,
   UNDO_WINDOW_MS,
@@ -157,13 +156,23 @@ describe('suggestion rows', () => {
   it('falls back to the set ends with no legs', () => {
     expect(
       suggestionSummary(replanSuggestion({ legs: [] }), { originName: 'York', destinationName: 'Edinburgh' }),
-    ).toBe('10:04 York to Edinburgh, direct');
+    ).toBe('10:04 York to Edinburgh, 0 changes');
   });
 
-  it('words changes', () => {
-    expect(changesLabel(0)).toBe('direct');
-    expect(changesLabel(1)).toBe('1 change');
-    expect(changesLabel(2)).toBe('2 changes');
+  it('counts a Tube ride the api leaves out', () => {
+    const tube = {
+      kind: 'untracked' as const,
+      transitMode: 'tube' as const,
+      originName: 'York',
+      destinationName: 'Edinburgh',
+      lineName: null,
+      originStopId: null,
+      destinationStopId: null,
+      plannedDeparture: '2026-09-17T11:31:00Z',
+      plannedArrival: '2026-09-17T11:41:00Z',
+    };
+    const onward = replanSuggestion({ changeCount: 0, legs: [trainSuggestionLeg(), tube] });
+    expect(suggestionSummary(onward)).toBe('10:04 York to Edinburgh, 1 change');
   });
 
   it('words an untracked leg', () => {
@@ -219,6 +228,16 @@ describe('suggestionBadges', () => {
       { label: 'Fastest', tone: 'neutral', reason: null },
       { label: 'May need a new ticket', tone: 'caution', reason: 'Your Advance ticket is for the 09:52 only.' },
     ]);
+  });
+
+  it('says which changes the api counts for the fewest', () => {
+    const suggestion = replanSuggestion({
+      picks: ['recommended', 'fewestChanges'],
+      pickLabels: ['Recommended', 'Fewest changes'],
+      fit: null,
+      fitLabel: null,
+    });
+    expect(suggestionBadges(suggestion).map((badge) => badge.label)).toEqual(['Recommended', 'Fewest train changes']);
   });
 
   it('keeps a covered fit gray and three picks without a fit', () => {

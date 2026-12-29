@@ -797,7 +797,7 @@ describe('PlanTripFlow', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'MKC' } });
     fireEvent.click(screen.getByText('Find routes'));
 
-    await screen.findByText('A faster route exists with more changes than shown below.');
+    await screen.findByText('A faster route exists with more train changes than shown below.');
   });
 
   it.each([
@@ -1273,10 +1273,14 @@ describe('PlanTripFlow advanced options', () => {
     expect(await screen.findByText(/Try removing STA · Stafford from "Pass through"/)).toBeInTheDocument();
   });
 
-  it('suggests allowing more changes for a maxChanges no-result', async () => {
+  it.each([
+    [0, 'Every route found for this time needs a train change.'],
+    [2, 'Every route found for this time needs more than 2 train changes.'],
+  ])('says why and suggests allowing more changes for a cap of %i', async (cap, why) => {
     const capped: TripPlanResponse = {
       ...TRIP_PLAN_DEFAULTS,
       results: 'options',
+      maxChanges: cap,
       segments: [
         {
           ...SEGMENT_DEFAULTS,
@@ -1287,13 +1291,15 @@ describe('PlanTripFlow advanced options', () => {
           noResultReason: {
             constraint: 'maxChanges',
             values: [],
-            message: 'Every itinerary needs more than 0 changes.',
+            message: `Every itinerary needs more than ${cap} changes.`,
           },
         },
       ],
     };
     await search(vi.fn().mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(capped) }));
-    expect(await screen.findByText(/Allow more changes in Advanced options/)).toBeInTheDocument();
+    expect(await screen.findByText(/Allow more train changes in Advanced options/)).toBeInTheDocument();
+    expect(screen.getByText(why)).toBeInTheDocument();
+    expect(screen.queryByText(/Every itinerary/)).not.toBeInTheDocument();
   });
 });
 

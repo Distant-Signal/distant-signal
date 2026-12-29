@@ -206,7 +206,7 @@ describe('PlanPage (/plan, Plan a journey)', () => {
     expect(screen.getByRole('radio', { name: 'Compare options' })).toBeChecked();
     const advanced = screen.getByRole('button', { name: 'Advanced options (3 set)' });
     expect(advanced).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByText("Pass through STA, CRE · Don't change at WVH · Max 1 change")).toBeInTheDocument();
+    expect(screen.getByText("Pass through STA, CRE · Don't change at WVH · Max 1 train change")).toBeInTheDocument();
   });
 
   it('takes the first of a repeated ?origin=', async () => {

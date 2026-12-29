@@ -179,7 +179,7 @@ test.describe('Plan a journey', () => {
     test(`names the api's default change cap for ${label}`, async ({ page }) => {
       await page.goto(`/plan?origin=ZEA&destination=ZEC&results=${results}`);
       await page.getByRole('button', { name: /^Advanced options/ }).click();
-      const cap = page.getByRole('combobox', { name: 'Most changes' });
+      const cap = page.getByRole('combobox', { name: 'Most changes between trains' });
       await expect(cap).toBeVisible();
       const expected = results === 'options' ? 'Default (8)' : /^Default \(\d+\)$/;
       await expect(cap.locator('option[value=""]')).toHaveText(expected);

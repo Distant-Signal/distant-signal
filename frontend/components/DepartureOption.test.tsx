@@ -100,7 +100,7 @@ describe('DepartureOption', () => {
     expect(new Set(names).size).toBe(2);
   });
 
-  it('says on the closed card that the trip ends on the Tube, and counts only the train change', () => {
+  it('says on the closed card that the trip ends on the Tube, and counts getting on it', () => {
     const train = (from: string, to: string, departs: string, arrives: string) =>
       plannedTrainLeg({
         trainUid: `${from}${to}`,
@@ -125,7 +125,9 @@ describe('DepartureOption', () => {
         ['MYB', 'London Marylebone'],
       ]),
     });
-    const radio = screen.getByRole('radio', { name: /09:16 to 11:23.*1 change.*Tube from London Marylebone/ });
+    const radio = screen.getByRole('radio', {
+      name: /09:16 to 11:23.*2 changes \(2 trains, 1 Tube train\).*Tube from London Marylebone/,
+    });
     expect(radio).toBeInTheDocument();
     expect(document.querySelector('[data-departure-summary]')).toHaveTextContent(
       'Change at Oxford · Tube from London Marylebone',
@@ -135,6 +137,15 @@ describe('DepartureOption', () => {
         name: 'Details of the 09:16 to 11:23, Change at Oxford, Tube from London Marylebone',
       }),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['WALK', '0 changes', 'good'],
+    ['TUBE', '1 change', 'neutral'],
+  ])('with a %s before its one train, says "%s"', (mode, label, tone) => {
+    const legs = [{ kind: 'transfer' as const, mode, originCrs: 'KGX', destinationCrs: 'EUS', minutes: 12 }];
+    show({ itinerary: { ...direct, legs: [...legs, ...direct.legs] } });
+    expect(screen.getByText(label).closest('[data-state-badge]')).toHaveAttribute('data-state-badge', tone);
   });
 
   it('says how to reach the first train before when to board it', () => {

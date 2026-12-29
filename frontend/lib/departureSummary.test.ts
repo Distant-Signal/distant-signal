@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  changesBadge,
   departureTimes,
   durationLabel,
   journeyOperators,
@@ -333,5 +334,68 @@ describe('routeNotes', () => {
         'Change at London Euston (walk to Deansgate-Castlefield tram stop)',
       );
     });
+  });
+});
+
+describe('changesBadge', () => {
+  const badge = (...legs: TripPlanLeg[]) => changesBadge(itinerary(legs));
+  const link = (mode: string, fields: object = {}): TripPlanLeg => ({ ...walk(10), mode, ...fields }) as TripPlanLeg;
+  const transit = (serviceMode: string): TripPlanLeg => ({ kind: 'transit', serviceMode }) as unknown as TripPlanLeg;
+  const one = train('EUS', 'CRE', '09:00', '10:00');
+  const two = train('CRE', 'PRE', '10:10', '10:50');
+  const tube = link('TUBE', { line: 'Victoria' });
+  const dlr = link('METRO', { operator: 'ds:DLR' });
+  const tubeWithAChange = link('TUBE', { access: { end: 'origin', changeAt: { id: 'A', name: 'Acton Town' } } });
+
+  it.each([
+    ['one train', [one], 'Direct', true, undefined],
+    ['a train with a walk at each end', [walk(5), one, walk(5)], '0 changes', true, undefined],
+    [
+      'one train and a change within its last station',
+      [one, link('TRANSFER', { originCrs: 'CRE', destinationCrs: 'CRE' })],
+      '0 changes',
+      true,
+      undefined,
+    ],
+    ['two trains with a walk between them', [one, walk(5), two], '1 change', false, undefined],
+    ['a train, then the Tube', [one, tube], '1 change', false, '1 train, 1 Tube train'],
+    [
+      'the DLR, two Tube rides, then a train',
+      [dlr, tube, tube, one],
+      '3 changes',
+      false,
+      '1 DLR train, 2 Tube trains, 1 train',
+    ],
+    ['a Tube ride that changes, then a train', [tubeWithAChange, one], '2 changes', false, '2 Tube trains, 1 train'],
+    [
+      'a train, a tram and a train',
+      [one, walk(5), transit('tram'), walk(5), two],
+      '2 changes',
+      false,
+      '2 trains, 1 tram',
+    ],
+    ['a timetabled Tube ride, then a train', [transit('tube'), one], '1 change', false, '1 Tube train, 1 train'],
+    ['two buses', [transit('replacementBus'), link('BUS')], '1 change', false, '2 buses'],
+    ['two ferries', [link('FERRY'), link('FERRY')], '1 change', false, '2 ferries'],
+    ['a metro, then a train', [link('METRO'), one], '1 change', false, '1 metro train, 1 train'],
+    [
+      'a leg that says no mode, then the Tube',
+      [{ ...one, serviceMode: undefined } as unknown as TripPlanLeg, tube],
+      '1 change',
+      false,
+      '1 train, 1 Tube train',
+    ],
+    ['a Tube ride alone', [tube], '0 changes', true, undefined],
+    ['a walk alone', [walk(20)], '0 changes', false, undefined],
+    ['a train, then a transfer of some kind', [one, link('TRANSFER')], '0 changes', false, undefined],
+    [
+      'a change within a station',
+      [one, link('TRANSFER', { originCrs: 'CRE', destinationCrs: 'CRE' }), two],
+      '1 change',
+      false,
+      undefined,
+    ],
+  ])('counts %s', (_name, legs, label, single, vehicles) => {
+    expect(badge(...legs)).toEqual({ label, single, ...(vehicles !== undefined && { vehicles }) });
   });
 });

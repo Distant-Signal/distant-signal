@@ -1,3 +1,4 @@
+import { countLegChanges, directOrChanges } from './changeCount';
 import { isTriggerLeg, legRef } from './publicId';
 import { formatTime } from './dateFormat';
 import { addCalendarDays, londonWallClockToUtc } from './londonWallClock';
@@ -145,12 +146,6 @@ function legDestinationName(leg: ReplanSuggestionLeg): string | null {
   return leg.kind === 'train' ? (leg.destinationName ?? leg.destinationCrs) : leg.destinationName;
 }
 
-/** "direct", "1 change", "2 changes". */
-export function changesLabel(changeCount: number): string {
-  if (changeCount <= 0) return 'direct';
-  return `${changeCount} ${changeCount === 1 ? 'change' : 'changes'}`;
-}
-
 /** A suggestion in one line: "10:04 York to Edinburgh, direct", "10:15
  * York to Edinburgh, 1 change". The ends are the first leg's origin and
  * the last leg's destination, else the set's own. */
@@ -164,7 +159,7 @@ export function suggestionSummary(
   const destination = (last ? legDestinationName(last) : null) ?? set?.destinationName ?? null;
   const route =
     origin && destination ? `${origin} to ${destination}` : destination ? `to ${destination}` : (origin ?? 'train');
-  return `${formatTime(suggestion.departure)} ${route}, ${changesLabel(suggestion.changeCount)}`;
+  return `${formatTime(suggestion.departure)} ${route}, ${directOrChanges(countLegChanges(suggestion.legs))}`;
 }
 
 /** The legs of a suggestion in words, one per leg: "10:04 York to
@@ -265,7 +260,10 @@ export function suggestionBadges(suggestion: ReplanSuggestion): SuggestionBadge[
         reason: suggestion.fitReason,
       }
     : null;
+  // The api picks "Fewest changes" by its own count, which leaves out Tube and
+  // DLR rides ([`countLegChanges`]).
   const picks = suggestion.pickLabels
+    .map((label, index) => (suggestion.picks[index] === 'fewestChanges' ? 'Fewest train changes' : label))
     .slice(0, Math.max(0, MAX_BADGES - operators.length - (fit ? 1 : 0)))
     .map((label): SuggestionBadge => ({ label, tone: 'neutral', reason: null }));
   return fit ? [...picks, ...operators, fit] : [...picks, ...operators];

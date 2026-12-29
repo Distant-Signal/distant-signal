@@ -948,8 +948,14 @@ direct train among them even when a faster one overtakes it. Each is a
   Euston (Tube to London Kings Cross)" between trains, "Tube from London
   Marylebone" at the end. Between a station and a tram stop of the same name it
   is "(walk)" alone. The line and minutes are in the legs. The badge
-  counts the changes between trains and those within a Tube ride to or from a TfL
-  stop, so any other transfer adds none. The times are
+  counts every change from one vehicle to another, a Tube or DLR ride's
+  included, but no walk (`changesBadge`, which Compare options uses too). It is
+  green only for a trip on one vehicle, says "Direct" when that is the only
+  leg, and its tooltip lists the vehicles when they
+  aren't all trains ("1 train, 1 Tube train"). Regular journeys, the other ways
+  after a missed train and shared journey previews count the same way
+  (`lib/changeCount.ts`). The cap in Advanced options leaves out Tube and DLR
+  links, so it and its messages say "train changes". The times are
   the timetable's and the badge says the delay, as on a leg. From `sm` up
   the times, durations and badges are columns, so they line up down the list.
 - **"Details" opens the legs** (`ItineraryLegs`, as Compare options shows

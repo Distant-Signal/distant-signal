@@ -1,3 +1,4 @@
+import { changesLabel, countChanges } from './changeCount';
 import { isCrossStationTransfer, transferLegMode } from './displayLabels';
 import { isTimetableOnly, serviceModeLabel, transitServiceModeLabel } from './serviceMode';
 import { severityRank } from './severity';
@@ -222,6 +223,63 @@ function sentence(phrases: string[]): string | null {
   return text === '' ? null : text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+const RIDES: Partial<Record<string, string>> = {
+  bus: 'bus',
+  replacementBus: 'bus',
+  ferry: 'ferry',
+  tram: 'tram',
+  tube: 'Tube',
+  dlr: 'DLR',
+};
+
+/** What each leg rides, in a word: "walk" for a change within a station, and
+ * "transfer" when it doesn't say. A ride that says no mode is a train. */
+function legWord(leg: TripPlanLeg): string {
+  if (leg.kind === 'transfer') return staysPut(leg) ? 'walk' : transferWord(leg);
+  return RIDES[leg.serviceMode] ?? 'train';
+}
+
+const VEHICLES: Partial<Record<string, [one: string, more: string]>> = {
+  bus: ['bus', 'buses'],
+  ferry: ['ferry', 'ferries'],
+  Tube: ['Tube train', 'Tube trains'],
+  DLR: ['DLR train', 'DLR trains'],
+  metro: ['metro train', 'metro trains'],
+};
+
+export interface ChangesBadge {
+  /** "1 change", or "Direct" for one train or tram and nothing else. */
+  label: string;
+  /** One vehicle from end to end, walks aside. */
+  single: boolean;
+  /** "2 trains, 1 Tube train", when they aren't all trains. */
+  vehicles?: string;
+}
+
+/** An itinerary's changes for its badge ([`countChanges`]). */
+export function changesBadge(itinerary: TripPlanItinerary): ChangesBadge {
+  // A Tube ride to or from a TfL stop can change trains on the way.
+  const words = itinerary.legs.flatMap((leg) => {
+    const word = legWord(leg);
+    return leg.kind === 'transfer' && leg.access?.changeAt ? [word, word] : [word];
+  });
+  const { changes, single } = countChanges(words);
+  const direct = itinerary.legs.length === 1 && itinerary.legs[0]?.kind !== 'transfer';
+  const counts = new Map<string, number>();
+  for (const word of words) {
+    if (word !== 'walk' && word !== 'transfer') counts.set(word, (counts.get(word) ?? 0) + 1);
+  }
+  const vehicles = [...counts].map(([word, n]) => {
+    const [one, more] = VEHICLES[word] ?? [word, `${word}s`];
+    return `${n} ${n === 1 ? one : more}`;
+  });
+  return {
+    label: direct ? 'Direct' : changesLabel(changes),
+    single,
+    ...((counts.size > 1 || (changes > 0 && !counts.has('train'))) && { vehicles: vehicles.join(', ') }),
+  };
+}
+
 export interface RouteNotes {
   /** "Tube to London Euston": how to reach the first train or tram, or the
    * whole route when it has neither. */
@@ -235,9 +293,7 @@ export interface RouteNotes {
 }
 
 /** Where the journey changes and every walk, Tube ride and other transfer
- * between two places, in a few words. Beside it the badge counts the places
- * after "Change at" (`changeCount`) and any change within a Tube ride to or from
- * a TfL stop (`accessChangeCount`), which only the legs name. */
+ * between two places, in a few words. */
 export function routeNotes(itinerary: TripPlanItinerary, nameOf: (code: string) => string): RouteNotes {
   const { legs } = itinerary;
   const moves = (from: number, to?: number) =>

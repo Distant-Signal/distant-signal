@@ -65,7 +65,7 @@ export function collectTripPlanStationCodes(response: TripPlanResponse): string[
 }
 
 /** What a "Compare options" label says (DS-196): "Fastest", "Leaves
- * latest", "Fewest changes", or an alternative route's "Via London
+ * latest", "Fewest train changes", or an alternative route's "Via London
  * Marylebone" ("Other route" when no station tells it apart). `nameOf`
  * resolves a station code to its name. */
 export function optionLabelText(
@@ -79,7 +79,7 @@ export function optionLabelText(
     case 'leavesLatest':
       return 'Leaves latest';
     case 'fewestChanges':
-      return 'Fewest changes';
+      return 'Fewest train changes';
     case 'alternative':
       return label.viaCrs ? `Via ${nameOf(label.viaCrs)}` : 'Other route';
     case 'operatorOnly':
@@ -374,6 +374,14 @@ export function isTooLargeSearchError(error: TripPlanError): boolean {
   return error.status === 400 && error.message.includes('too large a search');
 }
 
+/** Why a segment has no route: the api's message, but in the form's own words
+ * when it is the cap on changes (`maxChanges`, the answer's). */
+export function noResultMessage(reason: TripPlanNoResultReason, maxChanges: number): string {
+  if (reason.constraint !== 'maxChanges') return reason.message;
+  if (maxChanges === 0) return 'Every route found for this time needs a train change.';
+  return `Every route found for this time needs more than ${maxChanges} train ${maxChanges === 1 ? 'change' : 'changes'}.`;
+}
+
 /** What the planner suggests under a segment's `noResultReason`, for the
  * constraints a visitor set in the form's "Advanced options" (and the
  * change cap); `null` for the rest, whose own message already says it all.
@@ -393,7 +401,7 @@ export function noResultHint(
         'so a via there may need a train that calls.'
       );
     case 'maxChanges':
-      return 'Allow more changes in Advanced options, or switch Results to Fastest.';
+      return 'Allow more train changes in Advanced options, or switch Results to Fastest.';
     case 'avoid':
       return `Try removing ${names || 'a station'} from "Avoid completely".`;
     case 'avoidStop':

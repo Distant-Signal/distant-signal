@@ -53,7 +53,7 @@ describe('ItineraryOption', () => {
       />,
     );
     expect(screen.getByText('Fastest')).toBeInTheDocument();
-    expect(screen.getByText('Fewest changes')).toBeInTheDocument();
+    expect(screen.getByText('Fewest train changes')).toBeInTheDocument();
     unmount();
 
     renderWithMantine(
@@ -73,6 +73,11 @@ describe('ItineraryOption', () => {
       <ItineraryOption itinerary={trainItinerary} selected={false} onSelect={() => {}} />,
     );
     expect(container.querySelector('[data-option-labels]')).toBeNull();
+  });
+
+  it('says "Direct" in green for one train, as the closed cards do', () => {
+    renderWithMantine(<ItineraryOption itinerary={trainItinerary} selected={false} onSelect={() => {}} />);
+    expect(screen.getByText('Direct').closest('[data-state-badge]')).toHaveAttribute('data-state-badge', 'good');
   });
 
   it('renders a train leg summary and allows selection', () => {
@@ -145,7 +150,7 @@ describe('ItineraryOption', () => {
         onSelect={vi.fn()}
       />,
     );
-    expect(screen.getByText('More changes than usually recommended')).toBeInTheDocument();
+    expect(screen.getByText('More train changes than usually recommended')).toBeInTheDocument();
   });
 
   it('annotates a late or cancelled leg and an itinerary live data breaks', () => {
@@ -646,8 +651,8 @@ describe('ItineraryOption: station groups (2026-10-07)', () => {
       expect(screen.getByRole('radio', { name: /change at Acton Town/ })).toBeInTheDocument();
     });
 
-    // DS-205: the badge counts the ride's change with National Rail's,
-    // and says which it is in its tooltip and to screen readers.
+    // The badge counts each vehicle after the first, and says what they
+    // are in its tooltip and to screen readers.
     it("counts the ride's change in the changes badge", () => {
       renderAccess(
         { end: 'destination', basis: 'line', distanceMetres: 20_100, changeAt: actonTown },
@@ -655,16 +660,19 @@ describe('ItineraryOption: station groups (2026-10-07)', () => {
         'Piccadilly',
         1,
       );
-      const badge = screen.getByText('1 change');
+      const badge = screen.getByText('2 changes');
       expect(badge.closest('[data-state-badge]')).toHaveAttribute('data-state-badge', 'neutral');
-      expect(badge.closest('[data-state-badge]')).toHaveAttribute('title', '1 Tube change');
-      expect(screen.getByText('(1 Tube change)')).toBeInTheDocument();
+      expect(badge.closest('[data-state-badge]')).toHaveAttribute('title', '1 train, 2 Tube trains');
+      expect(screen.getByText('(1 train, 2 Tube trains)')).toBeInTheDocument();
     });
 
     it('reads as one train without a change', () => {
       renderAccess({ end: 'destination', basis: 'line', distanceMetres: 20_100 }, undefined, 'Piccadilly', 0);
       expect(screen.queryByText(/change at/)).not.toBeInTheDocument();
-      expect(screen.getByText('0 changes').closest('[data-state-badge]')).not.toHaveAttribute('title');
+      expect(screen.getByText('1 change').closest('[data-state-badge]')).toHaveAttribute(
+        'title',
+        '1 train, 1 Tube train',
+      );
     });
 
     it("counts the stops from the leg's candidate", () => {

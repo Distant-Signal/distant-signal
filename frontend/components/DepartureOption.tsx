@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { Box, Button, Group, Radio, Text, VisuallyHidden } from '@mantine/core';
-import { changesBadge } from '@/lib/displayLabels';
 import {
+  changesBadge,
   departureTimes,
   durationLabel,
   journeyOperators,
@@ -51,17 +51,15 @@ function ServiceModeBadges({ itinerary }: { itinerary: TripPlanItinerary }) {
   );
 }
 
-/** "1 change", or "Direct" for one train from end to end. */
 function ChangesBadge({ itinerary }: { itinerary: TripPlanItinerary }) {
   const changes = changesBadge(itinerary);
-  const direct = itinerary.legs.length === 1 && itinerary.legs[0]?.kind !== 'transfer';
   return (
     <StateBadge
-      tone={changes.total === 0 ? 'good' : 'neutral'}
-      {...(changes.breakdown !== undefined && { title: changes.breakdown })}
+      tone={changes.single ? 'good' : 'neutral'}
+      {...(changes.vehicles !== undefined && { title: changes.vehicles })}
     >
-      {direct ? 'Direct' : changes.label}
-      {changes.breakdown !== undefined && <VisuallyHidden> ({changes.breakdown})</VisuallyHidden>}
+      {changes.label}
+      {changes.vehicles !== undefined && <VisuallyHidden> ({changes.vehicles})</VisuallyHidden>}
     </StateBadge>
   );
 }
@@ -158,7 +156,7 @@ export function DepartureOption({
       <Box className={classes.details}>
         {itinerary.exceedsRecommendedChanges && (
           <Text size="xs" c="orange">
-            More changes than usually recommended
+            More train changes than usually recommended
           </Text>
         )}
         {!hasTrainLeg && (

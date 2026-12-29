@@ -1,3 +1,4 @@
+import { countLegChanges, directOrChanges } from './changeCount';
 import { formatDate, formatTime } from './dateFormat';
 import { journeyNameInputFromLegs, journeyRouteLabel } from './journeyName';
 import { listPhrase, livePreviewImage, previewDigest, type StatusPreviewCard } from './livePreview';
@@ -29,8 +30,7 @@ export interface SharedJourneySummary {
   departure: string | null;
   /** "1 leg", "3 legs". */
   legs: string;
-  /** "Direct", "1 change", "2 changes": each leg after the first is a
-   * change. */
+  /** "direct", "1 change", "2 changes". Walks aren't counted. */
   changes: string;
   /** Train operators, each once, in travel order. */
   operators: string[];
@@ -48,11 +48,6 @@ function firstDeparture(leg: JourneyLegDetail): string | null {
     ? stops?.[served.start]
     : stops?.find((candidate) => !isPassingPoint(candidate) && candidate.crs?.toUpperCase() === crs);
   return stop ? stopDisplayTime(stop) : null;
-}
-
-export function changesLabel(legCount: number): string {
-  if (legCount <= 1) return 'Direct';
-  return legCount === 2 ? '1 change' : `${legCount - 1} changes`;
 }
 
 export function legsLabel(legCount: number): string {
@@ -74,7 +69,7 @@ export function sharedJourneySummary(legs: readonly JourneyLegDetail[]): SharedJ
     date: formatDate(first.serviceDate),
     departure: departure ? formatTime(departure) : null,
     legs: legsLabel(legs.length),
-    changes: changesLabel(legs.length),
+    changes: directOrChanges(countLegChanges(legs)),
     operators,
   };
 }
@@ -84,7 +79,7 @@ export function sharedJourneySummary(legs: readonly JourneyLegDetail[]): SharedJ
 export function sharedJourneySummarySentences(summary: SharedJourneySummary): string {
   return [
     summary.departure ? `Departs ${summary.departure}.` : null,
-    `${summary.legs}, ${summary.changes.toLowerCase()}.`,
+    `${summary.legs}, ${summary.changes}.`,
     summary.operators.length > 0 ? `Operated by ${listPhrase(summary.operators)}.` : null,
   ]
     .filter((sentence) => sentence !== null)
@@ -102,7 +97,7 @@ export function sharedJourneyPreviewCard(legs: readonly JourneyLegDetail[]): Sta
     title: summary.route,
     lead: summary.departure ? `Departs ${summary.departure}` : null,
     chips: { names: summary.operators, more: 0 },
-    rows: [`${summary.legs}, ${summary.changes.toLowerCase()}`],
+    rows: [`${summary.legs}, ${summary.changes}`],
   };
 }
 
