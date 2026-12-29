@@ -3,7 +3,7 @@ import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
 import { RepeatJourneyDialog } from './RepeatJourneyDialog';
 import type { JourneyRepeat, RegularPlanOption } from '@/lib/types';
-import { testPublicId } from '@/test/apiDefaults';
+import { testLegId, testPublicId } from '@/test/apiDefaults';
 
 const pushMock = vi.fn();
 const refreshMock = vi.fn();
@@ -95,6 +95,8 @@ function open(
   return onClose;
 }
 
+const CHANGED = 'This journey has changed since we found these trains. Find trains again before you move it.';
+
 describe('RepeatJourneyDialog', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn());
@@ -176,8 +178,7 @@ describe('RepeatJourneyDialog', () => {
       vi.mocked(fetch)
         .mockReturnValueOnce(respond(200, repeat()))
         .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-        .mockReturnValueOnce(created())
-        .mockReturnValueOnce(respond(200, {}));
+        .mockReturnValueOnce(created());
       open();
       await press();
       await screen.findByText("Couldn't track this journey. Try again.");
@@ -218,22 +219,81 @@ describe('RepeatJourneyDialog', () => {
       expect(keys()[1]).not.toBe(keys()[0]);
     });
 
-    it('says when the journey it made has been deleted, and can make a new one', async () => {
+    it('keeps the key of each option, whichever is tried between', async () => {
+      const other = async () => fireEvent.click(await screen.findByRole('button', { name: /the 08:00/ }));
       vi.mocked(fetch)
         .mockReturnValueOnce(respond(200, repeat()))
-        .mockReturnValueOnce(respond(503, ''))
-        .mockReturnValueOnce(created())
-        .mockReturnValueOnce(respond(404, 'no journey with that id'))
-        .mockReturnValueOnce(created());
+        .mockImplementation(() => respond(503, ''));
       open();
-      await press();
-      await screen.findByText("Couldn't track this journey. Try again.");
-      await press();
-      await screen.findByText(/^It was saved earlier, and that journey has been deleted since\./);
-      expect(pushMock).not.toHaveBeenCalled();
-      await press();
-      await waitFor(() => expect(pushMock).toHaveBeenCalledOnce());
-      expect(keys()[2]).not.toBe(keys()[0]);
+      for (const [index, choose] of [press, other, press].entries()) {
+        await choose();
+        await waitFor(() => expect(keys()).toHaveLength(index + 1));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Find trains' })).toBeEnabled());
+      }
+      expect(keys()[1]).not.toBe(keys()[0]);
+      expect(keys()[2]).toBe(keys()[0]);
+    });
+  });
+
+  describe('a move that is tried again', () => {
+    /** The keys of moves to `options`, each answered by a 503. */
+    async function keysOfMoves(...options: RegExp[]) {
+      const moves = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/Journeys/9/move');
+      vi.mocked(fetch)
+        .mockReturnValueOnce(respond(200, repeat()))
+        .mockImplementation(() => respond(503, ''));
+      open('move', null, '2099-08-05');
+      for (const [index, name] of options.entries()) {
+        fireEvent.click(await screen.findByRole('button', { name }));
+        await waitFor(() => expect(moves()).toHaveLength(index + 1));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Find trains' })).toBeEnabled());
+      }
+      return moves().map(([, init]) => (init?.headers as Record<string, string>)['Idempotency-Key']);
+    }
+
+    it('keeps its key', async () => {
+      const [first, second] = await keysOfMoves(/the 07:30/, /the 07:30/);
+      expect(first).toMatch(/\S{8,}/);
+      expect(second).toBe(first);
+    });
+
+    /** A move whose first answer was lost, tried again; the journey then has
+     * the legs `now`. */
+    async function retry(now: number[]) {
+      const moved = { journeyId: 9, revisionNo: 1, newLegIds: [3], newLegPublicIds: [testLegId(3)] };
+      vi.mocked(fetch)
+        .mockReturnValueOnce(respond(200, repeat({ alternatives: [] })))
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockReturnValueOnce(respond(200, { ...moved, undoRevisionNo: null }))
+        .mockReturnValueOnce(respond(200, { legs: now.map((id) => ({ publicId: testLegId(id) })) }));
+      const onClose = open('move', null, '2099-08-05');
+      fireEvent.click(await screen.findByRole('button', { name: /^Move to these trains/ }));
+      await screen.findByText("Couldn't move this journey. Try again.");
+      fireEvent.click(screen.getByRole('button', { name: /^Move to these trains/ }));
+      await waitFor(() => expect(refreshMock).toHaveBeenCalledOnce());
+      expect(fetch).toHaveBeenLastCalledWith('/api/Journeys/9');
+      return onClose;
+    }
+
+    it('closes when the journey has those trains', async () => {
+      expect(await retry([3])).toHaveBeenCalledOnce();
+    });
+
+    it('says so when the journey was moved elsewhere in between', async () => {
+      expect(await retry([7])).not.toHaveBeenCalled();
+      expect(screen.getByText(CHANGED)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Move to these trains/ })).not.toBeInTheDocument();
+      vi.mocked(fetch).mockReturnValueOnce(respond(200, repeat()));
+      fireEvent.click(screen.getByRole('button', { name: 'Find trains' }));
+      expect(await screen.findAllByRole('button', { name: /^Move to these trains/ })).toHaveLength(2);
+      expect(screen.queryByText(CHANGED)).not.toBeInTheDocument();
+    });
+
+    // The first move answered again would hide that the journey was moved to
+    // the other since.
+    it('has a new key after a move to another option', async () => {
+      const [first, , third] = await keysOfMoves(/the 07:30/, /the 08:00/, /the 07:30/);
+      expect(third).not.toBe(first);
     });
   });
 

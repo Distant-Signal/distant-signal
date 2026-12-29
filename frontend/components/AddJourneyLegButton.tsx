@@ -23,6 +23,7 @@ import {
 } from './UntrackedLegFields';
 import type { NewJourneyLegRequest, AddJourneyLegResponse } from '@/lib/types';
 import { describeFailure, failureFromResponse } from '@/lib/failure';
+import { postSave, type LastSave } from '@/lib/saveAttempt';
 import { railCrsForStop, searchStations } from '@/lib/suggestions';
 import { resolveStationCode } from '@/lib/suggestionAutocomplete';
 import { StationField } from './StationField';
@@ -206,6 +207,7 @@ export function AddJourneyLegButton({
   const [untrackedDraft, setUntrackedDraft] = useState<UntrackedLegDraft>(() => newUntrackedLegDraft({ date: '' }));
   const [legFilters, setLegFilters] = useState<LegFilters>(NO_LEG_FILTERS);
   const [submitting, setSubmitting] = useState(false);
+  const lastSave = useRef<LastSave['current']>(null);
   const [error, setError] = useState<string | null>(null);
   const needsLoginState = useNeedsLogin();
   // Set while the previous leg's station is being looked up, before the
@@ -368,11 +370,7 @@ export function AddJourneyLegButton({
     needsLoginState.reset();
     try {
       const query = beforeLegId === null ? '' : `?before=${beforeLegId}`;
-      const response = await fetch(`/api/Journeys/${journeyId}/legs${query}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
+      const response = await postSave(lastSave, `/api/Journeys/${journeyId}/legs${query}`, body);
       if (!response.ok) {
         if (response.status === 401) {
           needsLoginState.markNeedsLogin();
@@ -387,6 +385,7 @@ export function AddJourneyLegButton({
       // `router.refresh()` re-pull `GET /Journeys/{id}` server-side, same
       // convention as `AddTrainToGroupButton.tsx`.
       const result = (await response.json()) as AddJourneyLegResponse;
+      lastSave.current = null;
       // Usage counts (DS-190): which advanced options a window leg was
       // added with, their kinds only, as `/trains` counts its searches.
       if (body.mode === 'window') {

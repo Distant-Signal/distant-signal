@@ -1011,47 +1011,6 @@ describe('PlanTripFlow', () => {
     });
   });
 
-  describe('a retry answered with a journey deleted since', () => {
-    /** A save whose answer is lost, then a retry that succeeds, whose journey
-     * answers `lookup`. */
-    async function retryAfterLost(lookup: Response | Error) {
-      const { fetchMock, onCreated } = await pickOnlyRoute(tubePlan);
-      const saved = { ok: true, json: () => Promise.resolve({ journeyPublicId: 'j_1', legs: [] }) };
-      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(saved);
-      if (lookup instanceof Error) fetchMock.mockRejectedValueOnce(lookup);
-      else fetchMock.mockResolvedValueOnce(lookup);
-      fireEvent.click(screen.getByRole('button', { name: 'Save this journey' }));
-      await screen.findByText("Couldn't save this journey. Try again.");
-      fireEvent.click(screen.getByRole('button', { name: 'Save this journey' }));
-      await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith('/api/Journeys/j_1'));
-      return { fetchMock, onCreated, saved };
-    }
-
-    it('says so, and saves it again with a new key', async () => {
-      const { fetchMock, onCreated, saved } = await retryAfterLost(new Response('', { status: 404 }));
-      expect(await screen.findByRole('alert', { name: "Couldn't save this journey" })).toHaveTextContent(
-        'It was saved earlier, and that journey has been deleted since. Press "Save this journey" to save it again.',
-      );
-      expect(onCreated).not.toHaveBeenCalled();
-      fetchMock.mockResolvedValueOnce(saved);
-      fireEvent.click(screen.getByRole('button', { name: 'Save this journey' }));
-      await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
-      const keys = fetchMock.mock.calls
-        .filter(([url]) => url === '/api/Journeys/itinerary')
-        .map((call) => ((call[1] as RequestInit).headers as Record<string, string>)['Idempotency-Key']);
-      expect(keys[1]).toBe(keys[0]);
-      expect(keys[2]).not.toBe(keys[0]);
-    });
-
-    it.each([
-      ['is there', new Response('{}', { status: 200 })],
-      ["can't be looked up", new TypeError('Failed to fetch')],
-    ])('takes it as saved when the journey %s', async (_name, lookup) => {
-      const { onCreated } = await retryAfterLost(lookup);
-      await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
-    });
-  });
-
   /** The keys of the saves sent when each press gets the next of `answers`. */
   async function keysOfPresses(...answers: (number | 'lost')[]) {
     const { fetchMock } = await pickOnlyRoute(tubePlan);

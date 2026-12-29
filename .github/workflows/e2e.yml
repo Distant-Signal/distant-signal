@@ -188,10 +188,13 @@ jobs:
       # 2026-12-28), off by default there. The specs read it too: /plan's
       # requests differ, and its results don't.
       TRIP_PLAN_DEPARTURES: ${{ inputs.departures-search && 'true' || 'false' }}
-      # Every test plans from one address, so together they pass what the api
-      # lets one visitor ask for (10 at once, 20 a minute).
+      # Every test plans and saves from one address, so together they pass what
+      # the api lets one visitor ask for (10 plans at once, 20 a minute; 60
+      # writes at once, 120 a minute).
       API_RATE_LIMIT_TRIP_PLAN_PER_MINUTE: "600"
       API_RATE_LIMIT_TRIP_PLAN_BURST: "100"
+      API_RATE_LIMIT_PUBLIC_WRITE_PER_MINUTE: "1200"
+      API_RATE_LIMIT_PUBLIC_WRITE_BURST: "300"
 
     steps:
       - name: Checkout repository
@@ -325,7 +328,8 @@ jobs:
             REGULAR_JOURNEY_RECURRENCE_ENABLED REGULAR_JOURNEY_DAY_OVERRIDES_ENABLED
             CALENDAR_FEED_ENABLED RECENTLY_DELETED_ENABLED STATION_BOARD_ENABLED
             TRIP_PLAN_DEPARTURES API_RATE_LIMIT_TRIP_PLAN_PER_MINUTE
-            API_RATE_LIMIT_TRIP_PLAN_BURST)
+            API_RATE_LIMIT_TRIP_PLAN_BURST API_RATE_LIMIT_PUBLIC_WRITE_PER_MINUTE
+            API_RATE_LIMIT_PUBLIC_WRITE_BURST)
           # Passed only when the matrix sets it: an empty value is not "unset".
           if [[ -n "${API_SERVE_NUMERIC_IDS}" ]]; then names+=(API_SERVE_NUMERIC_IDS); fi
           args=()

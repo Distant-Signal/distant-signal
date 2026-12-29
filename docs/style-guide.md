@@ -1018,6 +1018,12 @@ hours the api remembers the key (`lib/saveAttempt.ts`). The options for how to
 start a journey are disabled during a save, as switching would lose it, and say
 so to screen readers.
 
+Every form that saves a journey, a leg or a regular journey, moves a journey or
+takes another train sends a key too (`postSave`). The same press again after a
+lost answer or a 503 keeps it, so nothing is saved twice; once there is an
+answer, or anything in the form or the journey it saves is changed, the next
+save has a new one.
+
 With no time there is one route, in the same card, as there is before 03:00 from
 the older search. Compare options, and a trip with stops to call
 at, use `ItineraryOption`, which shows its legs from the start.
@@ -1096,7 +1102,10 @@ regular journey"."
   this route"; the h3 is then "Routes", not "Trains". When nothing leaves
   soon enough, the later ways are offered under "Leaving later" ("Nothing
   suitable leaves soon enough after 23:30. These leave later."). "There's no
-  way to make this journey that day" is only for an empty list.
+  way to make this journey that day" is only for an empty list. A move replaces
+  every leg, so when the journey is changed elsewhere with the dialog open, a
+  yellow alert takes the trains' place: "This journey has changed since we
+  found these trains. Find trains again before you move it."
 - **Ticket details on a leg** (`LegTicketDetails`, `lib/legTicket.ts`): a
   ticket is no longer a thing of its own but a few optional details on
   each of the owner's train legs, beside its Delay Repay estimate

@@ -23,7 +23,7 @@ describe('SaveAsTemplateButton', () => {
   });
 
   it('opens the modal on click and closes it', async () => {
-    renderWithMantine(<SaveAsTemplateButton journeyId={testPublicId(7)} />);
+    renderWithMantine(<SaveAsTemplateButton journeyId={testPublicId(7)} legs={[]} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Make this a regular journey' }));
     expect(await screen.findByRole('dialog', { name: 'Make this a regular journey' })).toBeInTheDocument();
@@ -39,7 +39,7 @@ describe('SaveAsTemplateButton', () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ templateId: 99 }), { status: 200 }));
 
-    renderWithMantine(<SaveAsTemplateButton journeyId={testPublicId(7)} />);
+    renderWithMantine(<SaveAsTemplateButton journeyId={testPublicId(7)} legs={[]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Make this a regular journey' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save regular journey' }));
 
@@ -58,7 +58,7 @@ describe('SaveAsTemplateButton', () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ templateId: 99 }), { status: 200 }));
 
-    renderWithMantine(<SaveAsTemplateButton journeyId={testPublicId(7)} />);
+    renderWithMantine(<SaveAsTemplateButton journeyId={testPublicId(7)} legs={[]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Make this a regular journey' }));
     fireEvent.change(await screen.findByLabelText('Name (optional)'), {
       target: { value: '  Weekday commute  ' },
@@ -80,7 +80,7 @@ describe('SaveAsTemplateButton', () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockResolvedValue(new Response('unauthorized', { status: 401 }));
 
-    renderWithMantine(<SaveAsTemplateButton journeyId={testPublicId(7)} />);
+    renderWithMantine(<SaveAsTemplateButton journeyId={testPublicId(7)} legs={[]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Make this a regular journey' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save regular journey' }));
 
@@ -93,7 +93,7 @@ describe('SaveAsTemplateButton', () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockResolvedValue(new Response('Something went wrong', { status: 500 }));
 
-    renderWithMantine(<SaveAsTemplateButton journeyId={testPublicId(7)} />);
+    renderWithMantine(<SaveAsTemplateButton journeyId={testPublicId(7)} legs={[]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Make this a regular journey' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save regular journey' }));
 
@@ -106,7 +106,7 @@ describe('SaveAsTemplateButton', () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ templateId: 123 }), { status: 200 }));
 
-    renderWithMantine(<SaveAsTemplateButton journeyId={testPublicId(7)} />);
+    renderWithMantine(<SaveAsTemplateButton journeyId={testPublicId(7)} legs={[]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Make this a regular journey' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save regular journey' }));
 

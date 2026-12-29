@@ -408,8 +408,8 @@ async function proxyUpstream(req: NextRequest, path: string[]): Promise<NextResp
       headers[name] = value;
     }
   }
-  // The browser's `Idempotency-Key` (the itinerary save, a replan accept or
-  // a leg replace): the api answers a retry with the first response only if
+  // The browser's `Idempotency-Key` (saving, moving or changing a
+  // journey, `lib/saveAttempt.ts`): the api answers a retry with the first response only if
   // it sees the key. Only a sane one goes on (1 to 128 visible ASCII
   // characters, as the api's own check but tighter); anything else is
   // dropped, as the proxy forwards no other free-form header.
