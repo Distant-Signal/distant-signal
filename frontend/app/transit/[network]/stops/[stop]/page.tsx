@@ -12,10 +12,12 @@ import { StopRailLinks } from '@/components/TransitRailLinks';
 import { TransitStopBoard } from '@/components/TransitStopBoard';
 import { getTransitDepartures, getTransitNetwork, getTransitNetworks, getTransitStop } from '@/lib/api';
 import { formatDate } from '@/lib/dateFormat';
+import { addCalendarDays, londonToday } from '@/lib/londonWallClock';
 import { pageMetadata, previewImageAlt } from '@/lib/pageMetadata';
 import { transitStopPreviewCard, transitStopPreviewImage } from '@/lib/transitPreview';
-import { localLineId, orNotFound, TRANSIT_ID, TRANSIT_STOP_ID } from '@/lib/transit';
+import { departureClock, localLineId, orNotFound, TRANSIT_ID, TRANSIT_STOP_ID } from '@/lib/transit';
 import { tflStopIdOf } from '@/lib/transitStops';
+import type { TransitDeparture } from '@/lib/types';
 
 interface Params {
   params: Promise<{ network: string; stop: string }>;
@@ -31,11 +33,24 @@ function single(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-/** The day after `date` (`YYYY-MM-DD`). */
-function nextDay(date: string): string {
-  const day = new Date(`${date}T12:00:00Z`);
-  day.setUTCDate(day.getUTCDate() + 1);
-  return day.toISOString().slice(0, 10);
+/** Whether a departure is one of the last of the evening before: between
+ * midnight and 04:00, when no day's first trams have started. */
+function isNight(departure: TransitDeparture): boolean {
+  return departureClock(departure.scheduledDeparture) < '04:00';
+}
+
+/** The trams after midnight at the end of `date`'s evening, with the
+ * address of the rest when there is more than a page of them. An extra: a
+ * failure leaves them out. */
+async function loadNight(network: string, stop: string, date: string) {
+  try {
+    const board = await getTransitDepartures(network, stop, { date });
+    const departures = board.departures.filter(isNight);
+    const all = departures.length < board.departures.length;
+    return { date, departures, nextCursor: all ? null : board.nextCursor };
+  } catch {
+    return null;
+  }
 }
 
 async function load(network: string, stop: string) {
@@ -88,9 +103,25 @@ export default async function TransitStopPage({ params, searchParams }: Params &
   );
   const lineNames = new Map(detail.lines.map((line) => [line.id, line]));
   const base = `/transit/${network}/stops/${stop}`;
-  const laterHref = board.nextCursor
-    ? `${base}?${new URLSearchParams({ date: board.date, cursor: board.nextCursor }).toString()}`
-    : null;
+  const nextDay = addCalendarDays(board.date, 1);
+  // The day's own trams are none (what the night before left aside): on a
+  // day asked for, its first page has nothing else; today, whose board
+  // starts from now, has no first and last either.
+  const isToday = !date || date === londonToday();
+  const missing =
+    !cursor &&
+    !board.outsideHorizon &&
+    !board.nextCursor &&
+    board.departures.every(isNight) &&
+    (!isToday || stopDetail.firstLast.length === 0);
+  // The end of the day's list is not the end of the evening's trams.
+  const night = board.nextCursor || board.outsideHorizon || missing ? null : await loadNight(network, stop, nextDay);
+  const later = board.nextCursor
+    ? { date: board.date, cursor: board.nextCursor }
+    : night?.nextCursor
+      ? { date: night.date, cursor: night.nextCursor }
+      : null;
+  const laterHref = later ? `${base}?${new URLSearchParams(later).toString()}` : null;
 
   return (
     <Stack p="lg" gap="lg">
@@ -120,9 +151,14 @@ export default async function TransitStopPage({ params, searchParams }: Params &
       <Stack gap="sm" id="departures">
         <SectionTitle>Departures</SectionTitle>
         <Text size="sm">{formatDate(board.date)}</Text>
-        <TransitStopBoard board={board} laterHref={laterHref} />
+        <TransitStopBoard
+          board={board}
+          laterHref={laterHref}
+          night={night}
+          missing={missing ? { networkName: detail.name } : null}
+        />
         <Group>
-          <TextLink href={`${base}?date=${nextDay(board.date)}`}>Next day</TextLink>
+          <TextLink href={`${base}?date=${nextDay}`}>Next day</TextLink>
         </Group>
       </Stack>
 

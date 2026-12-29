@@ -4,6 +4,7 @@ import { renderWithMantine } from '@/test/render';
 import { BOARD, LIFT, NETWORK, STOP } from '@/test/transitFixtures';
 import * as api from '@/lib/api';
 import { ApiNotFoundError } from '@/lib/api';
+import type { TransitStopFirstLast } from '@/lib/types';
 import TransitStopPage from './page';
 
 vi.mock('@/lib/api', async () => {
@@ -49,6 +50,10 @@ describe('/transit/tfl/stops/[stop]', () => {
     );
   });
 });
+
+const FIRST_LAST: TransitStopFirstLast[] = [
+  { line: NETWORK.lines[0]!, direction: 'outbound', towards: 'Eccles', first: '05:58', last: '00:20' },
+];
 
 describe('/transit/[network]/stops/[stop]', () => {
   beforeEach(() => {
@@ -131,6 +136,7 @@ describe('/transit/[network]/stops/[stop]', () => {
   });
 
   it('says when the board is empty or the date is outside the timetable', async () => {
+    vi.mocked(api.getTransitStop).mockResolvedValue({ ...STOP, firstLast: FIRST_LAST });
     vi.mocked(api.getTransitDepartures).mockResolvedValue({ ...BOARD, departures: [], nextCursor: null });
     await render();
     expect(screen.getByText('No more scheduled departures this day.')).toBeTruthy();
@@ -144,6 +150,90 @@ describe('/transit/[network]/stops/[stop]', () => {
     });
     await render();
     expect(screen.getByText("The timetable for this date isn't published yet.")).toBeTruthy();
+  });
+
+  describe('the end of the day', () => {
+    beforeEach(() => {
+      vi.mocked(api.getTransitStop).mockResolvedValue({ ...STOP, firstLast: FIRST_LAST });
+    });
+
+    const late = (tripId: string, at: string) => ({ ...BOARD.departures[0]!, tripId, scheduledDeparture: at });
+    const LAST = {
+      ...BOARD,
+      date: '2027-01-09',
+      departures: [late('T1', '2027-01-09T23:56:00+00:00')],
+      nextCursor: null,
+    };
+    const NEXT = {
+      ...BOARD,
+      date: '2027-01-10',
+      departures: [
+        late('T2', '2027-01-10T00:11:00+00:00'),
+        late('T3', '2027-01-10T01:19:00+00:00'),
+        late('T4', '2027-01-10T06:02:00+00:00'),
+      ],
+      nextCursor: null,
+    };
+
+    it("goes on past midnight with the night's last trams, under the next date", async () => {
+      vi.mocked(api.getTransitDepartures).mockResolvedValueOnce(LAST).mockResolvedValueOnce(NEXT);
+      await render();
+      expect(api.getTransitDepartures).toHaveBeenLastCalledWith('metrolink', '9400ZZMAPIC', { date: '2027-01-10' });
+      const night = within(screen.getByRole('list', { name: 'Scheduled departures after midnight' }));
+      expect(night.getAllByRole('listitem').map((row) => row.textContent.slice(0, 5))).toEqual(['00:11', '01:19']);
+      expect(screen.getByRole('heading', { level: 3, name: 'After midnight, 10 Jan 2027' })).toBeTruthy();
+      expect(within(screen.getByRole('list', { name: 'Scheduled departures' })).getAllByRole('listitem')).toHaveLength(
+        1,
+      );
+    });
+
+    it('says nothing of midnight while the day has more to page, or when no tram runs after it', async () => {
+      vi.mocked(api.getTransitDepartures).mockClear();
+      await render();
+      expect(api.getTransitDepartures).toHaveBeenCalledTimes(1);
+      cleanup();
+      vi.mocked(api.getTransitDepartures)
+        .mockResolvedValueOnce(LAST)
+        .mockResolvedValueOnce({ ...NEXT, departures: NEXT.departures.slice(2) });
+      await render();
+      expect(screen.queryByText(/After midnight/)).toBeNull();
+    });
+
+    it('still shows the day when the next one fails to load', async () => {
+      vi.mocked(api.getTransitDepartures).mockResolvedValueOnce(LAST).mockRejectedValueOnce(new Error('500'));
+      await render();
+      expect(screen.getByRole('list', { name: 'Scheduled departures' })).toBeTruthy();
+      expect(screen.queryByText(/After midnight/)).toBeNull();
+    });
+  });
+
+  it('does not call a day the timetable leaves out one with no more trams', async () => {
+    vi.mocked(api.getTransitDepartures).mockResolvedValue({ ...BOARD, departures: [], nextCursor: null });
+    await render({ date: '2027-01-02' });
+    expect(
+      screen.getByText(
+        'The timetable lists no departures from this stop on this day. It can miss days when trams do run, so check with Manchester Metrolink before you travel.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText('No more scheduled departures this day.')).toBeNull();
+    // Today, with no first or last tram either.
+    cleanup();
+    await render();
+    expect(screen.getByText(/^The timetable lists no departures from this stop on this day\./)).toBeTruthy();
+    // The evening before's last trams are not the day's own.
+    cleanup();
+    vi.mocked(api.getTransitDepartures).mockResolvedValue({
+      ...BOARD,
+      departures: [{ ...BOARD.departures[0]!, scheduledDeparture: '2027-01-02T00:20:00+00:00' }],
+      nextCursor: null,
+    });
+    await render({ date: '2027-01-02' });
+    expect(screen.getByText(/^The timetable lists no other departures from this stop on this day\./)).toBeTruthy();
+    vi.mocked(api.getTransitDepartures).mockResolvedValue({ ...BOARD, departures: [], nextCursor: null });
+    // Past the last page of a day that had some.
+    cleanup();
+    await render({ date: '2027-01-02', cursor: '85000.T9.9400ZZMAPIC1' });
+    expect(screen.getByText('No more scheduled departures this day.')).toBeTruthy();
   });
 
   it('is not found for an unknown or malformed stop', async () => {
