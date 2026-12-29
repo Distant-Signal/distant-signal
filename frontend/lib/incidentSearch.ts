@@ -1,5 +1,6 @@
 import type { CauseFilter } from '@/lib/incidentCause';
 import { nowInLondon } from '@/lib/londonWallClock';
+import { lineForUrl } from '@/lib/savedLines';
 import type { IncidentSummary } from '@/lib/types';
 
 /** The incident archive's filter state and row text, for
@@ -97,7 +98,22 @@ export type IncidentResults =
       /** With a cause filter, how many incidents match the others but have no
        * known cause (first page only). */
       withoutCause: number | null;
+      /** In place of `total`, when a search by a custom line stopped before
+       * the end of the archive: there are this many or more. */
+      totalAtLeast: number | null;
+      /** The last page fetched had no rows. With a `nextCursor`, that is a
+       * search that stopped before the end of the archive, not the end. */
+      lastPageEmpty: boolean;
+      /** How many rows the last "Load more" brought, or `null` before one. */
+      loadedMore: number | null;
     }
+  /** The custom line searched for isn't one the visitor may use. */
+  | 'no-line'
+  /** The visitor's custom lines couldn't be loaded, so there is no telling
+   * whether the one in the link is theirs. */
+  | 'no-lines'
+  /** The api had no room for the search just now (a 503). */
+  | 'busy'
   | 'error'
   | null;
 
@@ -160,7 +176,11 @@ export function incidentSearchParams(
   return params;
 }
 
-/** The URL for `filters`. A preset period is written as `period` (none
+/** The longest `q` the api takes (`MAX_INCIDENT_SEARCH_QUERY_CHARS`). */
+export const MAX_INCIDENT_QUERY_LENGTH = 200;
+
+/** The URL for `filters`. A custom line is written as its `savedLineKey`,
+ * never its id, which has its name in it. A preset period is written as `period` (none
  * for the 30-day default), not as dates, so a shared link to "the last 7
  * days" stays the last 7 days. Custom dates are written as `from`/`to`
  * London days, with `period=custom` when there is no lower bound: a URL
@@ -172,6 +192,7 @@ export function incidentUrlParams(
   dayEndIso: (day: string) => string,
 ): URLSearchParams {
   const params = incidentSearchParams(filters, dayStartIso, dayEndIso);
+  if (filters.lineId) params.set('line', lineForUrl(filters.lineId));
   if (filters.preset !== null) {
     params.delete('from');
     params.delete('to');
@@ -222,14 +243,18 @@ export function activeIncidentFilterCount(filters: IncidentFilters): number {
 }
 
 /** The browser tab title for a filtered archive, or `null` for the default
- * view: the line, then operators by name, then the search in quotes. */
+ * view: the line, then operators by name, then the search in quotes. A
+ * custom line isn't named: a title ends up in browser history and on shared
+ * screens. */
 export function incidentsTitle(
   filters: Pick<IncidentFilters, 'query' | 'operators' | 'lineId'>,
   lineNamesById: ReadonlyMap<string, string>,
   tocNamesByCode: ReadonlyMap<string, string>,
+  isCustomLine = false,
 ): string | null {
   const parts: string[] = [];
-  if (filters.lineId) parts.push(lineNamesById.get(filters.lineId) ?? filters.lineId);
+  if (isCustomLine) parts.push('a custom line');
+  else if (filters.lineId) parts.push(lineNamesById.get(filters.lineId) ?? filters.lineId);
   const [onlyOperator] = filters.operators;
   if (filters.operators.length > 1) parts.push(`${filters.operators.length} operators`);
   else if (onlyOperator) parts.push(tocNamesByCode.get(onlyOperator) ?? onlyOperator);

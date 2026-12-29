@@ -27,6 +27,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { ShareButton } from '@/components/ShareButton';
 import { TextLink } from '@/components/TextLink';
 import { worstStatus } from '@/lib/severity';
+import { savedLineKey } from '@/lib/savedLines';
 import { resolveHalfHourlyRange } from '@/lib/history';
 import { londonDayKey } from '@/lib/dateFormat';
 import { parseLinePageParams } from '@/lib/lineTrains';
@@ -566,6 +567,11 @@ export default async function LineDetailPage({
         <TextLink href={`/lines/${id}/history`} underline="always">
           View history
         </TextLink>
+        {customLine !== null && (
+          <TextLink href={`/incidents?line=${savedLineKey(customLine.id)}`} underline="always">
+            Past incidents
+          </TextLink>
+        )}
         {feedPath !== null && <FeedLink href={feedPath} label={`${name} status changes and incidents`} />}
       </Group>
       {/* The status section proper. Everything above and below it -- name,

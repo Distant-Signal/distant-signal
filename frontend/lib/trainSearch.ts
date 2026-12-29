@@ -339,6 +339,8 @@ export type TrainSearchResults =
       nextCursor: string | null;
       date: string;
       loadMoreFailed: boolean;
+      /** How many rows the last "Load more" brought, or `null` before one. */
+      loadedMore: number | null;
       provisional: boolean;
     }
   | 'unpublished'
@@ -355,6 +357,7 @@ export function hasRows(results: TrainSearchResults): results is {
   nextCursor: string | null;
   date: string;
   loadMoreFailed: boolean;
+  loadedMore: number | null;
   provisional: boolean;
 } {
   return results !== null && results !== 'error' && results !== 'unpublished';

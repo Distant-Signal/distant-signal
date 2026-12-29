@@ -1,6 +1,7 @@
 import { Alert, Group, Stack, Text } from '@mantine/core';
+import { GatedButton } from './GatedButton';
 import { IncidentStateBadge } from './IncidentStateBadge';
-import { LoadMoreControl } from './LoadMoreControl';
+import { LoadMoreControl, rowsLoaded } from './LoadMoreControl';
 import { StateBadge } from './StateBadge';
 import { TextLink } from './TextLink';
 import { LoadingText } from '@/components/LoadingText';
@@ -16,6 +17,8 @@ export function IncidentResults({
   pending = false,
   loadingMore,
   onLoadMore: handleLoadMore,
+  onRetry: handleRetry,
+  loggedIn = null,
   tocNamesByCode,
   lineNamesById,
 }: {
@@ -25,6 +28,10 @@ export function IncidentResults({
   pending?: boolean;
   loadingMore: boolean;
   onLoadMore: () => void;
+  /** Runs the same search again. */
+  onRetry: () => void;
+  /** `null` when it isn't known. */
+  loggedIn?: boolean | null;
   tocNamesByCode: ReadonlyMap<string, string>;
   lineNamesById: ReadonlyMap<string, string>;
 }) {
@@ -45,7 +52,36 @@ export function IncidentResults({
       </Alert>
     );
   }
-  if (results.rows.length === 0) {
+  if (results === 'busy' || results === 'no-lines') {
+    // Not `role="alert"`: the form's live region says it, each time a retry
+    // comes to the same end, when nothing here changes.
+    return (
+      <Alert
+        color="yellow"
+        role="group"
+        title={results === 'busy' ? "Couldn't search incidents just now" : "Couldn't load your custom lines"}
+      >
+        <Stack gap="xs" align="flex-start">
+          {results === 'busy'
+            ? 'Too many searches may be running at once. Try again in a moment.'
+            : 'Try again in a moment.'}
+          <GatedButton size="xs" variant="default" onClick={handleRetry} busy={pending}>
+            Try again
+          </GatedButton>
+        </Stack>
+      </Alert>
+    );
+  }
+  if (results === 'no-line') {
+    // The same for a line that is somebody else's, was deleted or never was.
+    return (
+      <Alert color="yellow" title="Couldn't find that custom line">
+        It may have been deleted, or it may not be shared with you.
+        {loggedIn !== true && " If it's yours, log in to see it."} You can choose another line in Filters.
+      </Alert>
+    );
+  }
+  if (results.rows.length === 0 && results.nextCursor === null) {
     return (
       <Text size="sm" c="dimmed">
         No incidents match these filters.
@@ -159,6 +195,11 @@ export function IncidentResults({
                 {affectsSummary(row, tocNamesByCode, lineNamesById)}
               </Text>
             )}
+            {row.savedLineMatch === 'operator' && (
+              <Text size="xs" c="dimmed">
+                It doesn&apos;t name a place on this line, so it may not affect it.
+              </Text>
+            )}
           </Stack>
         ))}
       </Stack>
@@ -167,6 +208,13 @@ export function IncidentResults({
         loading={loadingMore}
         failed={results.loadMoreFailed}
         onLoadMore={handleLoadMore}
+        loadedMessage={rowsLoaded(results.loadedMore, { one: 'incident', other: 'incidents' })}
+        // A search by a custom line can stop before the end of the archive,
+        // with a page that has nothing on it yet.
+        {...(results.lastPageEmpty && {
+          moreLabel: 'Look further back',
+          moreMessage: `No ${results.rows.length === 0 ? '' : 'more '}matches so far. There are older incidents still to check.`,
+        })}
         endMessage="You've reached the end. No more incidents match these filters."
       />
     </>

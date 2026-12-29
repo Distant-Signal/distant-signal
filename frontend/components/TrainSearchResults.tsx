@@ -1,6 +1,6 @@
 import { Fragment, useId } from 'react';
 import { Alert, Text } from '@mantine/core';
-import { LoadMoreControl } from './LoadMoreControl';
+import { LoadMoreControl, rowsLoaded } from './LoadMoreControl';
 import { TrackEmptyState } from '@/components/TrackEmptyState';
 import { ProvisionalTimetableNote } from './ProvisionalTimetableNote';
 import { ServiceRow, ServiceRowList } from './ServiceRow';
@@ -258,6 +258,7 @@ export function TrainSearchResults({
         loading={loadingMore}
         failed={results.loadMoreFailed}
         onLoadMore={handleLoadMore}
+        loadedMessage={rowsLoaded(results.loadedMore, { one: 'train', other: 'trains' })}
         endMessage="You've reached the end. No more scheduled trains match those filters."
       />
     </>

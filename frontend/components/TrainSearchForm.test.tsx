@@ -337,6 +337,8 @@ describe('TrainSearchForm', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
       await screen.findByRole('link', { name: rowName('11:40', 'WAT') });
       expect(screen.getByText('Timetable may change')).toBeInTheDocument();
+      const added = PAGE_TWO.length;
+      expect(screen.getByText(`${added} more ${added === 1 ? 'train' : 'trains'} loaded.`)).toBeInTheDocument();
     });
 
     it.each([false, undefined])('shows no note when provisional is %s', async (provisional) => {

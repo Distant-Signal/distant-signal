@@ -1,3 +1,4 @@
+import { savedLineKey } from '@/lib/savedLines';
 import { describe, it, expect, beforeAll, vi, beforeEach } from 'vitest';
 import { act, cleanup, screen } from '@testing-library/react';
 import { TFL_NETWORK } from '@/test/transitFixtures';
@@ -215,6 +216,15 @@ describe('LineDetailPage Edit/Delete visibility', () => {
   // into gets the same full detail with `isOwner: false`, and must be shown
   // no mutation control -- both because the backend would 404 the attempt
   // and because offering them reads as "this line is yours".
+  it.each([true, false])('links a custom line to its past incidents, without its ID (isOwner: %s)', async (isOwner) => {
+    vi.mocked(api.getCustomLine).mockResolvedValue(customLine({ isOwner }));
+    await renderPage();
+    const link = await screen.findByRole('link', { name: 'Past incidents' });
+    expect(link).toHaveAttribute('href', `/incidents?line=${savedLineKey(customLine().id)}`);
+    expect(link.getAttribute('href')).not.toContain('commute');
+    await screen.findByText('Not enough sampled data yet for this line.');
+  });
+
   it('a custom line SHARED with the caller (isOwner: false) shows neither Edit nor Delete', async () => {
     vi.mocked(api.getCustomLine).mockResolvedValue(customLine({ isOwner: false }));
     await renderPage();

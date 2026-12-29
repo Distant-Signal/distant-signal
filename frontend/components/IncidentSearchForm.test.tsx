@@ -1,8 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { MantineProvider } from '@mantine/core';
+import { theme } from '@/lib/theme';
 import { renderWithMantine } from '@/test/render';
 import { IncidentSearchForm } from './IncidentSearchForm';
 import type { IncidentSearchResponse, LineSummary, Suggestion } from '@/lib/types';
+import { savedLineKey, type SavedLine, type SavedLinesLoad } from '@/lib/savedLines';
 import { INCIDENT_TIMING_DEFAULTS } from '@/test/apiDefaults';
 
 // Same rationale as `TrainSearchForm.test.tsx`'s identical mock: `DatePickerInput`'s
@@ -26,6 +30,13 @@ vi.mock('@mantine/dates', () => ({
   ),
 }));
 
+/** What `rerender` needs around it, as `renderWithMantine` puts it. */
+const inMantine = (ui: ReactNode) => (
+  <MantineProvider theme={theme} env="test">
+    {ui}
+  </MantineProvider>
+);
+
 const TEST_LINES: LineSummary[] = [
   { id: 'south-western', name: 'South Western Main Line', category: 'main', operators: ['SW'], source: 'catalogue' },
   { id: 'my-custom-line', name: 'My Custom Line', category: 'main', operators: ['SW'], source: 'custom' },
@@ -40,8 +51,9 @@ const TEST_TOCS: Suggestion[] = [
 // would be the server re-render this page must not trigger.
 const pushMock = vi.fn();
 const replaceMock = vi.fn();
+const refreshMock = vi.fn();
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: pushMock, replace: replaceMock }),
+  useRouter: () => ({ push: pushMock, replace: replaceMock, refresh: refreshMock }),
   usePathname: () => '/incidents',
   // `null`, as outside the app router: the form falls back to its props.
   useSearchParams: () => null,
@@ -54,6 +66,7 @@ beforeEach(() => {
   fetchMock.mockReset();
   pushMock.mockClear();
   replaceMock.mockClear();
+  refreshMock.mockClear();
   window.history.replaceState(null, '', '/incidents');
 });
 
@@ -62,13 +75,20 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-function okResponse(page: Omit<IncidentSearchResponse, 'withoutCause'> & { withoutCause?: number | null }) {
-  const body: IncidentSearchResponse = { withoutCause: null, ...page };
-  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) } as Response);
+type Body = Omit<IncidentSearchResponse, 'totalAtLeast' | 'withoutCause'> & Partial<IncidentSearchResponse>;
+
+function okResponse(body: Body) {
+  const json = { totalAtLeast: null, withoutCause: null, ...body } satisfies IncidentSearchResponse;
+  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(json) } as Response);
 }
 
 function errorResponse() {
   return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) } as Response);
+}
+
+/** A turned down or failed request, with the api's plain text. */
+function refused(status: number, text = '') {
+  return Promise.resolve({ ok: false, status, text: () => Promise.resolve(text) } as Response);
 }
 
 function requestUrl(call: number): URL {
@@ -109,6 +129,7 @@ function summary(
     firstSeenAt: '2026-08-30T09:00:00Z',
     fetchedAt: '2026-08-31T10:15:00Z',
     sourceRemovedAt: null,
+    savedLineMatch: null,
     ...overrides,
   };
 }
@@ -123,7 +144,7 @@ describe('IncidentSearchForm', () => {
     await searchSettled();
   });
 
-  it('excludes a custom line from the Line dropdown, offering only catalogue lines', async () => {
+  it('offers only catalogue lines, ungrouped, to a visitor with no custom lines', async () => {
     fetchMock.mockReturnValue(okResponse({ results: [], nextCursor: null, total: null }));
     renderWithMantine(<IncidentSearchForm lines={TEST_LINES} tocs={TEST_TOCS} />);
     openFilters();
@@ -133,7 +154,336 @@ describe('IncidentSearchForm', () => {
     fireEvent.click(screen.getByRole('combobox', { name: /^Line/ }));
     const optionText = screen.getAllByRole('option').map((o) => o.textContent);
     expect(optionText).toEqual(['South Western Main Line']);
+    expect(screen.queryByText('National Rail lines')).not.toBeInTheDocument();
     await searchSettled();
+  });
+
+  describe('custom lines', () => {
+    const OWN: SavedLine = {
+      id: 'custom-secret-commute-k3x9q2ab',
+      name: 'Secret commute',
+      sharedBy: null,
+      isOwn: true,
+      hasNoOperators: false,
+    };
+    const SHARED: SavedLine = {
+      id: 'custom-school-run-aaaa1111',
+      name: 'School run',
+      sharedBy: 'Alex',
+      isOwn: false,
+      hasNoOperators: false,
+    };
+    const LOADED: SavedLinesLoad = { own: [OWN], shared: [SHARED], loggedIn: true };
+    const FAILED: SavedLinesLoad = { own: null, shared: null, loggedIn: null };
+    const form = (props: Partial<Parameters<typeof IncidentSearchForm>[0]> = {}) => (
+      <IncidentSearchForm lines={TEST_LINES} savedLines={LOADED} tocs={TEST_TOCS} {...props} />
+    );
+    const render = (props: Parameters<typeof form>[0] = {}) => renderWithMantine(form(props));
+
+    it('are listed apart from the built-in lines, and shared ones say whose they are', async () => {
+      fetchMock.mockReturnValue(okResponse({ results: [], nextCursor: null, total: 0 }));
+      render();
+      openFilters();
+      fireEvent.click(screen.getByRole('combobox', { name: /^Line/ }));
+      expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+        'Secret commute',
+        'School run (Alex)',
+        'South Western Main Line',
+      ]);
+      for (const group of ['Your custom lines', 'Custom lines shared with you', 'National Rail lines']) {
+        expect(screen.getByText(group)).toBeInTheDocument();
+      }
+      await searchSettled();
+    });
+
+    it("are searched by id, and the link and the tab title don't name them", async () => {
+      fetchMock.mockReturnValue(
+        okResponse({
+          results: [
+            summary({ savedLineMatch: 'places' }),
+            summary({ incidentId: '2', summary: 'Disruption to some services', savedLineMatch: 'operator' }),
+          ],
+          nextCursor: null,
+          total: 2,
+        }),
+      );
+      render();
+      await searchSettled();
+      openFilters();
+      fireEvent.click(screen.getByRole('combobox', { name: /^Line/ }));
+      fireEvent.click(screen.getByRole('option', { name: 'Secret commute' }));
+      await waitFor(() => expect(lastRequestUrl().searchParams.get('line')).toBe(OWN.id));
+      await waitFor(() => expect(window.location.search).toMatch(/line=saved-[0-9a-f]{16}/));
+      expect(window.location.search).not.toMatch(/secret|commute/i);
+      expect(document.title).toMatch(/^Incidents: a custom line/);
+      expect(
+        screen.getByText(
+          'Incidents on your custom line Secret commute, matched by its stations and operators as they are now.',
+        ),
+      ).toBeInTheDocument();
+      expect(await screen.findAllByText("It doesn't name a place on this line, so it may not affect it.")).toHaveLength(
+        1,
+      );
+    });
+
+    it('are restored from a link', async () => {
+      fetchMock.mockReturnValue(okResponse({ results: [], nextCursor: null, total: 0 }));
+      render({ initialLine: savedLineKey(SHARED.id) });
+      await searchSettled();
+      expect(requestUrl(0).searchParams.get('line')).toBe(SHARED.id);
+      expect(screen.getByText(/^Incidents on School run, a custom line shared by Alex/)).toBeInTheDocument();
+    });
+
+    it("get one answer when they aren't the visitor's, with no request", async () => {
+      for (const initialLine of [savedLineKey('custom-theirs'), 'custom-theirs', 'custom-nobodys']) {
+        const { container, unmount } = render({ initialLine });
+        expect(screen.getByText("Couldn't find that custom line")).toBeInTheDocument();
+        expect(container.textContent).not.toMatch(/theirs|nobodys/);
+        unmount();
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('get the same answer when the api turns one down', async () => {
+      fetchMock.mockReturnValue(refused(400, 'unknown line'));
+      render({ initialLine: savedLineKey(SHARED.id) });
+      expect(await screen.findByText("Couldn't find that custom line")).toBeInTheDocument();
+    });
+
+    it('get the same answer when one goes between two pages', async () => {
+      fetchMock
+        .mockReturnValueOnce(okResponse({ results: [summary()], nextCursor: 'c1', total: 2 }))
+        .mockReturnValueOnce(refused(400, 'unknown line'));
+      render({ initialLine: savedLineKey(OWN.id) });
+      const more = await screen.findByRole('button', { name: 'Load more' });
+      more.focus();
+      fireEvent.click(more);
+      expect(await screen.findByText("Couldn't find that custom line")).toBeInTheDocument();
+      // The button that had the focus has gone.
+      expect(screen.getByRole('group', { name: 'Results' })).toHaveFocus();
+      expect(screen.queryByText(/Incidents on your custom line/)).not.toBeInTheDocument();
+    });
+
+    it("don't ask somebody who is logged in to log in", () => {
+      const initialLine = savedLineKey('custom-theirs');
+      const { unmount } = render({ initialLine });
+      expect(screen.getByText(/It may have been deleted/)).not.toHaveTextContent('log in');
+      unmount();
+      render({ initialLine, savedLines: { own: [], shared: [], loggedIn: false } });
+      expect(screen.getByText(/It may have been deleted/)).toHaveTextContent(
+        "If it's yours, log in to see it. You can",
+      );
+    });
+
+    it("aren't blamed for a search the api turned down for something else", async () => {
+      fetchMock.mockReturnValue(refused(400, 'q must be at most 200 characters'));
+      render({ initialLine: savedLineKey(OWN.id) });
+      expect(await screen.findByText('Search failed')).toBeInTheDocument();
+      expect(screen.queryByText("Couldn't find that custom line")).not.toBeInTheDocument();
+    });
+
+    it('never put their name in the address, even once the line has gone from the list', async () => {
+      fetchMock.mockReturnValue(okResponse({ results: [summary()], nextCursor: null, total: 1 }));
+      const { rerender } = render({ initialLine: savedLineKey(OWN.id) });
+      await searchSettled();
+      rerender(inMantine(form({ savedLines: { own: [], shared: [], loggedIn: false } })));
+      expect(screen.getByText("Couldn't find that custom line")).toBeInTheDocument();
+      fireEvent.change(screen.getByRole('textbox', { name: 'Find an incident' }), { target: { value: 'signal' } });
+      await waitFor(() => expect(window.location.search).toContain('q=signal'));
+      expect(window.location.search).toContain(`line=${savedLineKey(OWN.id)}`);
+      expect(window.location.search).not.toMatch(/custom-|secret|commute/i);
+
+      // Back in the list, it is searched by again.
+      rerender(inMantine(form()));
+      await waitFor(() => expect(lastRequestUrl().searchParams.get('q')).toBe('signal'));
+      expect(lastRequestUrl().searchParams.get('line')).toBe(OWN.id);
+    });
+
+    it("stay in use when a later load of them fails, and don't when they have gone", async () => {
+      fetchMock.mockReturnValue(okResponse({ results: [summary()], nextCursor: null, total: 1 }));
+      const { rerender } = render({ initialLine: savedLineKey(SHARED.id) });
+      expect(await screen.findByText('Signal failure at Woking')).toBeInTheDocument();
+      rerender(inMantine(form({ lines: null, savedLines: FAILED })));
+      expect(screen.getByText('Signal failure at Woking')).toBeInTheDocument();
+      expect(screen.getByText(/^Incidents on School run/)).toBeInTheDocument();
+      expect(screen.getByText(/South Western Main Line/)).toBeInTheDocument();
+      rerender(inMantine(form({ savedLines: { ...LOADED, shared: [] } })));
+      expect(screen.getByText("Couldn't find that custom line")).toBeInTheDocument();
+    });
+
+    it("say they couldn't be loaded, not found, and are matched to the link once they load", async () => {
+      fetchMock.mockReturnValue(okResponse({ results: [summary()], nextCursor: null, total: 1 }));
+      const { rerender } = render({ initialLine: savedLineKey(OWN.id), lines: null, savedLines: FAILED });
+      expect(screen.getByText("Couldn't load your custom lines")).toBeInTheDocument();
+      expect(screen.queryByText("Couldn't find that custom line")).not.toBeInTheDocument();
+      expect(screen.getAllByRole('status').map((el) => el.textContent)).toContain(
+        "Couldn't load your custom lines. Try again.",
+      );
+      const again = screen.getByRole('button', { name: 'Try again' });
+      again.focus();
+      fireEvent.click(again);
+      expect(refreshMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      // One of the two lists still missing: the line may be on that one.
+      rerender(inMantine(form({ savedLines: { own: [], shared: null, loggedIn: null } })));
+      expect(screen.getByText("Couldn't load your custom lines")).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Try again' })).toHaveFocus();
+
+      rerender(inMantine(form()));
+      expect(screen.getByRole('group', { name: 'Results' })).toHaveFocus();
+      expect(await screen.findByText('Signal failure at Woking')).toBeInTheDocument();
+      expect(requestUrl(0).searchParams.get('line')).toBe(OWN.id);
+    });
+
+    it('work with the cause filter, and say what it leaves out', async () => {
+      fetchMock.mockReturnValueOnce(okResponse({ results: [summary()], nextCursor: null, total: 1, withoutCause: 2 }));
+      const { unmount } = render({ initialLine: savedLineKey(OWN.id), initialCause: 'fire' });
+      const status = { ignore: '[role=status]' };
+      expect(await screen.findByText('1 incident matches. 2 others have no known cause.', status)).toBeInTheDocument();
+      expect(requestUrl(0).searchParams.get('line')).toBe(OWN.id);
+      expect(requestUrl(0).searchParams.get('cause')).toBe('fire');
+      unmount();
+
+      // Stopped early, so the ones with no known cause aren't all counted.
+      fetchMock.mockReturnValueOnce(
+        okResponse({ results: [summary()], nextCursor: 'c1', total: null, totalAtLeast: 8 }),
+      );
+      const early = render({ initialLine: savedLineKey(OWN.id), initialCause: 'fire' });
+      expect(
+        await screen.findByText('At least 8 incidents match. Others may have no known cause.', status),
+      ).toBeInTheDocument();
+      early.unmount();
+
+      // Asked for, so nothing is left out.
+      fetchMock.mockReturnValueOnce(
+        okResponse({ results: [summary()], nextCursor: 'c1', total: null, totalAtLeast: 8 }),
+      );
+      render({ initialLine: savedLineKey(OWN.id), initialCause: 'fire,none' });
+      expect(await screen.findByText('At least 8 incidents match.', status)).toBeInTheDocument();
+    });
+
+    it('can be searched again when the api was busy', async () => {
+      fetchMock
+        .mockReturnValueOnce(refused(503))
+        .mockReturnValueOnce(okResponse({ results: [summary()], nextCursor: 'c1', total: 2 }))
+        .mockReturnValueOnce(refused(503));
+      render({ initialLine: savedLineKey(OWN.id) });
+      expect(await screen.findByText("Couldn't search incidents just now")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(await screen.findByText('Signal failure at Woking')).toBeInTheDocument();
+      expect(requestUrl(1).search).toBe(requestUrl(0).search);
+
+      // A page that was turned away keeps the rows, and its own retry.
+      fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+      expect(await screen.findByText("Couldn't load more results. Try again.")).toBeInTheDocument();
+      expect(screen.getByText('Signal failure at Woking')).toBeInTheDocument();
+    });
+
+    it('say it again when a retry finds the api still busy, and move the focus once one works', async () => {
+      fetchMock
+        .mockReturnValueOnce(refused(503))
+        .mockReturnValueOnce(refused(503))
+        .mockReturnValueOnce(okResponse({ results: [summary()], nextCursor: null, total: 1 }));
+      render({ initialLine: savedLineKey(OWN.id) });
+      const said = () => screen.getAllByRole('status').map((el) => el.textContent);
+      const busy = "Couldn't search incidents just now. Try again in a moment.";
+      await waitFor(() => expect(said()).toContain(busy));
+      // Not also an alert, which would say it twice.
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      const again = screen.getByRole('button', { name: 'Try again' });
+      again.focus();
+      fireEvent.click(again);
+      expect(again).toHaveFocus();
+      expect(said()).toContain('Searching');
+      expect(said()).not.toContain(busy);
+      await waitFor(() => expect(said()).toContain(busy));
+      expect(again).toHaveFocus();
+
+      fireEvent.click(again);
+      expect(await screen.findByText('Signal failure at Woking')).toBeInTheDocument();
+      expect(screen.getByRole('group', { name: 'Results' })).toHaveFocus();
+    });
+
+    it("don't take the focus from a visitor who has moved on from a retry", async () => {
+      fetchMock
+        .mockReturnValueOnce(refused(503))
+        .mockReturnValueOnce(okResponse({ results: [summary()], nextCursor: null, total: 1 }));
+      render({ initialLine: savedLineKey(OWN.id) });
+      fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+      screen.getByRole('textbox', { name: 'Find an incident' }).focus();
+      expect(await screen.findByText('Signal failure at Woking')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Find an incident' })).toHaveFocus();
+    });
+
+    it('give the exact number once every page is in', async () => {
+      const page = (ids: string[], nextCursor: string | null, totalAtLeast: number | null) =>
+        okResponse({
+          results: ids.map((incidentId) => summary({ incidentId, summary: `Incident ${incidentId}` })),
+          nextCursor,
+          total: null,
+          totalAtLeast,
+        });
+      fetchMock.mockReturnValueOnce(page(['1', '2'], 'c1', 2)).mockReturnValueOnce(page(['3'], null, null));
+      render({ initialLine: savedLineKey(OWN.id), initialCause: 'fire' });
+      const status = { ignore: '[role=status]' };
+      expect(await screen.findByText(/^At least 2 incidents match\./, status)).toBeInTheDocument();
+      const more = screen.getByRole('button', { name: 'Load more' });
+      more.focus();
+      fireEvent.click(more);
+      expect(more).toHaveFocus();
+      // Those with no known cause were never counted.
+      expect(await screen.findByText('3 incidents match. Others may have no known cause.', status)).toBeInTheDocument();
+      expect(screen.getByText('1 more incident loaded.')).toBeInTheDocument();
+      expect(screen.getByText(/^You've reached the end/).closest('[role=status]')).toHaveFocus();
+    });
+
+    it('say so when a search stopped before the end of the archive', async () => {
+      fetchMock.mockReturnValueOnce(
+        okResponse({ results: [summary()], nextCursor: 'c1', total: null, totalAtLeast: 1200 }),
+      );
+      const { unmount } = render({ initialLine: savedLineKey(OWN.id) });
+      expect(
+        await screen.findByText(/^At least 1,?200 incidents match\.$/, { ignore: '[role=status]' }),
+      ).toBeInTheDocument();
+      unmount();
+    });
+
+    it('never say nothing was found while there is more to search', async () => {
+      const empty = { results: [], total: null };
+      fetchMock
+        .mockReturnValueOnce(okResponse({ ...empty, nextCursor: 'c1', totalAtLeast: 0 }))
+        .mockReturnValueOnce(okResponse({ ...empty, nextCursor: 'c2' }))
+        .mockReturnValueOnce(okResponse({ results: [summary()], nextCursor: 'c3', total: null }))
+        .mockReturnValueOnce(okResponse({ ...empty, nextCursor: 'c4' }))
+        .mockReturnValueOnce(okResponse({ ...empty, nextCursor: null }));
+      const { container } = render({ initialLine: savedLineKey(OWN.id), initialCause: 'fire' });
+      const lookFurther = async (request: number) => {
+        fireEvent.click(await screen.findByRole('button', { name: 'Look further back' }));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(request));
+      };
+      const soFar = 'No matches so far. There are older incidents still to check.';
+      expect(await screen.findByText(soFar)).toBeInTheDocument();
+      expect(container.textContent).not.toMatch(/No incidents match|reached the end/);
+
+      await lookFurther(2);
+      expect(await screen.findByText(soFar)).toBeInTheDocument();
+      expect(requestUrl(1).searchParams.get('after')).toBe('c1');
+
+      await lookFurther(3);
+      expect(await screen.findByText('Signal failure at Woking')).toBeInTheDocument();
+      expect(screen.getByText(/^At least 1 incident matches\./, { ignore: '[role=status]' })).toBeInTheDocument();
+      expect(container.textContent).not.toMatch(/so far/);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+      expect(
+        await screen.findByText('No more matches so far. There are older incidents still to check.'),
+      ).toBeInTheDocument();
+      await lookFurther(5);
+      expect(await screen.findByText(/^You've reached the end/)).toBeInTheDocument();
+    });
   });
 
   it('searches the last 30 days on mount, once, without touching the URL', async () => {
@@ -151,6 +501,14 @@ describe('IncidentSearchForm', () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(replaceState).not.toHaveBeenCalled();
     replaceState.mockRestore();
+  });
+
+  it("keeps a search to the length the api takes, a link's too", async () => {
+    fetchMock.mockReturnValue(okResponse({ results: [], nextCursor: null, total: 0 }));
+    renderWithMantine(<IncidentSearchForm lines={TEST_LINES} tocs={TEST_TOCS} initialQuery={'a'.repeat(250)} />);
+    await searchSettled();
+    expect(screen.getByRole('textbox', { name: 'Find an incident' })).toHaveAttribute('maxlength', '200');
+    expect(requestUrl(0).searchParams.get('q')).toHaveLength(200);
   });
 
   it('searches as the visitor types, sending q, and counts the matches', async () => {
@@ -249,7 +607,13 @@ describe('IncidentSearchForm', () => {
   it('keeps the original filters on a "Load more" request, ignoring a filter change made afterward', async () => {
     let resolveLive!: (response: Response) => void;
     fetchMock
-      .mockReturnValueOnce(okResponse({ results: [summary({ incidentId: '1' })], nextCursor: 'cursor-a', total: null }))
+      .mockReturnValueOnce(
+        okResponse({
+          results: [summary({ incidentId: '1' })],
+          nextCursor: 'cursor-a',
+          total: null,
+        }),
+      )
       // The live search the filter change below sets off: held open, so the
       // rows on screen are still page 1 of the first search.
       .mockReturnValueOnce(new Promise<Response>((resolve) => (resolveLive = resolve)))
@@ -457,7 +821,13 @@ describe('IncidentSearchForm', () => {
 
   it('says the end has been reached once the last page is in, rather than just dropping the button', async () => {
     fetchMock
-      .mockReturnValueOnce(okResponse({ results: [summary({ incidentId: '1' })], nextCursor: 'cursor-a', total: null }))
+      .mockReturnValueOnce(
+        okResponse({
+          results: [summary({ incidentId: '1' })],
+          nextCursor: 'cursor-a',
+          total: null,
+        }),
+      )
       .mockReturnValueOnce(okResponse({ results: [summary({ incidentId: '2' })], nextCursor: null, total: null }));
 
     renderWithMantine(<IncidentSearchForm lines={TEST_LINES} tocs={TEST_TOCS} />);
@@ -472,7 +842,13 @@ describe('IncidentSearchForm', () => {
 
   it('does not claim the end of results when a "Load more" page fails -- it reports the failure and keeps the retry', async () => {
     fetchMock
-      .mockReturnValueOnce(okResponse({ results: [summary({ incidentId: '1' })], nextCursor: 'cursor-a', total: null }))
+      .mockReturnValueOnce(
+        okResponse({
+          results: [summary({ incidentId: '1' })],
+          nextCursor: 'cursor-a',
+          total: null,
+        }),
+      )
       .mockReturnValueOnce(errorResponse());
 
     renderWithMantine(<IncidentSearchForm lines={TEST_LINES} tocs={TEST_TOCS} />);
@@ -494,7 +870,13 @@ describe('IncidentSearchForm', () => {
 
   it('reports a "Load more" whose fetch throws the same way it reports a non-2xx', async () => {
     fetchMock
-      .mockReturnValueOnce(okResponse({ results: [summary({ incidentId: '1' })], nextCursor: 'cursor-a', total: null }))
+      .mockReturnValueOnce(
+        okResponse({
+          results: [summary({ incidentId: '1' })],
+          nextCursor: 'cursor-a',
+          total: null,
+        }),
+      )
       // Lazily: a `Promise.reject` built at setup time is unhandled until used.
       .mockImplementationOnce(() => Promise.reject(new Error('network down')));
 
@@ -507,7 +889,13 @@ describe('IncidentSearchForm', () => {
   it('discards a "Load more" page that lands after a fresh search has already replaced the results', async () => {
     let resolvePageTwo!: (response: Response) => void;
     fetchMock
-      .mockReturnValueOnce(okResponse({ results: [summary({ incidentId: '1' })], nextCursor: 'cursor-a', total: null }))
+      .mockReturnValueOnce(
+        okResponse({
+          results: [summary({ incidentId: '1' })],
+          nextCursor: 'cursor-a',
+          total: null,
+        }),
+      )
       .mockReturnValueOnce(new Promise<Response>((resolve) => (resolvePageTwo = resolve)))
       .mockReturnValueOnce(
         okResponse({
@@ -545,7 +933,11 @@ describe('IncidentSearchForm', () => {
       .mockReturnValueOnce(okResponse({ results: [], nextCursor: null, total: null }))
       .mockReturnValueOnce(new Promise<Response>((resolve) => (resolveSlow = resolve)))
       .mockReturnValueOnce(
-        okResponse({ results: [summary({ summary: 'Newer search' })], nextCursor: null, total: null }),
+        okResponse({
+          results: [summary({ summary: 'Newer search' })],
+          nextCursor: null,
+          total: null,
+        }),
       );
     renderWithMantine(<IncidentSearchForm lines={TEST_LINES} tocs={TEST_TOCS} />);
     await searchSettled();

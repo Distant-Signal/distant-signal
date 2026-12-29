@@ -1,6 +1,14 @@
 'use client';
 
-import { Box, Button, Group, Stack, Text } from '@mantine/core';
+import { useEffect, useRef } from 'react';
+import { Box, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { GatedButton } from './GatedButton';
+import type { ListNoun } from './ListFilterBar';
+
+/** `loadedMessage` for a page of `count` rows, `null` before the first. */
+export function rowsLoaded(count: number | null, noun: ListNoun): string {
+  return count ? `${count} more ${count === 1 ? noun.one : noun.other} loaded.` : '';
+}
 
 /** The one "Load more" footer every cursor-paginated results list in this
  * app renders below its rows -- `TrainSearchForm`, `IncidentSearchForm` and
@@ -43,15 +51,17 @@ import { Box, Button, Group, Stack, Text } from '@mantine/core';
  * that should NOT be announced: nothing happened, the reader simply arrived
  * at a short list.
  *
- * What the live region cannot do is preserve focus: reaching the end unmounts
- * the button, and if that button held focus it falls back to the document.
- * The announcement is the mitigation, not a fix -- moving focus onto a
- * non-interactive status line would be its own surprise. */
+ * Focus is never dropped: the button stays focusable while a page loads
+ * (`GatedButton`), and when the last page takes it away from under the focus,
+ * the focus goes to the line that says so, which stands in its place. */
 export function LoadMoreControl({
   hasMore,
   loading,
   failed = false,
   onLoadMore,
+  moreLabel = 'Load more',
+  moreMessage = '',
+  loadedMessage = '',
   endMessage,
 }: {
   /** Whether the last page fetched came back with a non-null cursor. */
@@ -61,6 +71,14 @@ export function LoadMoreControl({
   /** The last load-more attempt failed and can be retried. */
   failed?: boolean;
   onLoadMore: () => void;
+  /** The button's words. */
+  moreLabel?: string;
+  /** Said while there is more, for a page that came back empty before the end
+   * of the list. */
+  moreMessage?: string;
+  /** What the last press brought ("20 more incidents loaded."), for a screen
+   * reader only: the rows are there to see. */
+  loadedMessage?: string;
   /** End-of-results copy, e.g. "You've reached the end. No more incidents
    * match these filters." */
   endMessage: string;
@@ -77,18 +95,39 @@ export function LoadMoreControl({
       ? `Couldn't load more results.${hasMore ? ' Try again.' : ''}`
       : !hasMore && !failed
         ? endMessage
-        : '';
+        : hasMore && !loading
+          ? moreMessage
+          : '';
+
+  const loaded = loading || failed ? '' : loadedMessage;
+
+  const statusRef = useRef<HTMLDivElement>(null);
+  const pressedRef = useRef(false);
+  useEffect(() => {
+    if (hasMore) return;
+    // Only when nothing has it: a visitor who has moved on keeps their place.
+    if (pressedRef.current && document.activeElement === document.body) {
+      statusRef.current?.focus({ preventScroll: true });
+    }
+    pressedRef.current = false;
+  }, [hasMore]);
+
+  function handlePress() {
+    pressedRef.current = true;
+    onLoadMore();
+  }
 
   return (
     <Stack gap={message ? 4 : 0}>
       {hasMore && (
         <Group>
-          <Button variant="default" size="xs" onClick={onLoadMore} disabled={loading} loading={loading}>
-            Load more
-          </Button>
+          <GatedButton variant="default" size="xs" onClick={handlePress} busy={loading}>
+            {moreLabel}
+          </GatedButton>
         </Group>
       )}
-      <Box role="status" aria-live="polite">
+      <Box role="status" aria-live="polite" ref={statusRef} tabIndex={hasMore ? undefined : -1}>
+        {loaded && <VisuallyHidden>{loaded} </VisuallyHidden>}
         {message && (
           <Text size="sm" c={failed ? 'red' : 'dimmed'}>
             {message}

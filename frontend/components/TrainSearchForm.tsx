@@ -461,6 +461,7 @@ export function TrainSearchForm({
         nextCursor: body.nextCursor,
         date: submittedDateValue ?? '',
         loadMoreFailed: false,
+        loadedMore: null,
         provisional: body.provisional,
       });
     } catch {
@@ -529,6 +530,7 @@ export function TrainSearchForm({
               nextCursor: body.nextCursor,
               date: current.date,
               loadMoreFailed: false,
+              loadedMore: body.results.length,
               provisional: current.provisional,
             }
           : current,

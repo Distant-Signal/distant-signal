@@ -786,7 +786,13 @@ used, rather than as a literal in a component.
 
   Filter state lives in the URL through `useUrlFilterSync`
   (`history.replaceState`, debounced), never `router.replace`, which
-  re-runs the page's server render. Keys inside a section are prefixed
+  re-runs the page's server render. A custom line is never written there by
+  its ID, which has its name in it, nor named in the tab title: /incidents
+  writes `savedLineKey` (`lib/savedLines.ts`), lists such lines in groups of
+  their own ("Your custom lines", "Custom lines shared with you") and says
+  under the bar which one the results are for. A list of them that fails to
+  load isn't an empty one: the page keeps the last, or says it couldn't load
+  them. Keys inside a section are prefixed
   (`issueTab`, `tflIssueSeverity`) so they can't clash with the page's
   own. A server-built link or GET form back to the same page carries them
   through `KeepIssueFilters.tsx`, which reads the live URL (the line page's
