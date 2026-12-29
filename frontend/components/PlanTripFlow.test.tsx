@@ -132,7 +132,7 @@ describe('PlanTripFlow', () => {
   // plan mentions itself (`getStationNames`, mocked here via
   // `mockStationNames`) and renders `CODE · Name` wherever a bare code
   // used to stand alone.
-  it('shows resolved station names (CODE · Name) in the segment heading and itinerary leg summary', async () => {
+  it('shows resolved station names (CODE · Name) in the segment heading', async () => {
     mockStationNames.set('EUS', 'London Euston');
     mockStationNames.set('MKC', 'Milton Keynes Central');
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(singleSegmentPlan) }));
@@ -142,16 +142,10 @@ describe('PlanTripFlow', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'MKC' } });
     fireEvent.click(screen.getByText('Find routes'));
 
-    // The segment heading (an exact match -- unlike the bare-code case
-    // above, this full string is unique: the itinerary line below embeds
-    // it inside "08:00 ... 08:50", which is a DIFFERENT full string, not
-    // an ambiguous substring match).
     await screen.findByText(byVisibleText('EUS · London Euston to MKC · Milton Keynes Central'));
-    // The itinerary's own leg summary line, same names.
-    await screen.findByText(byVisibleText('08:00 EUS · London Euston to MKC · Milton Keynes Central 08:50'));
   });
 
-  it('falls back to bare codes in the segment heading/leg summary when no name resolves', async () => {
+  it('falls back to bare codes in the segment heading when no name resolves', async () => {
     // `mockStationNames` is empty by default (cleared in `afterEach`) --
     // this is the "lookup found nothing" case, distinct from the bug this
     // fixes (which was "no lookup was ever attempted").
@@ -163,7 +157,7 @@ describe('PlanTripFlow', () => {
     fireEvent.click(screen.getByText('Find routes'));
 
     await screen.findByText(byVisibleText('EUS to MKC'));
-    await screen.findByText(byVisibleText('08:00 EUS to MKC 08:50'));
+    await screen.findByText('08:00 to 08:50');
   });
 
   it('creates the journey via POST /api/Journeys/itinerary after picking the only itinerary', async () => {
@@ -183,14 +177,8 @@ describe('PlanTripFlow', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'MKC' } });
     fireEvent.click(screen.getByText('Find routes'));
 
-    // Not `findByText(byVisibleText(/EUS to MKC/))` -- that matches BOTH the segment
-    // heading ("EUS to MKC", `PlanTripFlow`'s own `<Text fw={600}>`) and
-    // `ItineraryOption`'s own leg summary line ("08:00 EUS to MKC 08:50"),
-    // which contains it as a substring; `findByText` throws
-    // "Found multiple elements" for an ambiguous match rather than picking
-    // one. The itinerary's own line is unique and still proves the plan
-    // (and its one itinerary) rendered.
-    await screen.findByText(byVisibleText('08:00 EUS to MKC 08:50'));
+    // The one route's card.
+    await screen.findByText('08:00 to 08:50');
     // Not `getByRole('radio')` -- `PlanTripForm`'s own "Fastest"/"Compare
     // options" `SegmentedControl` also renders as a pair of `type="radio"`
     // inputs under the hood (Mantine's implementation, not a styling
@@ -238,7 +226,7 @@ describe('PlanTripFlow', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'From' }), { target: { value: 'EUS' } });
     fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'MKC' } });
     fireEvent.click(screen.getByText('Find routes'));
-    await screen.findByText(byVisibleText('08:00 EUS to MKC 08:50'));
+    await screen.findByText('08:00 to 08:50');
     const radios = screen.getAllByRole('radio');
     fireEvent.click(radios[radios.length - 1]!);
     fireEvent.click(screen.getByRole('button', { name: 'Make this a regular journey' }));
@@ -326,12 +314,7 @@ describe('PlanTripFlow', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'MKC' } });
     fireEvent.click(screen.getByText('Find routes'));
 
-    // `ItineraryOption.tsx` renders `leg.originCrs ?? '?'`/`leg.destinationCrs
-    // ?? '?'` for its own summary line -- a `null` leg CRS shows as `?`, not
-    // the segment's own `EUS`/`MKC` heading (that's a separate `<Text>` line
-    // above, from `TripPlanSegment.originCrs`/`destinationCrs`, which are
-    // always non-null strings).
-    await screen.findByText(byVisibleText('08:00 ? to ? 08:50'));
+    await screen.findByText('08:00 to 08:50');
     const radios = screen.getAllByRole('radio');
     fireEvent.click(radios[radios.length - 1]!);
     fireEvent.click(screen.getByText('Track this journey'));
@@ -691,7 +674,7 @@ describe('PlanTripFlow', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'GLC' } });
     fireEvent.click(screen.getByText('Find routes'));
 
-    await screen.findByText(byVisibleText('10:00 CRE to PRE 11:15'));
+    await screen.findByText('10:00 to 11:15');
     const radios = screen.getAllByRole('radio');
     fireEvent.click(radios[radios.length - 1]!);
     fireEvent.click(screen.getByText('Track this journey'));
@@ -738,7 +721,7 @@ describe('PlanTripFlow', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'MKC' } });
     fireEvent.click(screen.getByText('Find routes'));
 
-    await screen.findByText(byVisibleText('08:00 EUS to MKC 08:50'));
+    await screen.findByText('08:00 to 08:50');
     const radios = screen.getAllByRole('radio');
     fireEvent.click(radios[radios.length - 1]!);
 
@@ -1152,7 +1135,7 @@ describe('PlanTripFlow', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'MKC' } });
     fireEvent.click(screen.getByText('Find routes'));
 
-    await screen.findByText(byVisibleText('08:00 EUS to MKC 08:50'));
+    await screen.findByText('08:00 to 08:50');
     const radios = screen.getAllByRole('radio');
     fireEvent.click(radios[radios.length - 1]!);
     fireEvent.click(screen.getByText('Track this journey'));
@@ -1186,7 +1169,7 @@ describe('PlanTripFlow', () => {
 
     await screen.findByText('Find routes');
     expect(screen.queryByText('Searching')).not.toBeInTheDocument();
-    await screen.findByText(byVisibleText('08:00 EUS to MKC 08:50'));
+    await screen.findByText('08:00 to 08:50');
   });
 
   it('keeps focus on Find routes while it runs, then moves it to the results and announces them', async () => {
@@ -1354,7 +1337,7 @@ describe('PlanTripFlow', () => {
     await screen.findByText('Searching');
     resolveFetch({ ok: true, json: () => Promise.resolve(singleSegmentPlan) } as Response);
 
-    await screen.findByText(byVisibleText('08:00 EUS to MKC 08:50'));
+    await screen.findByText('08:00 to 08:50');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
@@ -1823,8 +1806,7 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
     expect(sentParams(fetchMock, 0).get('count')).toBe('5');
     expect(window.location.search).not.toContain('count');
     expect(window.location.search).not.toContain('results');
-    expect(screen.getAllByRole('button', { name: /^Details/ })).toHaveLength(2);
-    expect(screen.getByText('08:00 EUS to MKC 09:10')).not.toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Details/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Later routes' }));
     await waitFor(() => expect(shownTrains()).toEqual(['A', 'B', 'C', 'D']));
@@ -2040,7 +2022,7 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
       await waitFor(() => expect(others()).toBeNull());
       expect(shownTrains()).toEqual(['A', 'X']);
       expect(radios()[1]).toBeChecked();
-      expect(screen.getByText('08:40 EUS to MKC 09:50')).toBeVisible();
+      expect(screen.getByText('08:40 to 09:50')).toBeVisible();
       expect(screen.queryByText(/^Via/)).not.toBeInTheDocument();
 
       fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
@@ -2401,7 +2383,7 @@ describe('PlanTripFlow with tram legs', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(tramPlan) });
     vi.stubGlobal('fetch', fetchMock);
     await search();
-    await screen.findByText(byVisibleText('08:14 Tram (Blue Line) Piccadilly to Victoria 08:22'));
+    await screen.findByText(/^Blue Line/);
     expect(screen.getByText('Scheduled times, not live')).toBeInTheDocument();
     const url = String(fetchMock.mock.calls[0]![0]);
     expect(new URLSearchParams(url.slice(url.indexOf('?') + 1)).get('transit')).toBe('true');
@@ -2441,7 +2423,7 @@ describe('PlanTripFlow with tram legs', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'From' }), { target: { value: 'SPT' } });
     fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'LDS' } });
     fireEvent.click(screen.getByText('Find routes'));
-    await screen.findByText(byVisibleText('08:14 Tram (Blue Line) Piccadilly to Victoria 08:22'));
+    await screen.findByText(/^Blue Line/);
     const radios = screen.getAllByRole('radio');
     fireEvent.click(radios[radios.length - 1]!);
     fireEvent.click(screen.getByText('Track this journey'));
@@ -2532,7 +2514,7 @@ describe('PlanTripFlow operator filter (2026-10-31)', () => {
       ),
     ).toBeInTheDocument();
     expect(String(fetchMock.mock.calls[0]![0])).toContain('operator=VT');
-    expect(screen.getByText('Avanti West Coast', { selector: '[data-leg-operator]' })).toBeInTheDocument();
+    expect(screen.getByText('Avanti West Coast')).toBeInTheDocument();
     // "Change" opens Advanced options.
     fireEvent.click(screen.getByRole('button', { name: 'Change' }));
     await waitFor(() =>

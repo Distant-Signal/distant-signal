@@ -3,13 +3,23 @@
    lines below that: times and duration, then the badges. A media query, not
    a container one: a container would hold the card's stretched target. */
 
+/* Large text on a small phone: with less than 9rem beside the radio, the text
+   goes under it, as in `ItineraryOption`. */
 .body {
   display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--mantine-spacing-sm);
   width: 100%;
 }
 
+/* The gap is the label's own padding otherwise, which would indent the text
+   under the radio too. */
+.labelWrapper > label {
+  padding-inline-start: 0;
+}
+
 .labelWrapper {
-  flex: 1;
+  flex: 1 1 min(100%, 9rem);
   min-width: 0;
 }
 
@@ -33,6 +43,28 @@
   grid-column: 1 / -1;
 }
 
+/* Large text on a small phone: "Rail replacement bus" takes the room of its
+   padding rather than break inside a word. As a container it doesn't hold the
+   card's stretched target, which is the label's own. */
+.badges {
+  container-type: inline-size;
+}
+
+@container (max-width: 9rem) {
+  .badges [data-service-mode] {
+    padding-inline: 8px;
+  }
+
+  .badges [data-service-mode] [data-position='left'] {
+    margin-inline-end: 4px;
+  }
+}
+
+/* A long station name breaks rather than widening the card. */
+.notes {
+  overflow-wrap: anywhere;
+}
+
 @media (min-width: 48em) {
   .summary {
     display: grid;
@@ -44,9 +76,12 @@
   }
 }
 
-/* Under the summary's text, past the radio. */
+/* Under the summary's text, past the radio, or level with it once the text is
+   under the radio (`.labelWrapper`): the clamp is none or all of the indent. */
 .details {
-  padding-inline-start: calc(20px + var(--mantine-spacing-sm));
+  --indent: calc(1.25rem + var(--mantine-spacing-sm));
+
+  padding-inline-start: clamp(0px, (100% - 9rem - var(--indent)) * 9999, var(--indent));
 }
 
 .toggle {

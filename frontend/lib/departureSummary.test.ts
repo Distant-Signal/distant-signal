@@ -6,10 +6,14 @@ import {
   journeyOperators,
   journeyState,
   routeNotes,
+  changeTime,
+  changeTimeLabel,
+  changeTimes,
   type SetOff,
 } from './departureSummary';
 import type { TripPlanItinerary, TripPlanLeg, TripPlanLegLive } from './types';
 import { ITINERARY_DEFAULTS, plannedTrainLeg } from '@/test/apiDefaults';
+import { RAIL_TRAM_RAIL, TRAIN_INTO_MAN } from '@/test/transitPlanFixtures';
 
 const live = (fields: Partial<TripPlanLegLive>): TripPlanLegLive => ({
   status: 'OnTime',
@@ -191,6 +195,20 @@ describe('journeyState', () => {
     expect(journeyState(itinerary([late], { liveFeasible: false }))).toEqual({ kind: 'broken' });
   });
 
+  it("doesn't pass off a delayed train's last report as how late it is", () => {
+    const stale = live({ status: 'Delayed', delayMinutes: 2, arrivalDelayMinutes: 2 });
+    expect(state(stale)).toEqual({ kind: 'delayed' });
+    expect(state(stale, live({ delayMinutes: 9 }))).toEqual({ kind: 'delayed' });
+    expect(state(live({ delayMinutes: 9 }), stale)).toEqual({ kind: 'delayed' });
+  });
+
+  it('says a change it finds broken, whether or not the api judged it', () => {
+    const late = train('LEE', 'SHF', '09:00', '10:00', { live: live({ arrivalDelayMinutes: 14 }) });
+    const plan = itinerary([late, train('SHF', 'LDS', '10:13', '11:00')]);
+    expect(journeyState(plan)).toEqual({ kind: 'broken' });
+    expect(journeyState({ ...plan, liveFeasible: true })).toEqual({ kind: 'broken' });
+  });
+
   it('says on time only when every train is known to be', () => {
     expect(state(live({}), live({}))).toEqual({ kind: 'delay', minutes: 0 });
     expect(state(live({}), null)).toBeNull();
@@ -208,7 +226,7 @@ describe('changes and operators', () => {
     ]);
     expect(routeNotes(plan, (code) => (code === 'CRE' ? 'Crewe' : code))).toEqual({
       start: null,
-      changes: 'Change at Crewe, PRE',
+      changes: 'Change at Crewe, 10 min, then PRE, 10 min',
       end: null,
     });
     expect(journeyOperators(plan, (code) => code)).toEqual(['VT', 'NT']);
@@ -243,7 +261,7 @@ describe('routeNotes', () => {
     });
     expect(notes(toEuston, leg, fromKingsCross)).toEqual({
       start: null,
-      changes: `Change at London Euston (${word} to London Kings Cross)`,
+      changes: `Change at London Euston (${word} to London Kings Cross), 30 min`,
       end: null,
     });
     expect(notes(toEuston, leg)).toEqual({ start: null, changes: null, end: `${opening} from London Euston` });
@@ -253,7 +271,7 @@ describe('routeNotes', () => {
     const toOxford = train('RDG', 'OXF', '08:00', '08:30');
     expect(notes(link('BUS', { destinationCrs: 'RDG' }), toOxford, toEuston, link('TUBE'), fromKingsCross)).toEqual({
       start: 'Bus to RDG',
-      changes: 'Change at Oxford, London Euston (Tube to London Kings Cross)',
+      changes: 'Change at Oxford, 30 min, then London Euston (Tube to London Kings Cross), 30 min',
       end: null,
     });
     expect(notes(toEuston, link('TUBE'), link('WALK', { originCrs: 'KGX', destinationCrs: 'STP' })).end).toBe(
@@ -269,10 +287,10 @@ describe('routeNotes', () => {
     const within = { originCrs: 'OXF', destinationCrs: 'OXF' };
     const toOxford = train('RDG', 'OXF', '08:00', '08:30');
     for (const leg of [link('TRANSFER', within), link('WALK', within)]) {
-      expect(notes(toOxford, leg, toEuston).changes).toBe('Change at Oxford');
+      expect(notes(toOxford, leg, toEuston).changes).toBe('Change at Oxford, 30 min');
     }
     expect(notes(toOxford, link('TRANSFER', { originCrs: null, destinationCrs: null }), toEuston).changes).toBe(
-      'Change at Oxford',
+      'Change at Oxford, 30 min',
     );
   });
 
@@ -285,10 +303,10 @@ describe('routeNotes', () => {
   it('keeps the transfer after a train with no station code where it ends', () => {
     const ends = { ...toEuston, destinationCrs: null } as unknown as TripPlanLeg;
     expect(notes(ends, link('TUBE'), fromKingsCross).changes).toBe(
-      'Change at London Euston (Tube to London Kings Cross)',
+      'Change at London Euston (Tube to London Kings Cross), 30 min',
     );
     expect(notes(ends, link('TUBE', { originCrs: null }), fromKingsCross).changes).toBe(
-      'Change at another station (Tube to London Kings Cross)',
+      'Change at another station (Tube to London Kings Cross), 30 min',
     );
     expect(notes(ends, fromKingsCross).changes).toBeNull();
   });
@@ -317,7 +335,7 @@ describe('routeNotes', () => {
 
     it('says only that it is a walk between two of one name', () => {
       const toPiccadilly = train('SPT', 'MAN', '09:00', '09:10');
-      const walked = 'Change at Manchester Piccadilly (walk)';
+      const walked = 'Change at Manchester Piccadilly (walk), 1 h 20 min';
       expect(said(toPiccadilly, tramWalk('Piccadilly', true, 'MAN'), fromDeansgate).changes).toBe(walked);
       expect(said(toPiccadilly, tramWalk('Deansgate', false, 'DGT'), fromDeansgate).changes).toBe(walked);
     });
@@ -326,12 +344,12 @@ describe('routeNotes', () => {
       const tram = { ...toEuston, kind: 'transit', destinationStop: { name: 'Deansgate-Castlefield' } };
       expect(
         said(tram as unknown as TripPlanLeg, tramWalk('Deansgate-Castlefield', false, 'DGT'), fromDeansgate).changes,
-      ).toBe('Change at Deansgate-Castlefield (walk to Deansgate)');
+      ).toBe('Change at Deansgate-Castlefield (walk to Deansgate), 30 min');
       expect(said(toEuston, tramWalk('Deansgate-Castlefield', false, 'DGT'), fromDeansgate).changes).toBe(
-        'Change at London Euston (walk to Deansgate)',
+        'Change at London Euston (walk to Deansgate), 30 min',
       );
       expect(said(toEuston, tramWalk('Deansgate-Castlefield', true, 'DGT'), fromDeansgate).changes).toBe(
-        'Change at London Euston (walk to Deansgate-Castlefield tram stop)',
+        'Change at London Euston (walk to Deansgate-Castlefield tram stop), 30 min',
       );
     });
   });
@@ -397,5 +415,196 @@ describe('changesBadge', () => {
     ],
   ])('counts %s', (_name, legs, label, single, vehicles) => {
     expect(badge(...legs)).toEqual({ label, single, ...(vehicles !== undefined && { vehicles }) });
+  });
+});
+
+describe('the time to change', () => {
+  const tube = { ...walk(17), mode: 'TUBE' } as Extract<TripPlanLeg, { kind: 'transfer' }>;
+  /** Arrives 10:00, then leaves 10:13, with what live data says of each. */
+  function change(
+    arriving: Partial<TripPlanLegLive> | null,
+    leaving: Partial<TripPlanLegLive> | null = null,
+    moves: Parameters<typeof changeTime>[2] = [],
+    liveFeasible?: boolean,
+  ) {
+    const from = train('LEE', 'SHF', '09:00', '10:00', arriving ? { live: live(arriving) } : {});
+    const to = train('SHF', 'LDS', '10:13', '11:00', leaving ? { live: live(leaving) } : {});
+    const time = changeTime(from, to, moves, liveFeasible === false);
+    const plan = itinerary([from, ...moves, to], liveFeasible === undefined ? {} : { liveFeasible });
+    return [routeNotes(plan, () => 'Sheffield').changes, changeTimeLabel(time, moves)];
+  }
+
+  it.each([
+    ["is the timetable's with no live data", null, null, ', 13 min', '13 min to change'],
+    ['loses what a late arrival takes', { arrivalDelayMinutes: 6 }, null, ', 7 min', '7 min to change (was 13 min)'],
+    [
+      'takes a late departure as a late arrival until the arrival is known',
+      { delayMinutes: 6, arrivalDelayMinutes: null },
+      null,
+      ', 7 min',
+      '7 min to change (was 13 min)',
+    ],
+    ['gains nothing from an early arrival', { arrivalDelayMinutes: -4 }, null, ', 13 min', '13 min to change'],
+    ['gains nothing from a late next train', {}, { delayMinutes: 20 }, ', 13 min', '13 min to change'],
+    [
+      'is gone when the api says so',
+      { arrivalDelayMinutes: 9 },
+      { interchangeFeasible: false },
+      '',
+      'This change may no longer work',
+    ],
+    [
+      'is gone when the first train arrives too late',
+      { arrivalDelayMinutes: 14 },
+      null,
+      '',
+      'This change may no longer work',
+    ],
+    [
+      'is not known after a train delayed by an unknown time',
+      { status: 'Delayed' as const, delayMinutes: null, arrivalDelayMinutes: null },
+      null,
+      '',
+      'Time to change not known, as the train before is delayed',
+    ],
+    ['is not given from a cancelled train', { cancelled: true }, null, '', 'Change here'],
+    ['is not given to a cancelled train', null, { cancelled: true }, '', 'Change here'],
+  ])('%s', (_name, arriving, leaving, card, open) => {
+    expect(change(arriving, leaving)).toEqual([`Change at Sheffield${card}`, open]);
+  });
+
+  describe('on a route that the api says may no longer work', () => {
+    const BROKEN = ['Change at Sheffield', 'This change may no longer work'];
+
+    it('is gone onto a train the api knows nothing about, when a late train cut it', () => {
+      expect(change({ arrivalDelayMinutes: 9 }, null, [], false)).toEqual(BROKEN);
+      expect(change({ arrivalDelayMinutes: 9 }, {}, [], false)).toEqual(BROKEN);
+    });
+
+    it('stays when nothing cut it, or the api says that it works', () => {
+      expect(change(null, null, [], false)[1]).toBe('13 min to change');
+      expect(change({ arrivalDelayMinutes: -2 }, null, [], false)[1]).toBe('13 min to change');
+      expect(change({ arrivalDelayMinutes: 6 }, { interchangeFeasible: true }, [], false)[1]).toBe(
+        '7 min to change (was 13 min)',
+      );
+    });
+
+    it('is gone onto a tram, which never has an answer', () => {
+      const late = { ...TRAIN_INTO_MAN, live: live({ arrivalDelayMinutes: 2 }) } as TripPlanLeg;
+      const legs = RAIL_TRAM_RAIL.legs.map((leg) => (leg === TRAIN_INTO_MAN ? late : leg));
+      const kinds = (liveFeasible: boolean) =>
+        changeTimes({ ...RAIL_TRAM_RAIL, legs, liveFeasible }).map(({ time }) => time.kind);
+      expect(kinds(true)).toEqual(['time', 'time']);
+      expect(kinds(false)).toEqual(['broken', 'none']);
+    });
+
+    /** A train 1 min late, then these minutes to change, then 30 more. */
+    const kinds = (minutes: number, last: Partial<TripPlanLegLive> | null, extra = 0, next: object = {}) => {
+      const plan = itinerary(
+        [
+          train('LEE', 'SHF', '09:00', '10:00', { live: live({ arrivalDelayMinutes: 1 }) }),
+          train(
+            'SHF',
+            'DBY',
+            `${10 + Math.floor((minutes + 1) / 60)}:${String((minutes + 1) % 60).padStart(2, '0')}`,
+            '12:00',
+            next,
+          ),
+          train('DBY', 'BHM', '12:30', '13:00', { live: last && live(last) }),
+        ],
+        { liveFeasible: false },
+      );
+      return changeTimes(plan, extra).map(({ time }) => time.kind);
+    };
+
+    it('keeps a long change when the arrival is after the time asked for', () => {
+      expect(kinds(73, null)).toEqual(['time', 'time']);
+      expect(kinds(16, null)).toEqual(['time', 'time']);
+      expect(kinds(15, null)).toEqual(['broken', 'none']);
+    });
+
+    it("counts the traveller's extra time to change, and a bus's, as time a change can need", () => {
+      expect(kinds(25, null, 10)).toEqual(['broken', 'none']);
+      expect(kinds(26, null, 10)).toEqual(['time', 'time']);
+      expect(kinds(20, null, 0, { serviceMode: 'bus' })).toEqual(['broken', 'none']);
+      expect(kinds(21, null, 0, { serviceMode: 'bus' })).toEqual(['time', 'time']);
+    });
+
+    it('keeps a change when something else on the route is what is off', () => {
+      for (const minutes of [12, 73]) {
+        expect(kinds(minutes, { cancelled: true })).toEqual(['time', 'none']);
+        expect(kinds(minutes, { interchangeFeasible: false })).toEqual(['time', 'broken']);
+      }
+    });
+  });
+
+  it.each([
+    [{ delayMinutes: 0, arrivalDelayMinutes: 0 }, 'Time to change not known, as the train before is delayed'],
+    [{ delayMinutes: 5, arrivalDelayMinutes: 5 }, 'Time to change not known, as the train before is delayed'],
+    [{ delayMinutes: 14, arrivalDelayMinutes: 14 }, 'This change may no longer work'],
+    [{ arrivalDelayMinutes: 5, arrivalIsActual: true }, '8 min to change (was 13 min)'],
+  ])("takes a delayed train's last report (%o) as no answer, unless that alone is too late", (fields, open) => {
+    expect(change({ status: 'Delayed', ...fields })[1]).toBe(open);
+  });
+
+  describe('of a later change', () => {
+    const kinds = (first: Partial<TripPlanLegLive>, second: Partial<TripPlanLegLive> = {}) => {
+      const plan = itinerary([
+        train('LEE', 'SHF', '09:00', '10:00', { live: live(first) }),
+        train('SHF', 'DBY', '10:13', '11:00', { live: live(second) }),
+        train('DBY', 'BHM', '11:20', '12:00'),
+        train('BHM', 'BRI', '12:30', '13:00'),
+      ]);
+      return changeTimes(plan).map(({ time }) => time.kind);
+    };
+
+    it('is dropped after one that is broken, or a cancelled train', () => {
+      expect(kinds({ arrivalDelayMinutes: 14 })).toEqual(['broken', 'none', 'none']);
+      expect(kinds({ cancelled: true })).toEqual(['none', 'none', 'none']);
+      expect(kinds({}, { cancelled: true })).toEqual(['none', 'none', 'none']);
+    });
+
+    it('is kept after one that works or is not known', () => {
+      expect(kinds({ arrivalDelayMinutes: 6 })).toEqual(['time', 'time', 'time']);
+      expect(kinds({ status: 'Delayed' })).toEqual(['unknown', 'time', 'time']);
+    });
+
+    it('is still said to be broken when it is', () => {
+      expect(kinds({ arrivalDelayMinutes: 14 }, { arrivalDelayMinutes: 21 })).toEqual(['broken', 'broken', 'none']);
+    });
+  });
+
+  it('says when it is only there because the next train is late', () => {
+    const reliesOnLateDeparture = {
+      scheduledDeparture: '10:13:00',
+      expectedDeparture: '10:25:00',
+      delayMinutes: 12,
+      slackIfOnTimeMinutes: -6,
+    };
+    expect(change({ arrivalDelayMinutes: 15 }, { delayMinutes: 12, reliesOnLateDeparture })).toEqual([
+      'Change at Sheffield, 10 min if the next train stays late',
+      '10 min to change if the next train stays late',
+    ]);
+  });
+
+  it('says what fills it, and is off when a late train leaves too little for that', () => {
+    const moves = [{ ...tube, minutes: 11 }];
+    expect(change(null, null, moves)[1]).toBe('13 min to change, Tube about 11 min');
+    expect(change({ arrivalDelayMinutes: 3 }, null, moves)[1]).toBe(
+      'This change may no longer work, Tube about 11 min',
+    );
+  });
+
+  it("doesn't call a change broken because the clocks go back", () => {
+    const plan = itinerary([train('LEE', 'SHF', '00:50', '01:50'), train('SHF', 'LDS', '01:10', '02:00')]);
+    expect(changeTimes(plan).map(({ time }) => time.kind)).toEqual(['none']);
+    expect(journeyState(plan)).toBeNull();
+  });
+
+  it('counts across midnight', () => {
+    const late = train('LEE', 'SHF', '23:00', '23:50');
+    const early = train('SHF', 'LDS', '00:05', '00:40', { departureDayOffset: 1, arrivalDayOffset: 1 });
+    const nextDay = train('SHF', 'LDS', '00:05', '00:40', { serviceDate: '2026-10-25' });
+    for (const next of [early, nextDay]) expect(changeTime(late, next, [])).toMatchObject({ minutes: 15 });
   });
 });

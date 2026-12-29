@@ -1,0 +1,75 @@
+/* A route card's legs (`RouteLegs`): the times in a column of their own, and
+   everything else beside them. Mantine tokens only; no new colours. */
+.legs {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--mantine-spacing-xs);
+  overflow-wrap: anywhere;
+}
+
+.legs > li {
+  display: grid;
+  gap: 4px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  column-gap: var(--mantine-spacing-xs);
+  align-items: baseline;
+}
+
+/* No kerning: it sets "11" closer than other digits (`StationBoard`). */
+.time {
+  font-kerning: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.nextDay {
+  margin-left: 1px;
+  font-size: 0.7em;
+  vertical-align: super;
+  line-height: 0;
+}
+
+.place {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--mantine-spacing-xs);
+  align-items: center;
+  min-width: 0;
+}
+
+/* Beside the times: how long the leg takes, and any note. */
+.beside {
+  grid-column: 2;
+  min-width: 0;
+}
+
+/* A change, or getting to the first train: set apart from the rides by a
+   rule down its side. */
+.change {
+  padding-inline-start: var(--mantine-spacing-xs);
+  border-inline-start: 2px dashed var(--mantine-color-default-border);
+}
+
+/* Large text on a phone: no room beside the time. */
+@container (max-width: 12rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .beside {
+    grid-column: 1;
+  }
+
+  .beside [data-service-mode] {
+    padding-inline: 8px;
+  }
+
+  .beside [data-service-mode] [data-position='left'] {
+    margin-inline-end: 4px;
+  }
+}

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
-import { byVisibleText } from '@/test/routeText';
 import { KINGS_CROSS } from '@/test/tflStopFixtures';
 import { ApiNotFoundError, getTflStop, getTrainSearchDates } from '@/lib/api';
 import type { TripPlanResponse } from '@/lib/types';
@@ -230,7 +229,7 @@ describe('PlanPage (/plan, Plan a journey)', () => {
 
     // The plan request went out with no login step in front of it, and
     // its results render for a visitor with no session.
-    await screen.findByText(byVisibleText('08:00 EUS to MKC 08:50'));
+    await screen.findByText('08:00 to 08:50');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]![0])).toMatch(/^\/api\/Trips\/plan\?/);
     expect(screen.queryByText('Log in required')).not.toBeInTheDocument();
