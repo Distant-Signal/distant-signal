@@ -965,6 +965,7 @@ of both (`lib/tripPlanPaging.ts`). Each is a `DepartureOption`, a selectable
   links, so it and its messages say "train changes". The times are
   the timetable's and the badge says the delay, as on a leg. From `sm` up
   the times, durations and badges are columns, so they line up down the list.
+  Compare options writes its durations the same way (`durationLabel`).
 - **"Details" opens the legs** (`ItineraryLegs`, as Compare options shows
   them). A card starts open when it is the only one, and opens when chosen.
   Nothing closes by itself. The button's hidden words name the card ("of the
