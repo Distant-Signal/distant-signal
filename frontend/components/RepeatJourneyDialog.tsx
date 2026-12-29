@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Alert, Box, Button, Group, Loader, Modal, Stack, Text, Title } from '@mantine/core';
+import { Alert, Box, Button, Group, Loader, Modal, Stack, Text, Title, VisuallyHidden } from '@mantine/core';
 import { TimeInput } from '@mantine/dates';
 import { DateInput } from './LazyDateFields';
 import { LoginControl } from './LoginControl';
@@ -11,7 +11,15 @@ import { PlanOptionRow } from './PlanOptionRow';
 import { TextLink } from './TextLink';
 import { PICKER_DATE_FORMAT } from '@/lib/dateFormat';
 import { describeFailure, failureFromResponse } from '@/lib/failure';
-import { laterOptionsText, repeatPath, repeatReasonText, unsupportedText, type RepeatMode } from '@/lib/journeyRepeat';
+import {
+  laterOptionsText,
+  pendingText,
+  repeatActionName,
+  repeatPath,
+  repeatReasonText,
+  unsupportedText,
+  type RepeatMode,
+} from '@/lib/journeyRepeat';
 import { journeyHasLegs, movedPlan } from '@/lib/journeyPlan';
 import { londonToday } from '@/lib/londonWallClock';
 import { postSave, type LastSave } from '@/lib/saveAttempt';
@@ -47,23 +55,19 @@ interface SavedNotice {
   href: string | null;
 }
 
-const COPY: Record<RepeatMode, { title: string; login: string; train: SaveCopy; noTrain: SaveCopy }> = {
+const COPY: Record<RepeatMode, { train: SaveCopy; noTrain: SaveCopy }> = {
   repeat: {
-    title: 'Track this journey again',
-    login: 'Log in to track this journey again',
     train: { action: 'Track this journey', verb: 'track', done: 'Journey tracked' },
     // With no train there is nothing to track, as in the planner.
     noTrain: { action: 'Save this journey', verb: 'save', done: 'Journey saved' },
   },
   move: {
-    title: 'Move this journey',
-    login: 'Log in to move this journey',
     train: { action: 'Move to these trains', verb: 'move', done: 'Journey moved' },
     noTrain: { action: 'Move to this route', verb: 'move', done: 'Journey moved' },
   },
 };
 
-/** The failure is under the trains, and an opening dialog gives it focus
+/** The failure is under the ways there, and an opening dialog gives it focus
  * without scrolling to it. */
 function showFailure(element: HTMLElement | null) {
   element?.scrollIntoView({ block: 'nearest' });
@@ -79,11 +83,14 @@ function showFailure(element: HTMLElement | null) {
  * (`POST /Journeys/{id}/move`), every one of them, so when the journey is
  * changed elsewhere with the move open its trains are asked for again. When a
  * ride's timetable couldn't be saved with it, a notice says so. A journey we
- * can't plan again links to Track a train instead (`trackHref`). */
+ * can't plan again links to Track a train instead (`trackHref`). One of only
+ * Tube, DLR or tram rides (`hasTrain`) is said to have routes, not trains, and
+ * to be saved again, not tracked. A status line says each answer once. */
 export function RepeatJourneyDialog({
   journeyId,
   mode,
   customName,
+  hasTrain,
   trackHref,
   initialDate = null,
   plan: journeyNow = null,
@@ -94,6 +101,8 @@ export function RepeatJourneyDialog({
   mode: RepeatMode;
   /** The journey's own name, kept on the new journey. */
   customName: string | null;
+  /** The journey has a train (`hasTrainLeg`). */
+  hasTrain: boolean;
   /** "Track a train" pre-filled from the journey, `null` when there is
    * nothing to pre-fill. */
   trackHref: string | null;
@@ -107,6 +116,9 @@ export function RepeatJourneyDialog({
 }) {
   const router = useRouter();
   const copy = COPY[mode];
+  const title = mode === 'move' ? 'Move this journey' : repeatActionName(hasTrain);
+  const login = `Log in to ${title.charAt(0).toLowerCase()}${title.slice(1)}`;
+  const ways = hasTrain ? 'trains' : 'routes';
   const headingId = useId();
   const [date, setDate] = useState<string | null>(null);
   const [time, setTime] = useState('');
@@ -264,8 +276,26 @@ export function RepeatJourneyDialog({
   // Nor during a save: its error would show beside trains it isn't about.
   const searchDisabled = loaded.state === 'loading' || saving !== null;
   // No choice, but ways there that leave later: offered all the same.
-  const laterText = loadedPlan && laterOptionsText(loadedPlan);
+  const laterText = loadedPlan && laterOptionsText(loadedPlan, hasTrain);
   const options = loadedPlan ? [...(loadedPlan.choice ? [loadedPlan.choice] : []), ...loadedPlan.alternatives] : [];
+  // Said only beside a train: a journey that never had one isn't expected to
+  // be followed live.
+  const mayTrack = hasTrain || options.some(planOptionHasTrain);
+  const allTrains = options.every(planOptionHasTrain);
+  // An answer with no way there, in the status line and on the page.
+  const emptyText = (() => {
+    if (!loadedPlan || laterText) return null;
+    switch (loadedPlan.status) {
+      case 'pending':
+        return pendingText(loadedPlan.missing, hasTrain);
+      case 'no_service':
+        return "There's no way to make this journey that day. Try another date or time.";
+      case 'unsupported':
+        return unsupportedText(loadedPlan.unsupported);
+      default:
+        return null;
+    }
+  })();
   const optionsText = loadedPlan && (laterText ?? repeatReasonText(loadedPlan.reason));
 
   function showNotice(notice: SavedNotice) {
@@ -292,7 +322,7 @@ export function RepeatJourneyDialog({
 
   if (savedNotice) {
     return (
-      <Modal opened={noticeOpen} onClose={closeNotice} title={copy.title}>
+      <Modal opened={noticeOpen} onClose={closeNotice} title={title}>
         <Stack gap="md">
           {/* Not an alert: it takes focus, which reads it out. */}
           <Alert color="green" title={savedNotice.title} ref={noticeRef} role="group" tabIndex={-1} data-autofocus>
@@ -313,7 +343,7 @@ export function RepeatJourneyDialog({
   }
 
   return (
-    <Modal opened={opened || failureOpen} onClose={close} title={copy.title}>
+    <Modal opened={opened || failureOpen} onClose={close} title={title}>
       <Stack gap="md">
         {loadedPlan?.status !== 'unsupported' && (
           <Stack gap="xs">
@@ -333,7 +363,7 @@ export function RepeatJourneyDialog({
                 disabled={searchDisabled}
               />
               <Button variant="default" onClick={findAgain} disabled={searchDisabled}>
-                Find trains
+                Find {ways}
               </Button>
             </Group>
             {loadedPlan?.originalTime && (
@@ -346,36 +376,36 @@ export function RepeatJourneyDialog({
         {loaded.state === 'loading' && (
           <Group gap="xs">
             <Loader size="sm" />
-            <Text size="sm">Finding trains</Text>
+            <Text size="sm">Finding {ways}</Text>
           </Group>
         )}
         {loaded.state === 'failed' && <Alert color="red">{loaded.message}</Alert>}
-        {loaded.state === 'login' && <LoginControl underline="always">{copy.login}</LoginControl>}
-        {loadedPlan?.status === 'pending' && !laterText && (
-          <Text size="sm">The timetable for that day isn&apos;t out yet. Try an earlier date.</Text>
-        )}
-        {loadedPlan?.status === 'no_service' && !laterText && (
-          <Text size="sm">There&apos;s no way to make this journey that day. Try another date or time.</Text>
-        )}
-        {loadedPlan?.status === 'unsupported' && (
-          <Stack gap="xs">
-            <Text size="sm">{unsupportedText(loadedPlan.unsupported)}</Text>
-            {trackHref && mode === 'repeat' && (
-              <TextLink href={trackHref} underline="always">
-                Track a train instead
-              </TextLink>
-            )}
-          </Stack>
+        {loaded.state === 'login' && <LoginControl underline="always">{login}</LoginControl>}
+        {/* Always there, for its words to be read out as they come; out of the
+            layout unless they show. */}
+        <Box role="status" pos={emptyText ? undefined : 'absolute'}>
+          {emptyText && <Text size="sm">{emptyText}</Text>}
+          {options.length > 0 && (
+            <VisuallyHidden>
+              {options.length} {allTrains ? 'train' : 'route'}
+              {options.length === 1 ? '' : 's'} found{laterText ? ', leaving later' : ''}.
+            </VisuallyHidden>
+          )}
+        </Box>
+        {loadedPlan?.status === 'unsupported' && trackHref && hasTrain && mode === 'repeat' && (
+          <TextLink href={trackHref} underline="always">
+            Track a train instead
+          </TextLink>
         )}
         {changed && (
           <Alert color="yellow" {...focusFirst}>
-            This journey has changed since we found these trains. Find trains again before you move it.
+            This journey has changed since we found these {ways}. Find {ways} again before you move it.
           </Alert>
         )}
         {loadedPlan && !changed && options.length > 0 && (
           <Stack gap="xs" component="section" aria-labelledby={headingId}>
             <Title order={3} size="sm" id={headingId}>
-              {laterText ? 'Leaving later' : options.every(planOptionHasTrain) ? 'Trains' : 'Routes'}
+              {laterText ? 'Leaving later' : allTrains ? 'Trains' : 'Routes'}
             </Title>
             {optionsText && (
               <Text size="sm" {...(laterText ? {} : { c: 'dimmed' })}>
@@ -387,7 +417,9 @@ export function RepeatJourneyDialog({
                 key={`${option.departure}-${index}`}
                 summary={summarisePlanOption(option)}
                 day={planOptionDay(option, loadedPlan.date)}
-                note={planOptionHasTrain(option) ? undefined : "It has no train, so we can't track it live."}
+                note={
+                  mayTrack && !planOptionHasTrain(option) ? "It has no train, so we can't track it live." : undefined
+                }
                 actionLabel={saveCopy(option).action}
                 busy={saving === index}
                 disabled={saving !== null && saving !== index}
@@ -398,7 +430,7 @@ export function RepeatJourneyDialog({
         )}
         {saveLogin && (
           <Box {...focusFirst}>
-            <LoginControl underline="always">{copy.login}</LoginControl>
+            <LoginControl underline="always">{login}</LoginControl>
           </Box>
         )}
         {saveError && !changed && (

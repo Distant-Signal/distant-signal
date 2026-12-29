@@ -18,7 +18,7 @@ import {
   journeyPriorDestinationCrs,
   journeyPriorDestinationName,
 } from '@/lib/journeyLegChaining';
-import { canPlanAgain } from '@/lib/journeyRepeat';
+import { canPlanAgain, hasTrainLeg, repeatActionName } from '@/lib/journeyRepeat';
 import { tokens } from '@/lib/theme';
 import { trackAgainHref } from '@/lib/trackAgainPrefill';
 import { isUntrackedLeg } from '@/lib/untrackedLeg';
@@ -130,7 +130,7 @@ export function JourneyActionsMenu({
             )}
             {canTrackAgain && (
               <Menu.Item onClick={() => openFromMenu(() => againRef.current?.open())}>
-                Track this journey again
+                {repeatActionName(hasTrainLeg(journey.legs))}
               </Menu.Item>
             )}
             {canMakeRegular && (

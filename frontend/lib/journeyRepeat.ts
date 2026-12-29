@@ -1,4 +1,11 @@
-import type { JourneyDetail, JourneyRepeat, JourneyRepeatUnsupported } from './types';
+import { transitNetworkName } from './transitStops';
+import type {
+  JourneyDetail,
+  JourneyRepeat,
+  JourneyRepeatUnsupported,
+  MissingTimetable,
+  MissingTimetableReason,
+} from './types';
 
 /** "Track this journey again" plans the same route on another day
  * (`GET /Journeys/{id}/repeat`); "Move this journey" previews the same
@@ -6,14 +13,39 @@ import type { JourneyDetail, JourneyRepeat, JourneyRepeatUnsupported } from './t
  * with `POST /Journeys/{id}/move`. */
 export type RepeatMode = 'repeat' | 'move';
 
-/** Whether the journey's route can be planned again, with its Tube, DLR and
- * tram rides: it has a train, every train leg has its train and none is Irish
- * (there is no Irish timetable). The api has the last word (`status:
- * "unsupported"`). These are the legs as they are now; tracking again plans
- * the booked ones. */
+/** Whether a journey has a train among its legs. */
+export function hasTrainLeg(legs: JourneyDetail['legs']): boolean {
+  return legs.some((leg) => leg.kind === 'train');
+}
+
+/** What planning a journey again is called: with no train there is nothing to
+ * track, only a journey to save. */
+export function repeatActionName(hasTrain: boolean): string {
+  return hasTrain ? 'Track this journey again' : 'Save this journey again';
+}
+
+/** Whether a leg is a Tube, DLR or tram ride that a timetable can be searched
+ * for: one saved with its network and both stops. */
+function hasTimetable(leg: JourneyDetail['legs'][number]): boolean {
+  return leg.kind === 'untracked' && Boolean(leg.transitNetwork && leg.originStopId && leg.destinationStopId);
+}
+
+/** Whether the Tube, DLR and tram rides of a journey with no train end where
+ * they started: the api can't plan a place to itself. */
+function isRoundTrip(legs: JourneyDetail['legs']): boolean {
+  const rides = legs.filter(hasTimetable);
+  return rides.length > 0 && rides[0]?.originStopId === rides.at(-1)?.destinationStopId;
+}
+
+/** Whether the journey's route can be planned again: it has a train, or a
+ * Tube, DLR or tram ride saved with its timetable (a bus or a walk has none to
+ * plan from) and doesn't end where it started, every train leg has its train and none is Irish (there is no
+ * Irish timetable). The api has the last word (`status: "unsupported"`).
+ * These are the legs as they are now; tracking again plans the booked ones. */
 export function canPlanAgain(journey: Pick<JourneyDetail, 'legs'>): boolean {
-  if (!journey.legs.some((leg) => leg.kind === 'train')) return false;
-  return journey.legs.every((leg) => {
+  const { legs } = journey;
+  if (!hasTrainLeg(legs) && (!legs.some(hasTimetable) || isRoundTrip(legs))) return false;
+  return legs.every((leg) => {
     if (leg.kind !== 'train') return true;
     const uid = leg.trackedTrainState?.trainUid;
     return typeof uid === 'string' && uid !== '' && !uid.toLowerCase().startsWith('ie:');
@@ -54,18 +86,80 @@ export function repeatReasonText(reason: JourneyRepeat['reason']): string | null
  * has none to show. With a Tube, DLR or tram ride, `no_service` means that
  * nothing leaves soon enough after the time asked for (the rest is after the
  * night, or over 20 hours later), and `pending` that a ride has no timetable
- * for the day yet; the api then still lists the ways that leave later. */
-export function laterOptionsText(plan: Pick<JourneyRepeat, 'status' | 'time' | 'alternatives'>): string | null {
+ * for the day; the api then still lists the ways that leave later. */
+export function laterOptionsText(
+  plan: Pick<JourneyRepeat, 'status' | 'time' | 'alternatives'> & { missing?: JourneyRepeat['missing'] | undefined },
+  hasTrain: boolean,
+): string | null {
   if (plan.alternatives.length === 0) return null;
   const later = plan.alternatives.length === 1 ? 'This leaves later.' : 'These leave later.';
   switch (plan.status) {
     case 'no_service':
       return `Nothing suitable leaves soon enough after ${plan.time}. ${later}`;
     case 'pending':
-      return `Part of that day's timetable isn't out yet. We found nothing suitable that leaves soon enough after ${plan.time}. ${later}`;
+      return `${missingTimetablesText(plan.missing ?? [], hasTrain)} We found nothing suitable that leaves soon enough after ${plan.time}. ${later}`;
     default:
       return null;
   }
+}
+
+const MISSING_REASONS: readonly MissingTimetableReason[] = ['ended', 'not_out_yet', 'absent'];
+
+/** Which of a `pending` day's timetables we don't have, and why: "We don't
+ * have the Metrolink timetable for that day yet." It says what we have, not
+ * what is published: `not_out_yet` only means that ours stops before the day.
+ * The api can also wait for the trains' timetable (`network: null`) for a
+ * journey with no train (`hasTrain`), which then goes unnamed: its owner never
+ * chose a train. */
+function missingTimetablesText(missing: readonly MissingTimetable[], hasTrain: boolean): string {
+  // It names none when it couldn't read them.
+  if (missing.length === 0) return "We don't have all of that day's timetable.";
+  const reasons = MISSING_REASONS.filter((reason) => missing.some((entry) => entry.reason === reason));
+  return reasons
+    .map((reason) => {
+      const entries = missing.filter((entry) => entry.reason === reason);
+      // Named all the same beside a timetable missing for another reason, to
+      // tell the two apart.
+      const named = entries.filter((entry) => entry.network !== null || hasTrain || reasons.length > 1);
+      const names = [
+        ...new Set(named.map(({ network }) => (network === null ? 'train' : transitNetworkName(network)))),
+      ];
+      return missingText(reason, names);
+    })
+    .join(' ');
+}
+
+function missingText(reason: MissingTimetableReason, names: readonly string[]): string {
+  const several = names.length > 1;
+  const list = (word: string) => names.join(', ').replace(/, ([^,]*)$/, ` ${word} $1`);
+  const which = (word: string) => (names.length > 0 ? `${list(word)} ` : '') + (several ? 'timetables' : 'timetable');
+  switch (reason) {
+    case 'ended':
+      return several
+        ? `Our ${which('and')} have ended, and we don't have the next ones yet.`
+        : `Our ${which('and')} has ended, and we don't have the next one yet.`;
+    case 'not_out_yet':
+      return `We don't have the ${which('and')} for that day yet.`;
+    case 'absent':
+      return `We don't have ${several ? '' : 'a '}${which('or')} for that day.`;
+  }
+}
+
+/** A `pending` day with nothing to offer: what it waits for, and whether
+ * another day may do. A journey with no train needs every timetable listed, so
+ * one that has ended rules out every date; one with trains may do without it.
+ * An older api doesn't send the list (`missing`). */
+export function pendingText(missing: readonly MissingTimetable[] | undefined, hasTrain: boolean): string {
+  const list = missing ?? [];
+  const every = (reason: MissingTimetableReason) => list.length > 0 && list.every((entry) => entry.reason === reason);
+  const text = missingTimetablesText(list, hasTrain);
+  if (every('ended') || (!hasTrain && list.some((entry) => entry.reason === 'ended'))) {
+    return `${text} Another date won't help.`;
+  }
+  if (every('not_out_yet')) return `${text} Try an earlier date.`;
+  // There may be none for any day, so nothing to suggest.
+  if (every('absent')) return text;
+  return `${text} Try another date.`;
 }
 
 /** Why a journey can't be planned again. */
