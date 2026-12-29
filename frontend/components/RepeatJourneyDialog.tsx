@@ -10,10 +10,10 @@ import { PlanOptionRow } from './PlanOptionRow';
 import { TextLink } from './TextLink';
 import { PICKER_DATE_FORMAT } from '@/lib/dateFormat';
 import { describeFailure, failureFromResponse } from '@/lib/failure';
-import { repeatPath, repeatReasonText, unsupportedText, type RepeatMode } from '@/lib/journeyRepeat';
+import { laterOptionsText, repeatPath, repeatReasonText, unsupportedText, type RepeatMode } from '@/lib/journeyRepeat';
 import { londonToday } from '@/lib/londonWallClock';
 import { DELETED_SINCE, journeyIsGone, newSaveKey, savedNothing, type SaveKey } from '@/lib/saveAttempt';
-import { planOptionLegBodies, summarisePlanOption } from '@/lib/regularPlan';
+import { planOptionDay, planOptionHasTrain, planOptionLegBodies, summarisePlanOption } from '@/lib/regularPlan';
 import type { ItineraryRequest, JourneyRepeat, MoveJourneyRequest, RegularPlanOption } from '@/lib/types';
 
 type Loaded =
@@ -22,18 +22,25 @@ type Loaded =
   | { state: 'login' }
   | { state: 'loaded'; plan: JourneyRepeat };
 
-const COPY: Record<RepeatMode, { title: string; action: string; saveVerb: string; login: string }> = {
+/** What saving one option is called. */
+interface SaveCopy {
+  action: string;
+  verb: string;
+}
+
+const COPY: Record<RepeatMode, { title: string; login: string; train: SaveCopy; noTrain: SaveCopy }> = {
   repeat: {
     title: 'Track this journey again',
-    action: 'Track this journey',
-    saveVerb: 'track',
     login: 'Log in to track this journey again',
+    train: { action: 'Track this journey', verb: 'track' },
+    // With no train there is nothing to track, as in the planner.
+    noTrain: { action: 'Save this journey', verb: 'save' },
   },
   move: {
     title: 'Move this journey',
-    action: 'Move to these trains',
-    saveVerb: 'move',
     login: 'Log in to move this journey',
+    train: { action: 'Move to these trains', verb: 'move' },
+    noTrain: { action: 'Move to this route', verb: 'move' },
   },
 };
 
@@ -111,7 +118,10 @@ export function RepeatJourneyDialog({
     void plan(initialDate, null);
   }, [opened, plan, initialDate]);
 
+  const saveCopy = (option: RegularPlanOption) => (planOptionHasTrain(option) ? copy.train : copy.noTrain);
+
   async function save(option: RegularPlanOption, index: number) {
+    const { action, verb } = saveCopy(option);
     setSaving(index);
     setSaveError(null);
     setSaveLogin(false);
@@ -142,7 +152,7 @@ export function RepeatJourneyDialog({
         return;
       }
       if (!response.ok) {
-        setSaveError(await failureFromResponse(copy.saveVerb, 'this journey', response));
+        setSaveError(await failureFromResponse(verb, 'this journey', response));
         setSaving(null);
         return;
       }
@@ -150,7 +160,7 @@ export function RepeatJourneyDialog({
         const saved = (await response.json()) as { journeyPublicId: string };
         saveKeys.current.delete(body);
         if (retried && (await journeyIsGone(saved.journeyPublicId))) {
-          setSaveError(`${DELETED_SINCE} Press "${copy.action}" to save it again.`);
+          setSaveError(`${DELETED_SINCE} Press "${action}" to save it again.`);
           setSaving(null);
           return;
         }
@@ -161,7 +171,7 @@ export function RepeatJourneyDialog({
         router.refresh();
       }
     } catch {
-      setSaveError(describeFailure(copy.saveVerb, 'this journey'));
+      setSaveError(describeFailure(verb, 'this journey'));
       setSaving(null);
     }
   }
@@ -169,7 +179,10 @@ export function RepeatJourneyDialog({
   const loadedPlan = loaded.state === 'loaded' ? loaded.plan : null;
   // Nor during a save: its error would show beside trains it isn't about.
   const searchDisabled = loaded.state === 'loading' || saving !== null;
-  const options = loadedPlan?.choice ? [loadedPlan.choice, ...loadedPlan.alternatives] : [];
+  // No choice, but ways there that leave later: offered all the same.
+  const laterText = loadedPlan && laterOptionsText(loadedPlan);
+  const options = loadedPlan ? [...(loadedPlan.choice ? [loadedPlan.choice] : []), ...loadedPlan.alternatives] : [];
+  const optionsText = loadedPlan && (laterText ?? repeatReasonText(loadedPlan.reason));
 
   return (
     <Modal opened={opened} onClose={onClose} title={copy.title}>
@@ -197,7 +210,7 @@ export function RepeatJourneyDialog({
             </Group>
             {loadedPlan?.originalTime && (
               <Text size="xs" c="dimmed">
-                Your first train was at {loadedPlan.originalTime}.
+                Your first departure was at {loadedPlan.originalTime}.
               </Text>
             )}
           </Stack>
@@ -210,10 +223,10 @@ export function RepeatJourneyDialog({
         )}
         {loaded.state === 'failed' && <Alert color="red">{loaded.message}</Alert>}
         {loaded.state === 'login' && <LoginControl underline="always">{copy.login}</LoginControl>}
-        {loadedPlan?.status === 'pending' && (
+        {loadedPlan?.status === 'pending' && !laterText && (
           <Text size="sm">The timetable for that day isn&apos;t out yet. Try an earlier date.</Text>
         )}
-        {loadedPlan?.status === 'no_service' && (
+        {loadedPlan?.status === 'no_service' && !laterText && (
           <Text size="sm">There&apos;s no way to make this journey that day. Try another date or time.</Text>
         )}
         {loadedPlan?.status === 'unsupported' && (
@@ -226,21 +239,23 @@ export function RepeatJourneyDialog({
             )}
           </Stack>
         )}
-        {loadedPlan?.status === 'planned' && options.length > 0 && (
+        {loadedPlan && options.length > 0 && (
           <Stack gap="xs" component="section" aria-labelledby={headingId}>
             <Title order={3} size="sm" id={headingId}>
-              Trains
+              {laterText ? 'Leaving later' : options.every(planOptionHasTrain) ? 'Trains' : 'Routes'}
             </Title>
-            {repeatReasonText(loadedPlan.reason) && (
-              <Text size="sm" c="dimmed">
-                {repeatReasonText(loadedPlan.reason)}
+            {optionsText && (
+              <Text size="sm" {...(laterText ? {} : { c: 'dimmed' })}>
+                {optionsText}
               </Text>
             )}
             {options.map((option, index) => (
               <PlanOptionRow
                 key={`${option.departure}-${index}`}
                 summary={summarisePlanOption(option)}
-                actionLabel={copy.action}
+                day={planOptionDay(option, loadedPlan.date)}
+                note={planOptionHasTrain(option) ? undefined : "It has no train, so we can't track it live."}
+                actionLabel={saveCopy(option).action}
                 busy={saving === index}
                 disabled={saving !== null && saving !== index}
                 onAction={() => void save(option, index)}

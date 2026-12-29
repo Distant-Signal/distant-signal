@@ -9,7 +9,9 @@ export type RepeatMode = 'repeat' | 'move';
 /** Whether the journey's route can be planned again: it has a train, every
  * train leg has its train, none is Irish (there is no Irish timetable) and
  * no leg is a ride on a transit network. The api has the last word (`status:
- * "unsupported"`). */
+ * "unsupported"`). These are the legs as they are now, and tracking again
+ * plans the booked ones, so a ride that a new plan replaced is still planned
+ * ([`laterOptionsText`]). */
 export function canPlanAgain(journey: Pick<JourneyDetail, 'legs'>): boolean {
   if (!journey.legs.some((leg) => leg.kind === 'train')) return false;
   return journey.legs.every((leg) => {
@@ -50,13 +52,31 @@ export function repeatReasonText(reason: JourneyRepeat['reason']): string | null
   }
 }
 
+/** What to say over the ways there of a plan with no `choice`, `null` when it
+ * has none to show. With a Tube, DLR or tram ride, `no_service` means that
+ * nothing leaves soon enough after the time asked for (the rest is after the
+ * night, or over 20 hours later), and `pending` that a ride has no timetable
+ * for the day yet; the api then still lists the ways that leave later. */
+export function laterOptionsText(plan: Pick<JourneyRepeat, 'status' | 'time' | 'alternatives'>): string | null {
+  if (plan.alternatives.length === 0) return null;
+  const later = plan.alternatives.length === 1 ? 'This leaves later.' : 'These leave later.';
+  switch (plan.status) {
+    case 'no_service':
+      return `Nothing suitable leaves soon enough after ${plan.time}. ${later}`;
+    case 'pending':
+      return `Part of that day's timetable isn't out yet. We found nothing suitable that leaves soon enough after ${plan.time}. ${later}`;
+    default:
+      return null;
+  }
+}
+
 /** Why a journey can't be planned again. */
 export function unsupportedText(why: JourneyRepeatUnsupported | null): string {
   switch (why) {
     case 'irish':
       return "We can't plan trains in Ireland again yet.";
     case 'transit':
-      return "We can't plan a journey with a tram or metro ride again yet.";
+      return "We can't plan this journey's Tube, DLR or tram rides again.";
     case 'waypoints':
       return "We can't plan a journey with a stop on the way again yet.";
     default:

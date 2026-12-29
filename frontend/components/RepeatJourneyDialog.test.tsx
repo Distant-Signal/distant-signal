@@ -110,7 +110,7 @@ describe('RepeatJourneyDialog', () => {
     expect(await screen.findByText('The same trains as before.')).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith('/api/Journeys/9/repeat');
     expect(screen.getByLabelText('Time')).toHaveValue('07:50');
-    expect(screen.getByText('Your first train was at 07:50.')).toBeInTheDocument();
+    expect(screen.getByText('Your first departure was at 07:50.')).toBeInTheDocument();
     expect(screen.getByText('07:30 Home to London Waterloo')).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Track this journey, the 07:30 Home to London Waterloo' }),
@@ -277,6 +277,140 @@ describe('RepeatJourneyDialog', () => {
     expect(
       await screen.findByText("There's no way to make this journey that day. Try another date or time."),
     ).toBeInTheDocument();
+  });
+
+  describe('a plan with nothing soon enough', () => {
+    /** Asked for 23:30 on 5 August; both leave the next morning. */
+    const later = (status: 'no_service' | 'pending', alternatives = [option('W00003', '05:00', '05:30')]) =>
+      repeat({
+        status,
+        reason: null,
+        choice: null,
+        time: '23:30',
+        alternatives: alternatives.map((way) => nextDay(way)),
+      });
+    const nextDay = (way: RegularPlanOption): RegularPlanOption =>
+      JSON.parse(JSON.stringify(way).replaceAll('2099-08-05', '2099-08-06')) as RegularPlanOption;
+
+    it.each([
+      ['no_service', 'Nothing suitable leaves soon enough after 23:30. These leave later.'],
+      [
+        'pending',
+        "Part of that day's timetable isn't out yet. We found nothing suitable that leaves soon enough after 23:30. These leave later.",
+      ],
+    ] as const)('offers the later ways when the answer is %s, with their day', async (status, text) => {
+      const ways = [option('W00003', '05:00', '05:30'), option('W00004', '06:00', '06:30')];
+      vi.mocked(fetch)
+        .mockReturnValueOnce(respond(200, later(status, ways)))
+        .mockReturnValueOnce(respond(201, { journeyId: 42, journeyPublicId: testPublicId(42) }));
+      open();
+      expect(await screen.findByText(text)).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Leaving later' })).toBeInTheDocument();
+      expect(screen.getByText('Leaves Thu 6 Aug, arrives 06:30, 1 change')).toBeInTheDocument();
+      expect(screen.queryByText(/no way to make this journey|Try an earlier date/)).not.toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Track this journey, the 06:40 Home to London Waterloo on Thu 6 Aug' }),
+      );
+      await waitFor(() => expect(pushMock).toHaveBeenCalledWith(`/journeys/${testPublicId(42)}`));
+      const init = vi.mocked(fetch).mock.calls[1]?.[1];
+      const body = JSON.parse(init?.body as string) as { legs: { trainUid?: string; serviceDate?: string }[] };
+      expect(body.legs[1]).toMatchObject({ trainUid: 'W00004', serviceDate: '2099-08-06' });
+    });
+
+    it('moves a journey to a later way', async () => {
+      vi.mocked(fetch)
+        .mockReturnValueOnce(respond(200, later('no_service')))
+        .mockReturnValueOnce(respond(200, { journeyId: 9, revisionNo: 1, newLegIds: [3, 4], undoRevisionNo: null }));
+      open('move', null, '2099-08-05');
+      expect(
+        await screen.findByText('Nothing suitable leaves soon enough after 23:30. This leaves later.'),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /^Move to these trains, the 05:40 .* on Thu 6 Aug$/ }));
+      await waitFor(() => expect(refreshMock).toHaveBeenCalled());
+      const [url, init] = vi.mocked(fetch).mock.calls[1] as [string, RequestInit];
+      expect(url).toBe('/api/Journeys/9/move');
+      expect(JSON.parse(init.body as string)).toEqual({
+        legs: [
+          {
+            kind: 'untracked',
+            transitMode: 'bus',
+            originName: 'Home',
+            destinationName: 'Woking',
+            plannedDeparture: '2099-08-06T04:40:00Z',
+            plannedArrival: '2099-08-06T04:55:00Z',
+          },
+          {
+            trainUid: 'W00003',
+            serviceDate: '2099-08-06',
+            originCrs: 'WOK',
+            destinationCrs: 'WAT',
+            bookedDeparture: '2099-08-06T05:00:00Z',
+            bookedArrival: '2099-08-06T05:30:00Z',
+          },
+        ],
+      });
+    });
+  });
+
+  describe('a way with no train', () => {
+    /** A tram all the way. */
+    const tram: RegularPlanOption = {
+      departure: '2099-08-05T07:00:00Z',
+      arrival: '2099-08-05T07:25:00Z',
+      changeCount: 0,
+      legs: [
+        {
+          kind: 'untracked',
+          transitMode: 'tram',
+          originName: 'Eastmere',
+          destinationName: 'Westmere',
+          lineName: null,
+          originStopId: null,
+          destinationStopId: null,
+          plannedDeparture: '2099-08-05T07:00:00Z',
+          plannedArrival: '2099-08-05T07:25:00Z',
+        },
+      ],
+    };
+    const NOT_LIVE = "It has no train, so we can't track it live.";
+
+    it('is saved, not tracked, beside trains that are', async () => {
+      vi.mocked(fetch)
+        .mockReturnValueOnce(respond(200, repeat({ alternatives: [tram] })))
+        .mockReturnValueOnce(respond(503, ''));
+      open();
+      // A heading that is true of both.
+      expect(await screen.findByRole('region', { name: 'Routes' })).toBeInTheDocument();
+      expect(screen.getAllByText(NOT_LIVE)).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: /^Track this journey, the 07:30 / })).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Save this journey, the 08:00 Eastmere to Westmere' }));
+      expect(await screen.findByText("Couldn't save this journey. Try again.")).toBeInTheDocument();
+    });
+
+    it('is a route to move to', async () => {
+      vi.mocked(fetch).mockReturnValueOnce(respond(200, repeat({ choice: tram, reason: 'best', alternatives: [] })));
+      open('move');
+      expect(
+        await screen.findByRole('button', { name: 'Move to this route, the 08:00 Eastmere to Westmere' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(NOT_LIVE)).toBeInTheDocument();
+    });
+
+    it("isn't mentioned when every way has a train", async () => {
+      vi.mocked(fetch).mockReturnValueOnce(respond(200, repeat()));
+      open();
+      expect(await screen.findByRole('region', { name: 'Trains' })).toBeInTheDocument();
+      expect(screen.queryByText(NOT_LIVE)).not.toBeInTheDocument();
+    });
+  });
+
+  it('says the day of a planned way that leaves on another, and of no other', async () => {
+    const next = option('W00005', '23:50', '23:59');
+    vi.mocked(fetch).mockReturnValueOnce(respond(200, repeat({ alternatives: [next] })));
+    open();
+    // 23:30 UTC is 00:30 the next day in London.
+    expect(await screen.findByText(/^Leaves Thu 6 Aug, arrives 00:59/)).toBeInTheDocument();
+    expect(screen.getByText(/^Arrives 08:20/)).toBeInTheDocument();
   });
 
   it('offers Track a train for a journey it cannot plan again', async () => {

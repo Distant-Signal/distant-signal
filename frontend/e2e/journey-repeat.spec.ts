@@ -2,6 +2,8 @@ import { test, expect, type APIRequestContext, type BrowserContext } from '@play
 import { scanPageBothSchemes } from './a11y-helpers';
 import { londonDate } from './dates';
 import { chooseJourneyAction } from './journeyActions';
+import { cutText, largeTextProblems, setTextSize } from './narrow';
+import type { JourneyRepeat, RegularPlanOption } from '../lib/types';
 
 // "Track this journey again" and "Move this journey": the whole route
 // planned again, the same trains preferred, shown before saving. Runs
@@ -90,6 +92,68 @@ test.describe('track again and move', () => {
     } finally {
       await deleteJourney(request, base, journeyId);
       if (repeatedId !== null) await deleteJourney(request, base, repeatedId);
+    }
+  });
+
+  test('offers the ways that leave later, with their day', async ({ page, context, request }) => {
+    const base = new URL(process.env.E2E_BASE_URL ?? 'http://localhost:3000');
+    await logIn(context, base);
+    const journeyId = await saveJourney(request, base, 'E2E later', londonDate(1));
+    // Answered here: the seed has no Tube or tram ride to plan with.
+    const way = (departs: string, arrives: string): RegularPlanOption => ({
+      departure: `2026-12-31T${departs}:00Z`,
+      arrival: `2026-12-31T${arrives}:00Z`,
+      changeCount: 0,
+      legs: [
+        {
+          kind: 'train',
+          trainUid: 'Z00001',
+          serviceDate: '2026-12-31',
+          originCrs: 'ZRA',
+          originName: 'Eastmere Junction',
+          destinationCrs: 'ZRC',
+          destinationName: 'Westmere',
+          departure: `2026-12-31T${departs}:00Z`,
+          arrival: `2026-12-31T${arrives}:00Z`,
+          operator: null,
+          operatorName: null,
+        },
+      ],
+    });
+    const answer: JourneyRepeat = {
+      status: 'no_service',
+      unsupported: null,
+      date: '2026-12-30',
+      time: '23:30',
+      originalTime: '23:30',
+      reason: null,
+      choice: null,
+      alternatives: [way('05:40', '06:25'), way('06:10', '06:55')],
+      via: [],
+    };
+    try {
+      await page.route('**/api/Journeys/*/repeat*', (route) => route.fulfill({ json: answer }));
+      await page.goto(`/journeys/${journeyId}`);
+      await chooseJourneyAction(page, 'Track this journey again');
+      const dialog = page.getByRole('dialog', { name: 'Track this journey again' });
+      await expect(
+        dialog.getByText('Nothing suitable leaves soon enough after 23:30. These leave later.'),
+      ).toBeVisible();
+      await expect(dialog.getByText('Leaves Thu 31 Dec, arrives 06:25')).toBeVisible();
+      await expect(
+        dialog.getByRole('button', {
+          name: 'Track this journey, the 05:40 Eastmere Junction to Westmere on Thu 31 Dec',
+        }),
+      ).toBeEnabled();
+      expect((await scanPageBothSchemes(page)).violations).toEqual([]);
+      await page.setViewportSize({ width: 320, height: 844 });
+      await setTextSize(page, 200);
+      await expect(async () => {
+        expect(await largeTextProblems(page)).toEqual([]);
+        expect(await cutText(dialog)).toEqual([]);
+      }).toPass({ timeout: 5_000 });
+    } finally {
+      await deleteJourney(request, base, journeyId);
     }
   });
 
