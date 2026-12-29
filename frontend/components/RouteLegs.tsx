@@ -22,8 +22,9 @@ import {
   withStationWalks,
 } from '@/lib/displayLabels';
 import { labelPlaceEnds, RAIL_PLACE, stopPlaceKind, type PlaceEnd } from '@/lib/placeKinds';
+import { isPlatformChange, stationInSentence } from '@/lib/planStationNames';
 import { CANCELLED_LABEL, dayOffsetMarker } from '@/lib/serviceStatus';
-import { isTiplocCode } from '@/lib/stationLabel';
+import { isTiplocCode, planStationLabel, platformWalkLabel, type PlatformWalkPlace } from '@/lib/stationLabel';
 import { SCHEDULED_CAPTION } from '@/lib/transitStops';
 import { accessLegStopCount, satisfiedStationLabel, viaSatisfiedLabel } from '@/lib/tripPlan';
 import type { TripPlanTransitLeg, TripPlanViaSatisfied } from '@/lib/types';
@@ -44,7 +45,7 @@ export function ViaPasses({ viaPasses = [], stationNames, groups = [] }: ViaPass
   const label = (via: TripPlanViaSatisfied) =>
     satisfiedStationLabel(
       via,
-      (code) => stationNames?.get(code) ?? code,
+      (code) => stationInSentence(code, stationNames),
       (code) => groups.find((group) => group.code === code)?.name,
     );
   return viaPasses.map((via, index) => (
@@ -150,7 +151,8 @@ export function RouteLegs({
   const date = first?.leg.serviceDate ?? '';
   const dayOf = (minutes: number) => Math.floor(minutes / 1440);
   const startDay = first ? dayOf(timetabled(first.leg, 'departure', date)) : 0;
-  const nameOf = (code: string | null) => (code ? (stationNames.get(code) ?? code) : 'Station not known');
+  const names = (code: string | null) => (code ? stationNames.get(code) : undefined);
+  const placeOf = (code: string | null) => names(code) ?? planStationLabel(code, names(code));
   const passes = (index: number) => (
     <ViaPasses viaPasses={viaPasses.filter((via) => via.leg === index)} stationNames={stationNames} groups={groups} />
   );
@@ -172,7 +174,7 @@ export function RouteLegs({
         <CallRow
           minutes={departs}
           day={dayOf(departs) - startDay}
-          place={leg.kind === 'transit' ? leg.originStop.name : nameOf(leg.originCrs)}
+          place={leg.kind === 'transit' ? leg.originStop.name : placeOf(leg.originCrs)}
           platform={<LegPlatform leg={leg} end="departure" />}
         >
           {late && (
@@ -224,7 +226,7 @@ export function RouteLegs({
         <CallRow
           minutes={arrives}
           day={dayOf(arrives) - startDay}
-          place={leg.kind === 'transit' ? leg.destinationStop.name : nameOf(leg.destinationCrs)}
+          place={leg.kind === 'transit' ? leg.destinationStop.name : placeOf(leg.destinationCrs)}
           platform={<LegPlatform leg={leg} end="arrival" />}
         >
           {arrival && (
@@ -261,12 +263,12 @@ export function RouteLegs({
           <Move
             key={index}
             leg={part}
-            nameOf={nameOf}
+            nameOf={(code) => stationInSentence(code, stationNames)}
             stopAccess={stopAccess}
             // The change's own line has the minutes of its one walk or ride.
             withMinutes={change === null || parts.length > 1}
             withOrigin={rides.length === 0}
-            inChange={change !== null}
+            place={change !== null ? 'change' : from === 0 ? 'start' : 'end'}
           />
         ))}
         {transfers.map(({ index }) => (
@@ -315,30 +317,33 @@ function Move({
   stopAccess,
   withMinutes,
   withOrigin,
-  inChange,
+  place,
 }: {
   leg: TransferLeg;
-  nameOf: (code: string | null) => string;
+  nameOf: (code: string) => string;
   stopAccess: ItineraryLegsProps['stopAccess'];
   withMinutes: boolean;
   withOrigin: boolean;
-  /** Under the time to change, which leads. */
-  inChange: boolean;
+  /** Where it is in the route. In a change, the time to change leads. */
+  place: PlatformWalkPlace;
 }) {
+  const inChange = place === 'change';
   const walk = leg.transitWalk;
   const end = (code: string | null, stop: TransferLeg['originStop']): PlaceEnd => {
     if (code) return { name: nameOf(code), kind: isTiplocCode(code) ? undefined : RAIL_PLACE };
     if (stop) return { name: stop.name, kind: stopPlaceKind(stop) };
     if (walk?.network === 'tfl')
       return { name: walk.stop.name, kind: stopPlaceKind(walk.stop) ?? { kind: 'stop', modes: ['TfL'] } };
-    return { name: walk ? `${walk.stop.name} tram stop` : nameOf(null), kind: undefined };
+    return { name: walk ? `${walk.stop.name} tram stop` : 'an unnamed station', kind: undefined };
   };
   const [from, to] = labelPlaceEnds(end(leg.originCrs, leg.originStop), end(leg.destinationCrs, leg.destinationStop), {
     alwaysTagStops: true,
   });
   const change = leg.access && accessChangeClause(leg.access);
   const text = [
-    `${transferLegLabel(leg)}${withOrigin ? ` from ${from}` : ''} to ${to}`,
+    leg.destinationCrs && isPlatformChange(leg, nameOf)
+      ? platformWalkLabel(nameOf(leg.destinationCrs), place)
+      : `${transferLegLabel(leg)}${withOrigin ? ` from ${from}` : ''} to ${to}`,
     change,
     // On its own, a walk takes the whole time the route allows for it.
     withMinutes && `about ${durationLabel(inChange ? moveMinutes(leg) : leg.minutes)}`,

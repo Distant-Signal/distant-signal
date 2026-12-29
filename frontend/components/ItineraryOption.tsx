@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Group, Radio, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { ClickableCard, selectableCardRadioProps, StaticCard } from './ClickableCard';
-import { codeRouteLabel, isTiplocCode } from '@/lib/stationLabel';
+import { codeRouteLabel, isTiplocCode, platformWalkLabel, type PlatformWalkPlace } from '@/lib/stationLabel';
 import { labelPlaceEnds, RAIL_PLACE, stopPlaceKind, type PlaceKind } from '@/lib/placeKinds';
 import { ServiceModeBadge } from './ServiceModeBadge';
 import {
@@ -12,6 +12,7 @@ import {
   viaSatisfiedLabel,
   waypointSatisfiedLabel,
 } from '@/lib/tripPlan';
+import { isPlatformChange, stationInSentence, type PlanStationNames } from '@/lib/planStationNames';
 import { CANCELLED_LABEL, delayLabel } from '@/lib/serviceStatus';
 import type { StationGroup } from '@/lib/stationGroups';
 import type {
@@ -32,7 +33,7 @@ import {
   transferLegLabel,
   withStationWalks,
 } from '@/lib/displayLabels';
-import { changesBadge, durationLabel } from '@/lib/departureSummary';
+import { changesBadge, durationLabel, isTimedLeg } from '@/lib/departureSummary';
 import { transitServiceModeLabel } from '@/lib/serviceMode';
 import { SCHEDULED_CAPTION } from '@/lib/transitStops';
 import { saveRefusal } from '@/lib/tripPlanSave';
@@ -46,17 +47,8 @@ import { LateDepartureNote, plannerLateDepartureTimes } from './LateDepartureNot
 
 type TransferLeg = Extract<TripPlanLeg, { kind: 'transfer' }>;
 
-/** `stationNames` resolves a leg's bare `originCrs`/`destinationCrs` to a
- * full name -- `GET /Trips/plan` (unlike every other station-bearing
- * response in this app) never sends one itself, so `PlanTripFlow` (the
- * only caller) resolves it client-side (`lib/suggestions.ts`'s
- * `getStationNames`) from every code `lib/tripPlan.ts`'s
- * `collectTripPlanStationCodes` finds across the whole plan, and passes
- * the result down here. Empty by default so a caller with no lookup
- * result yet (or a test exercising this component in isolation) still
- * renders the bare-code fallback `codeRouteLabel` already provides for an
- * unresolved code. */
-function legSummary(leg: TripPlanLeg, stationNames: Map<string, string>): ReactNode {
+/** One leg in a line, its stations code first ([`planStationLabel`]). */
+function legSummary(leg: TripPlanLeg, stationNames: PlanStationNames, place: PlatformWalkPlace): ReactNode {
   if (leg.kind === 'transit') return transitLegSummary(leg);
   if (leg.kind === 'train') {
     const name = (code: string | null) => (code ? stationNames.get(code) : undefined);
@@ -66,6 +58,9 @@ function legSummary(leg: TripPlanLeg, stationNames: Map<string, string>): ReactN
     const departure = (leg.publicDeparture ?? leg.scheduledDeparture).slice(0, 5);
     const arrival = (leg.publicArrival ?? leg.scheduledArrival).slice(0, 5);
     return `${departure} ${route} ${arrival}${liveNote(leg.live)}`;
+  }
+  if (leg.destinationCrs && isPlatformChange(leg, (code) => stationNames.get(code))) {
+    return `${platformWalkLabel(stationInSentence(leg.destinationCrs, stationNames), place)}, ${leg.minutes} min`;
   }
   if (leg.transitWalk) return transitWalkSummary(leg, leg.transitWalk, stationNames);
   // A TfL stop From or To (DS-135) is no station: its access leg has no
@@ -88,13 +83,14 @@ function legSummary(leg: TripPlanLeg, stationNames: Map<string, string>): ReactN
  * and what kind of station it is. */
 interface PlanEnd {
   code: string | null;
-  name: string | undefined;
+  /** `null` when it has none, `undefined` until it is looked up. */
+  name: string | null | undefined;
   kind?: PlaceKind | undefined;
 }
 
 /** A transfer's station end: a National Rail station for a CRS, of no
  * known kind for a bus stop's or ferry terminal's `tiploc:` code. */
-function stationEnd(code: string | null, stationNames: Map<string, string>): PlanEnd {
+function stationEnd(code: string | null, stationNames: PlanStationNames): PlanEnd {
   if (!code) return { code: null, name: undefined };
   return { code, name: stationNames.get(code), kind: isTiplocCode(code) ? undefined : RAIL_PLACE };
 }
@@ -109,12 +105,7 @@ function planRouteLabel(origin: PlanEnd, destination: PlanEnd): string {
     { name: destination.name ?? '', kind: destination.kind },
     { alwaysTagStops: true },
   );
-  return codeRouteLabel(
-    origin.code,
-    origin.name === undefined ? undefined : originName,
-    destination.code,
-    destination.name === undefined ? undefined : destinationName,
-  );
+  return codeRouteLabel(origin.code, origin.name && originName, destination.code, destination.name && destinationName);
 }
 
 /** A tram leg (transit trip planning §11.3): "08:14 Tram (Blue Line)
@@ -143,7 +134,7 @@ function transitLegSummary(leg: TripPlanTransitLeg): ReactNode {
  * (National Rail) to Vauxhall (Tube), 4 min", DS-239); another network's
  * says it is a tram stop ("Walk MAN · Manchester Piccadilly to Piccadilly
  * tram stop, 6 min"). */
-function transitWalkSummary(leg: TransferLeg, walk: TripPlanTransitWalk, stationNames: Map<string, string>): string {
+function transitWalkSummary(leg: TransferLeg, walk: TripPlanTransitWalk, stationNames: PlanStationNames): string {
   const station = stationEnd(walk.towardsStop ? leg.originCrs : leg.destinationCrs, stationNames);
   const tfl = walk.network === 'tfl';
   const stop: PlanEnd = {
@@ -176,9 +167,8 @@ function liveNote(live: TripPlanLegLive | null | undefined): string {
 /** What an itinerary's legs are drawn from. */
 export interface ItineraryLegsProps {
   itinerary: TripPlanItinerary;
-  /** CRS -> full name, resolved by `PlanTripFlow` -- see `legSummary`'s own
-   * doc comment. */
-  stationNames?: Map<string, string>;
+  /** Station names, by code. */
+  stationNames?: PlanStationNames | undefined;
   /** This itinerary's share of its journey's `viaSatisfiedBy`: the
    * "Pass through" stations its own legs passed, each shown under the leg
    * that passed it. */
@@ -211,9 +201,14 @@ export function ItineraryLegs({
   const stationLabelOf = (hit: { crs: string; matchedCrs?: string | null }) =>
     satisfiedStationLabel(
       hit,
-      (code) => stationNames.get(code) ?? code,
+      (code) => stationInSentence(code, stationNames),
       (code) => groups.find((group) => group.code === code)?.name,
     );
+
+  const placeOf = (index: number): PlatformWalkPlace => {
+    if (!itinerary.legs.slice(0, index).some(isTimedLeg)) return 'start';
+    return itinerary.legs.slice(index).some(isTimedLeg) ? 'change' : 'end';
+  };
 
   // A bus or ferry leg keeps `kind: 'train'`; its own badge says what it
   // really is (and that it isn't tracked live).
@@ -223,7 +218,7 @@ export function ItineraryLegs({
           rows of their own around the ride. */}
       {(leg.kind === 'transfer' ? withStationWalks(leg) : [leg]).map((part, partIndex) => (
         <Group key={partIndex} gap="xs" wrap="wrap">
-          <Text size="sm">{legSummary(part, stationNames)}</Text>
+          <Text size="sm">{legSummary(part, stationNames, placeOf(index))}</Text>
           {part.kind === 'train' && <ServiceModeBadge mode={part.serviceMode} />}
           {part.kind === 'transit' && <ServiceModeBadge transitMode={part.serviceMode} />}
         </Group>
@@ -281,7 +276,10 @@ export function ItineraryLegs({
         group.kind === 'leg' ? (
           renderLeg(group.leg, group.index)
         ) : (
-          <CollapsedLegs key={`walks-${group.startIndex}`} label={transferRunLabel(group.legs, stationNames)}>
+          <CollapsedLegs
+            key={`walks-${group.startIndex}`}
+            label={transferRunLabel(group.legs, stationNames, placeOf(group.startIndex))}
+          >
             {group.legs.map((leg, offset) => renderLeg(leg, group.startIndex + offset))}
           </CollapsedLegs>
         ),
@@ -324,7 +322,7 @@ export function ItineraryOption({
    * the route is judged alone. */
   tripRefusal?: string | null | undefined;
 }) {
-  const { itinerary, stationNames = new Map<string, string>() } = legs;
+  const { itinerary, stationNames } = legs;
   const refusal =
     needsTrain && !itinerary.legs.some((leg) => leg.kind === 'train')
       ? "This route has no train, so it can't be your usual train."
@@ -360,7 +358,7 @@ export function ItineraryOption({
                   key={labelIndex}
                   tone={label.kind === 'alternative' || label.kind === 'operatorOnly' ? 'neutral' : 'action'}
                 >
-                  {optionLabelText(label, (code) => stationNames.get(code) ?? code, operatorOnlyLabel)}
+                  {optionLabelText(label, (code) => stationInSentence(code, stationNames), operatorOnlyLabel)}
                 </StateBadge>
               ))}
             </Group>

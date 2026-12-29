@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { untrackedLegPlaceNames, untrackedLegPlaces } from './untrackedLeg';
+import { platformChangeStation, untrackedLegPlaceNames, untrackedLegPlaces } from './untrackedLeg';
 
 const walk = (originName: string, destinationName: string) => ({
   kind: 'untracked' as const,
@@ -23,6 +23,37 @@ const ride = (transitMode: 'tube' | 'dlr' | 'tram', originStopId: string | null 
   destinationName: 'y',
   originStopId,
   destinationStopId: null,
+});
+
+describe('a walk between two platforms of one station', () => {
+  it('is a change of platforms, without the codes', () => {
+    const name = 'London St Pancras International';
+    expect(untrackedLegPlaces(walk(`${name} (SPL)`, `${name} (STP)`))).toBe(`Change platforms at ${name}`);
+  });
+
+  it('is a walk to or from the platforms at an end of the journey', () => {
+    const name = 'London St Pancras International';
+    const platforms = walk(`${name} (SPL)`, `${name} (STP)`);
+    const other = train('STP', 'LEI');
+    expect(untrackedLegPlaces(platforms, { next: other })).toBe(`Walk to the platforms at ${name}`);
+    expect(untrackedLegPlaces(platforms, { previous: other, next: other })).toBe(`Change platforms at ${name}`);
+    expect(untrackedLegPlaces(platforms, { previous: other })).toBe(`Walk from the platforms at ${name}`);
+  });
+
+  it('is only a walk or a transfer', () => {
+    const leg = walk('Bank (AAA)', 'Bank (BBB)');
+    expect(platformChangeStation(leg)).toBe('Bank');
+    expect(platformChangeStation({ ...leg, transitMode: 'transfer' })).toBe('Bank');
+    expect(platformChangeStation({ ...leg, transitMode: 'tube' })).toBeNull();
+    expect(platformChangeStation({ ...leg, transitMode: null })).toBeNull();
+  });
+
+  it.each([
+    ['Bank (DLR)', 'Bank (DLR)'],
+    ['Euston (EUS)', 'Kings Cross (KGX)'],
+  ])('is not one from %s to %s', (from, to) => {
+    expect(untrackedLegPlaces(walk(from, to))).toBe(`${from} to ${to}`);
+  });
 });
 
 /** DS-239: a saved leg whose names read alike says what each end is when

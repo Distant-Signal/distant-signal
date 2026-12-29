@@ -6,7 +6,10 @@ import { RAIL_TRAM_RAIL, REPLACEMENT_BUS_LEG, TRAIN_FROM_MCV, TRAIN_INTO_MAN } f
 import type { TripPlanItinerary, TripPlanLeg, TripPlanLegLive } from '@/lib/types';
 import { RouteLegs } from './RouteLegs';
 
-const NAMES = new Map([
+const NAMES = new Map<string, string | null>([
+  ['SPL', 'London St Pancras International'],
+  ['STP', 'London St Pancras International'],
+  ['ZZU', null],
   ['SPT', 'Stockport'],
   ['SHF', 'Sheffield'],
   ['LDS', 'Leeds'],
@@ -29,9 +32,9 @@ const live = (fields: Partial<TripPlanLegLive>): TripPlanLegLive => ({
   ...fields,
 });
 
-const train = (from: string, to: string, departs: string, arrives: string, fields: object = {}) =>
+const train = (from: string | null, to: string, departs: string, arrives: string, fields: object = {}) =>
   plannedTrainLeg({
-    trainUid: `${from}${to}`,
+    trainUid: `${from ?? ''}${to}`,
     serviceDate: '2026-10-24',
     originCrs: from,
     destinationCrs: to,
@@ -147,6 +150,41 @@ describe('RouteLegs', () => {
   it('names a replacement bus', () => {
     const [first] = show([train('SPT', 'SHF', '11:20', '12:02', { serviceMode: 'replacementBus' })]);
     expect(first).toContain('42 minRail replacement bus');
+  });
+
+  it('says a walk between two platforms of one station is a change of platforms', () => {
+    const [first, change] = show([
+      train('SPT', 'SPL', '10:00', '12:02'),
+      { kind: 'transfer', mode: 'WALK', originCrs: 'SPL', destinationCrs: 'STP', minutes: 5 },
+      train('STP', 'LDS', '12:45', '15:00'),
+    ]);
+    expect(first).toContain('12:02London St Pancras International');
+    expect(change).toBe('43 min to change, walk about 5 minChange platforms at London St Pancras International');
+  });
+
+  it('says a walk to or from the platforms at an end of the route', () => {
+    const platforms: TripPlanLeg = {
+      kind: 'transfer',
+      mode: 'WALK',
+      originCrs: 'SPL',
+      destinationCrs: 'STP',
+      minutes: 5,
+    };
+    const rows = show([platforms, train('STP', 'LDS', '12:45', '15:00'), platforms]);
+    expect(rows[0]).toBe('Walk to the platforms at London St Pancras International, about 5 min');
+    expect(rows[2]).toBe('Walk from the platforms at London St Pancras International, about 5 min');
+  });
+
+  it('says when a station has no name', () => {
+    const [toFirst, first, change] = show([
+      { kind: 'transfer', mode: 'WALK', originCrs: 'SPT', destinationCrs: 'ZZU', minutes: 14 },
+      train('ZZU', 'SHF', '11:20', '12:02'),
+      { kind: 'transfer', mode: 'WALK', originCrs: 'SHF', destinationCrs: null, minutes: 5 },
+      train(null, 'LDS', '12:45', '15:00'),
+    ]);
+    expect(toFirst).toBe('Walk to an unnamed station (ZZU), about 14 min');
+    expect(first).toBe('11:20ZZU · Unnamed station42 min12:02Sheffield');
+    expect(change).toBe('43 min to change, walk about 5 minWalk to an unnamed station');
   });
 
   it('marks the times after midnight', () => {

@@ -283,6 +283,20 @@ describe('routeNotes', () => {
     expect(notes(link('TUBE'))).toEqual({ start: 'Tube to London Kings Cross', changes: null, end: null });
   });
 
+  it('names a station once when its platforms have two codes', () => {
+    const named = (code: string) => ({ SPL: 'London St Pancras', STP: 'London St Pancras' })[code] ?? code;
+    const said = (...legs: TripPlanLeg[]) => routeNotes(itinerary(legs), named);
+    const platforms = link('WALK', { originCrs: 'SPL', destinationCrs: 'STP' });
+    const toPlatforms = train('BTN', 'SPL', '09:00', '10:00');
+    const fromPlatforms = train('STP', 'LEI', '10:30', '11:20');
+    expect(said(toPlatforms, platforms, fromPlatforms).changes).toBe('Change at London St Pancras, 30 min');
+    expect(said(platforms, fromPlatforms).start).toBe('Walk to the platforms at London St Pancras');
+    expect(said(toPlatforms, platforms).end).toBe('Walk from the platforms at London St Pancras');
+    expect(said(toPlatforms, platforms, link('TUBE', { originCrs: 'STP' }), fromKingsCross).changes).toBe(
+      'Change at London St Pancras (Tube to KGX), 30 min',
+    );
+  });
+
   it('leaves out a change within one station', () => {
     const within = { originCrs: 'OXF', destinationCrs: 'OXF' };
     const toOxford = train('RDG', 'OXF', '08:00', '08:30');

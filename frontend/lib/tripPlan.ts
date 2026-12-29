@@ -1,7 +1,7 @@
 import { MAX_OPERATORS, UNDERGROUND, type OperatorMode } from './plannerOperators';
-import { isGroupCode, isTflStopCode, normalizeLocationCode, tflStopPlaceName } from './stationLabel';
+import { isGroupCode, isTiplocCode, normalizeLocationCode, tflStopPlaceName } from './stationLabel';
 import { transitServiceModeLabel } from './serviceMode';
-import { isTransitStopCode, transitNetworkName, transitStopPlaceName } from './transitStops';
+import { transitNetworkName, transitStopPlaceName } from './transitStops';
 import type {
   TripPlanItinerary,
   TripPlanLeg,
@@ -17,10 +17,10 @@ import { createLogger } from './logger';
 
 const log = createLogger('lib/tripPlan');
 
-/** A code a station-name lookup can resolve: not a station group
- * (`group:LON`) nor a choice of several (`KGX|EUS`). */
+/** A code with a station's name: not a station group (`group:LON`), a TfL
+ * or tram stop's id, or the times and operators a `noResultReason` can have. */
 function isStationCode(code: string): boolean {
-  return !isGroupCode(code) && !isTflStopCode(code) && !isTransitStopCode(code) && !code.includes('|');
+  return /^[A-Z]{3}$/i.test(code) || isTiplocCode(code);
 }
 
 /** Every distinct, non-null CRS code a `GET /Trips/plan` response mentions
@@ -29,13 +29,8 @@ function isStationCode(code: string): boolean {
  * origin/destination can genuinely differ from its segment's (boarding a
  * Birmingham->Glasgow service at Crewe, alighting at Preston -- see
  * `PlanTripFlow.tsx`'s own `handleTrackJourney` doc comment for the real
- * example this covers). `TripPlanSegment`/`TripPlanLeg` carry bare codes
- * only, unlike every OTHER station-bearing response in this app (which
- * already comes back with a `*Name` sibling field resolved server-side),
- * so `PlanTripFlow` uses this to know which codes it needs to resolve
- * itself, via `lib/suggestions.ts`'s `getStationNames`. Pure and
- * independently testable, matching `buildTripPlanQuery`'s own "small pure
- * helper" convention below. */
+ * example this covers). A choice (`KGX|EUS`) is each of its stations.
+ * `lib/planStationNames.ts` names them. */
 export function collectTripPlanStationCodes(response: TripPlanResponse): string[] {
   const codes = new Set<string>();
   for (const segment of response.segments) {
@@ -61,7 +56,7 @@ export function collectTripPlanStationCodes(response: TripPlanResponse): string[
       if (hit.matchedCrs) codes.add(hit.matchedCrs);
     }
   }
-  return Array.from(codes).filter(isStationCode);
+  return [...new Set([...codes].flatMap((code) => code.split('|')))].filter(isStationCode);
 }
 
 /** What a "Compare options" label says (DS-196): "Fastest", "Leaves
@@ -449,7 +444,10 @@ export function satisfiedStationLabel(
   const matched = hit.matchedCrs ?? hit.crs;
   const station = stationName(matched);
   if (matched === hit.crs) return station;
-  if (isGroupCode(hit.crs)) return `${station} (one of the ${groupName(hit.crs) ?? hit.crs})`;
+  if (isGroupCode(hit.crs)) {
+    const group = groupName(hit.crs);
+    return `${station} (one of ${group ? `the ${group}` : 'a group of stations'})`;
+  }
   return `${station} (one of ${hit.crs.split('|').map(stationName).join(', ')})`;
 }
 

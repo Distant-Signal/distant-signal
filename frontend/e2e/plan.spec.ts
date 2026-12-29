@@ -459,6 +459,63 @@ test('says how far a short page got, and lists other routes apart from the depar
   expect(sent.map((params) => params.get('alternatives'))).toEqual([null, 'false']);
 });
 
+test("names a plan's stations from its own answer, a station with two codes once", async ({ page }) => {
+  const names = { ZOA: 'Eastmere', ZOP: 'Northgate Central', ZOQ: 'Northgate Central' };
+  const leg = (uid: string, originCrs: string, destinationCrs: string, departs: string, arrives: string) =>
+    plannedTrainLeg({
+      trainUid: uid,
+      serviceDate: '2026-09-17',
+      originCrs,
+      destinationCrs,
+      scheduledDeparture: `${departs}:00`,
+      scheduledArrival: `${arrives}:00`,
+    });
+  await page.route('**/api/Trips/plan?*', (route) =>
+    route.fulfill({
+      json: {
+        ...TRIP_PLAN_DEFAULTS,
+        stationNames: names,
+        segments: [
+          {
+            ...SEGMENT_DEFAULTS,
+            originCrs: 'ZOA',
+            destinationCrs: 'ZZU',
+            itineraries: [
+              {
+                ...ITINERARY_DEFAULTS,
+                legs: [
+                  leg('N1', 'ZOA', 'ZOP', '08:00', '08:40'),
+                  { kind: 'transfer', mode: 'WALK', originCrs: 'ZOP', destinationCrs: 'ZOQ', minutes: 5 },
+                  leg('N2', 'ZOQ', 'ZZU', '09:00', '09:40'),
+                ],
+                changeCount: 1,
+                totalDurationMinutes: 100,
+              },
+            ],
+          },
+        ],
+      } satisfies TripPlanResponse,
+    }),
+  );
+  const searched: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/stations') searched.push(url.searchParams.get('q') ?? '');
+  });
+  await openPlan(page, 'origin=ZOA&destination=ZOD&date=2026-09-17&departAfter=07:30');
+  await findRoutes(page);
+  await expect(page.getByRole('heading', { name: 'ZOA · Eastmere to ZZU · Unnamed station' })).toBeVisible();
+  const card = page.locator('[data-plan-entry]');
+  await expect(card.locator('[data-departure-summary]')).toContainText('Change at Northgate Central, 20 min');
+  await expect(card.getByText('Change platforms at Northgate Central', { exact: true })).toBeVisible();
+  await expect(card.getByText('ZZU · Unnamed station', { exact: true })).toBeVisible();
+  await expect(card).not.toContainText(/ZOP|ZOQ/);
+  const { violations } = await new AxeBuilder({ page }).include('[data-plan-entry]').analyze();
+  expect(violations).toEqual([]);
+  // The form looks its own two ends up; the results search for nothing.
+  expect(searched.filter((code) => !['ZOA', 'ZOD'].includes(code))).toEqual([]);
+});
+
 test('a busy departures search falls back without a word', async ({ page }) => {
   const sent = await mockDepartures(page, { busy: true });
   await openPlan(page, 'origin=ZOA&destination=ZOD&date=2026-09-17&departAfter=07:30');
@@ -500,7 +557,8 @@ async function openLongNamesOnSmallPhone(page: Page, results = '') {
   await mockTimetable(page, { walk: 10, tube: true });
   await page.route('**/api/stations?*', (route) => {
     const code = (new URL(route.request().url()).searchParams.get('q') ?? '').toUpperCase();
-    return route.fulfill({ json: [{ code, name: 'Penrhyndeudraeth' }] });
+    // The walk at the start is between two stations, not two platforms of one.
+    return route.fulfill({ json: [{ code, name: code === 'ZOA' ? 'Llanfairpwllgwyn' : 'Penrhyndeudraeth' }] });
   });
   await openPlan(page, `origin=ZOS&destination=ZOD&date=2026-09-17&departAfter=08:00${results}`);
   await findRoutes(page);
@@ -531,7 +589,12 @@ test('Compare options and its cap on changes fit a 320px phone with 200% text', 
   await openLongNamesOnSmallPhone(page, '&results=options');
   const cards = page.locator('[data-plan-entry]');
   await expect(cards).toHaveCount(1);
-  await expect(cards.getByText(/Penrhyndeudraeth/).first()).toBeVisible();
+  // Both long names, on the closed fold's button and on the train's own line.
+  // A name in what is folded away proves nothing.
+  const walk = cards.getByRole('button', { name: /^Walk to Llanfairpwllgwyn/ });
+  const train = cards.getByText(/ZOA · Llanfairpwllgwyn to ZOS · Penrhyndeudraeth/);
+  await expect(walk).toBeVisible();
+  await expect(train).toBeVisible();
   await expect(cards.locator('[data-status-badge]')).toHaveText('Minor delays');
   await page.getByRole('button', { name: /^Advanced options/ }).click();
   const cap = page.getByRole('combobox', { name: 'Most changes between trains' });
@@ -550,6 +613,8 @@ test('Compare options and its cap on changes fit a 320px phone with 200% text', 
     // There is little room beside the radio now.
     expect(await legsUnderRadio()).toBe(true);
   }).toPass({ timeout: 5_000 });
+  await expect(walk).toBeVisible();
+  await expect(train).toBeVisible();
   // A closed dropdown cuts off words wider than itself.
   await cap.selectOption('0');
   const spare = await cap.evaluate((select: HTMLSelectElement) => {
@@ -800,7 +865,7 @@ test('plans a route with a tram in the middle, and saves the tram as an untracke
   await expect(legs).toHaveCount(5);
   await expect(legs.nth(1)).toHaveText(/^12 min to change, walk about \d+ minWalk to Piccadilly tram stop$/);
   await expect(legs.nth(2)).toHaveText(/^07:02Piccadilly25 min.*Tram.*Blue Line.*07:27Eccles$/);
-  await expect(legs.nth(3)).toHaveText(/^18 min to change, walk about \d+ minWalk to ZTE/);
+  await expect(legs.nth(3)).toHaveText(/^18 min to change, walk about \d+ minWalk to an unnamed station \(ZTE\)/);
   await expect(card.getByText('Scheduled times, not live')).toBeVisible();
   await expect(card).not.toContainText(/on time|expected|late/i);
 

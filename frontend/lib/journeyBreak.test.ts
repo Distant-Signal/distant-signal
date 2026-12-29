@@ -378,6 +378,36 @@ describe('history', () => {
       }),
     ).toBe("09:00 Walk, Euston to King's Cross");
   });
+
+  it('says a walk between two platforms of one station as the journey does', () => {
+    const leg: RevisionLeg = {
+      ...REVISION_LEG_DEFAULTS,
+      position: 1,
+      sourceLegId: 2,
+      kind: 'untracked',
+      trainUid: null,
+      serviceDate: '2026-09-17',
+      atocCode: null,
+      originCrs: null,
+      originName: null,
+      destinationCrs: null,
+      destinationName: null,
+      bookedDeparture: null,
+      bookedArrival: null,
+      transitMode: 'walk',
+      originPlace: 'London St Pancras (SPL)',
+      destinationPlace: 'London St Pancras (STP)',
+      lineName: null,
+      plannedDeparture: '2026-09-17T08:00:00Z',
+      plannedArrival: null,
+      fate: 'planned',
+    };
+    const train: RevisionLeg = { ...leg, kind: 'train', originCrs: 'STP', destinationCrs: 'LEI' };
+    expect(revisionLegLine(leg, {}, { previous: train, next: train })).toBe(
+      '09:00 Change platforms at London St Pancras',
+    );
+    expect(revisionLegLine(leg, {}, { next: train })).toBe('09:00 Walk to the platforms at London St Pancras');
+  });
 });
 
 describe('missableLegRef', () => {

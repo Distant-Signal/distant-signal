@@ -355,13 +355,6 @@ describe('ItineraryOption', () => {
     expect(screen.getByText(text)).toBeInTheDocument();
   });
 
-  // The bug this fixes: `GET /Trips/plan` never sends a name alongside a
-  // leg's bare `originCrs`/`destinationCrs` (unlike every other
-  // station-bearing response in this app), so this line used to render
-  // ONLY the raw codes. `PlanTripFlow` (the only real caller) resolves
-  // names itself and passes them down via `stationNames`; this proves the
-  // leg summary renders `CODE · Name` once a name is available, for both
-  // a train leg and a transfer leg.
   it('renders "CODE · Name" for each leg end once stationNames resolves a name', () => {
     const stationNames = new Map([
       ['EUS', 'London Euston'],
@@ -482,15 +475,37 @@ describe('ItineraryOption', () => {
     expect(screen.getByText(byVisibleText('Change EUS to EUS, 5 min'))).toBeInTheDocument();
   });
 
-  it('falls back to bare codes for an end whose name did not resolve, without mixing forms', () => {
-    // Only EUS resolved -- per `codeRouteLabel`'s own "never mix" rule
-    // (mirroring `routeLabel`'s), BOTH ends must render as bare codes
-    // rather than "EUS · London Euston to MKC".
-    const stationNames = new Map([['EUS', 'London Euston']]);
+  it("keeps the other end's name when a station has none", () => {
+    const stationNames = new Map([
+      ['EUS', 'London Euston'],
+      ['MKC', null],
+    ]);
     renderWithMantine(
       <ItineraryOption itinerary={trainItinerary} selected={false} onSelect={vi.fn()} stationNames={stationNames} />,
     );
-    expect(screen.getByText(byVisibleText('08:00 EUS to MKC 08:50'))).toBeInTheDocument();
+    expect(
+      screen.getByText(byVisibleText('08:00 EUS · London Euston to MKC · Unnamed station 08:50')),
+    ).toBeInTheDocument();
+  });
+
+  it('says a walk between two platforms of one station is a change of platforms', () => {
+    const [trainLeg] = trainItinerary.legs;
+    const platforms = { kind: 'transfer', mode: 'WALK', originCrs: 'SPL', destinationCrs: 'STP', minutes: 5 } as const;
+    const stationNames = new Map([
+      ['SPL', 'London St Pancras International'],
+      ['STP', 'London St Pancras International'],
+    ]);
+    const itinerary: TripPlanItinerary = {
+      ...trainItinerary,
+      legs: [platforms, trainLeg!, platforms, trainLeg!, platforms],
+    };
+    renderWithMantine(
+      <ItineraryOption itinerary={itinerary} selected={false} onSelect={vi.fn()} stationNames={stationNames} />,
+    );
+    // Folded, and the leg inside it.
+    expect(screen.getAllByText('Change platforms at London St Pancras International, 5 min')).toHaveLength(2);
+    expect(screen.getAllByText('Walk to the platforms at London St Pancras International, 5 min')).toHaveLength(2);
+    expect(screen.getAllByText('Walk from the platforms at London St Pancras International, 5 min')).toHaveLength(2);
   });
 
   it('renders bare codes when stationNames is omitted (default empty map)', () => {

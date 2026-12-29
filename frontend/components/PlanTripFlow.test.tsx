@@ -100,12 +100,14 @@ const singleSegmentPlan: TripPlanResponse = {
 const mockStationNames = new Map<string, string>();
 // Held back by a test that needs the names to come after the results.
 let stationNamesReady: Promise<void> = Promise.resolve();
+const searchedForNames = vi.fn();
 
 vi.mock('@/lib/suggestions', () => ({
   searchStations: async () => [],
   searchPlannerLocations: async () => [],
   searchTocs: async () => [],
-  getStationNames: async () => {
+  getStationNames: async (codes: string[]) => {
+    searchedForNames(codes);
     await stationNamesReady;
     return new Map(mockStationNames);
   },
@@ -123,15 +125,7 @@ describe('PlanTripFlow', () => {
     stationNamesReady = Promise.resolve();
   });
 
-  // The bug this fixes: `GET /Trips/plan` never sends a `*Name` sibling
-  // field for its bare CRS codes (unlike every other station-bearing
-  // response in this app), so the segment heading, the "no route found"
-  // alert, and each itinerary's own leg summary all used to render ONLY
-  // the raw code -- unreadable to anyone who doesn't already know UK
-  // station codes by heart. `PlanTripFlow` now resolves every code the
-  // plan mentions itself (`getStationNames`, mocked here via
-  // `mockStationNames`) and renders `CODE · Name` wherever a bare code
-  // used to stand alone.
+  // From an api without `stationNames`: a search for each code.
   it('shows resolved station names (CODE · Name) in the segment heading', async () => {
     mockStationNames.set('EUS', 'London Euston');
     mockStationNames.set('MKC', 'Milton Keynes Central');
@@ -145,10 +139,7 @@ describe('PlanTripFlow', () => {
     await screen.findByText(byVisibleText('EUS · London Euston to MKC · Milton Keynes Central'));
   });
 
-  it('falls back to bare codes in the segment heading when no name resolves', async () => {
-    // `mockStationNames` is empty by default (cleared in `afterEach`) --
-    // this is the "lookup found nothing" case, distinct from the bug this
-    // fixes (which was "no lookup was ever attempted").
+  it('keeps the codes in the segment heading when the search finds no name at all', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(singleSegmentPlan) }));
 
     renderWithMantine(<PlanTripFlow onCreated={vi.fn()} />);
@@ -348,6 +339,164 @@ describe('PlanTripFlow', () => {
 
     await screen.findByText('no schedule data published');
     expect(screen.queryByText('Track this journey')).not.toBeInTheDocument();
+  });
+
+  describe('a plan with its own station names', () => {
+    const leg = (uid: string, from: string, to: string, departs: string, arrives: string) =>
+      plannedTrainLeg({
+        trainUid: uid,
+        serviceDate: '2026-09-23',
+        originCrs: from,
+        destinationCrs: to,
+        scheduledDeparture: `${departs}:00`,
+        scheduledArrival: `${arrives}:00`,
+      });
+    const namedPlan: TripPlanResponse = {
+      ...TRIP_PLAN_DEFAULTS,
+      stationNames: {
+        BTN: 'Brighton',
+        SPL: 'London St Pancras International',
+        STP: 'London St Pancras International',
+      },
+      segments: [
+        {
+          ...SEGMENT_DEFAULTS,
+          originCrs: 'BTN',
+          destinationCrs: 'ZZU',
+          itineraries: [
+            {
+              ...ITINERARY_DEFAULTS,
+              legs: [
+                leg('A1', 'BTN', 'SPL', '08:00', '09:20'),
+                { kind: 'transfer', mode: 'WALK', originCrs: 'SPL', destinationCrs: 'STP', minutes: 5 },
+                leg('A2', 'STP', 'ZZU', '09:45', '10:50'),
+              ],
+              changeCount: 1,
+              totalDurationMinutes: 170,
+            },
+          ],
+        },
+      ],
+    };
+
+    async function search(plan: TripPlanResponse, save?: object, heading = 'BTN · Brighton to ZZU · Unnamed station') {
+      searchedForNames.mockClear();
+      const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(plan) });
+      if (save) fetchMock.mockResolvedValueOnce(save);
+      vi.stubGlobal('fetch', fetchMock);
+      renderWithMantine(<PlanTripFlow onCreated={vi.fn()} />);
+      fireEvent.change(screen.getByRole('combobox', { name: 'From' }), { target: { value: 'BTN' } });
+      fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'ZZU' } });
+      // From the first time the heading is on the page.
+      const headings: string[] = [];
+      const observer = new MutationObserver(() => {
+        const heading = document.querySelector('h2')?.textContent;
+        if (heading) headings.push(heading);
+      });
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      fireEvent.click(screen.getByText('Find routes'));
+      await screen.findByText(byVisibleText(heading));
+      observer.disconnect();
+      return { fetchMock, headings: [...new Set(headings)] };
+    }
+
+    it('shows them at once, with no search for each code', async () => {
+      const { headings } = await search(namedPlan);
+      expect(headings).toEqual(['BTN · Brighton to ZZU · Unnamed station']);
+      expect(searchedForNames).not.toHaveBeenCalled();
+      expect(document.querySelector('[data-departure-summary]')).toHaveTextContent(
+        'Change at London St Pancras International, 25 min',
+      );
+    });
+
+    it('names a From or To that the search could not', async () => {
+      const onlyCode = { ...namedPlan, stationNames: { ...namedPlan.stationNames, ZZV: 'Named By The Plan' } };
+      onlyCode.segments = [{ ...namedPlan.segments[0]!, destinationCrs: 'ZZV' }];
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(onlyCode) }));
+      renderWithMantine(
+        <PlanTripFlow onCreated={vi.fn()} initialQuery={{ originCrs: 'BTN', destinationCrs: 'ZZV' }} />,
+      );
+      expect(screen.getByRole('combobox', { name: 'To' })).toHaveValue('ZZV');
+      fireEvent.click(screen.getByText('Find routes'));
+      await waitFor(() => expect(screen.getByRole('combobox', { name: 'To' })).toHaveValue('Named By The Plan (ZZV)'));
+    });
+
+    it('saves the names', async () => {
+      const { fetchMock } = await search(namedPlan, { ok: false, status: 400, text: () => Promise.resolve('No') });
+      fireEvent.click(document.querySelector('[data-plan-entry] input[type="radio"]')!);
+      fireEvent.click(screen.getByText('Track this journey'));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      const body = JSON.parse(String((fetchMock.mock.calls[1]![1] as RequestInit).body)) as { legs: object[] };
+      expect(body.legs[1]).toMatchObject({
+        originName: 'London St Pancras International (SPL)',
+        destinationName: 'London St Pancras International (STP)',
+      });
+    });
+
+    it('calls no station unnamed after a search for each, and saves its code', async () => {
+      mockStationNames.set('BTN', 'Brighton');
+      const { stationNames: _none, ...unnamed } = namedPlan;
+      const { fetchMock } = await search(
+        unnamed,
+        { ok: false, status: 400, text: () => Promise.resolve('No') },
+        'BTN · Brighton to ZZU',
+      );
+      expect(document.querySelector('[data-departure-summary]')).toHaveTextContent('Change at SPL (walk to STP)');
+      expect(document.body).not.toHaveTextContent(/unnamed/i);
+      fireEvent.click(document.querySelector('[data-plan-entry] input[type="radio"]')!);
+      fireEvent.click(screen.getByText('Track this journey'));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      const body = JSON.parse(String((fetchMock.mock.calls[1]![1] as RequestInit).body)) as { legs: object[] };
+      expect(body.legs[1]).toMatchObject({ originName: 'SPL', destinationName: 'STP' });
+    });
+
+    it('names the restored "Call at" and "Pass through" stations', async () => {
+      const through = {
+        ...namedPlan,
+        via: ['SPL'],
+        segments: [
+          { ...namedPlan.segments[0]!, destinationCrs: 'STP' },
+          { ...namedPlan.segments[0]!, originCrs: 'STP' },
+        ],
+      };
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(through) }));
+      renderWithMantine(
+        <PlanTripFlow
+          onCreated={vi.fn()}
+          initialQuery={{ originCrs: 'BTN', destinationCrs: 'ZZU', waypointCrs: ['STP'], viaCrs: ['SPL'] }}
+        />,
+      );
+      const callAt = screen.getByRole('combobox', { name: /^Call at/ });
+      expect(callAt).toHaveValue('STP');
+      fireEvent.click(screen.getByText('Find routes'));
+      await waitFor(() => expect(callAt).toHaveValue('London St Pancras International (STP)'));
+      expect(screen.getByText(/Pass through London St Pancras International/)).toBeInTheDocument();
+    });
+
+    it('names the stations in why there is no route', async () => {
+      await search({
+        ...namedPlan,
+        segments: [
+          {
+            ...namedPlan.segments[0]!,
+            itineraries: [],
+            noResultReason: {
+              constraint: 'avoid',
+              values: ['SPL'],
+              message: 'No itinerary from BTN to ZZU while avoiding SPL; one exists without that.',
+            },
+          },
+        ],
+      });
+      expect(
+        screen.getByText(
+          'No itinerary from Brighton to an unnamed station (ZZU) while avoiding London St Pancras International; one exists without that.',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Try removing SPL · London St Pancras International from "Avoid completely".'),
+      ).toBeInTheDocument();
+    });
   });
 
   it('names the failing segment when a segment has no itineraries', async () => {
@@ -1568,7 +1717,7 @@ describe('PlanTripFlow advanced options', () => {
       journeys: [],
     };
     await search(vi.fn().mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(noVia) }));
-    expect(await screen.findByText(/passes through STA \(calling there or not\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/passes through Stafford \(calling there or not\)/)).toBeInTheDocument();
     expect(await screen.findByText(/Try removing STA · Stafford from "Pass through"/)).toBeInTheDocument();
   });
 
@@ -2220,6 +2369,29 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
         [0, 40],
       ]),
     );
+  });
+
+  it('names a later page from its own names, and searches only for a page without them', async () => {
+    const names = { EUS: 'London Euston', MKC: 'Milton Keynes Central' };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(ok({ ...pageOf(['A', '08:00', '08:50']), stationNames: names }))
+      .mockResolvedValueOnce(ok({ ...pageOf(['B', '08:30', '09:20']), stationNames: names }))
+      .mockResolvedValueOnce(ok(pageOf(['C', '09:00', '09:50'])));
+    searchedForNames.mockClear();
+    // The form asks for its own two ends, one at a time.
+    const searched = () => searchedForNames.mock.calls.filter(([codes]) => (codes as string[]).length > 1);
+    await searchArriveBy(fetchMock, '09:00');
+    const later = async (uids: string[]) => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Later routes' }));
+      await waitFor(() => expect(shownTrains()).toEqual(uids));
+    };
+    await later(['A', 'B']);
+    expect(searched()).toHaveLength(0);
+    await later(['A', 'B', 'C']);
+    expect(searched()).toHaveLength(1);
+    // Its search found nothing, which loses none of the names.
+    expect(screen.getByText(byVisibleText('EUS · London Euston to MKC · Milton Keynes Central'))).toBeInTheDocument();
   });
 
   it('shows a failed page by its button and keeps the results', async () => {

@@ -1,5 +1,6 @@
 import { changesLabel, countChanges } from './changeCount';
 import { isCrossStationTransfer, transferLegMode } from './displayLabels';
+import { isPlatformChange } from './planStationNames';
 import { isTimetableOnly, serviceModeLabel, transitServiceModeLabel } from './serviceMode';
 import { severityRank } from './severity';
 import { liveArrivalNote } from './tripPlan';
@@ -253,6 +254,7 @@ export function staysPut(leg: TransferLeg): boolean {
 /** "Tube to London Marylebone", or "Tube from" it. */
 function transferPhrase(leg: TransferLeg, end: 'to' | 'from', nameOf: (code: string) => string): string {
   const [code, stop] = end === 'to' ? [leg.destinationCrs, leg.destinationStop] : [leg.originCrs, leg.originStop];
+  if (code && isPlatformChange(leg, nameOf)) return `walk ${end} the platforms at ${nameOf(code)}`;
   const walk = leg.transitWalk;
   const walkStop = walk && (walk.network === 'tfl' ? walk.stop.name : `${walk.stop.name} tram stop`);
   const place = code ? nameOf(code) : (stop?.name ?? walkStop);
@@ -501,8 +503,11 @@ export function routeNotes(
     // A train with no station code ends where the transfer after it starts.
     const code = leg.destinationCrs ?? transfers[0]?.originCrs;
     const place = leg.kind === 'transit' ? leg.destinationStop.name : code && nameOf(code);
-    if (transfers.length === 0) return place ? [`${place}${time}`] : [];
-    const ways = transfers.map((transfer) => changePhrase(transfer, nameOf));
+    // Two platforms of one station are one place to change at.
+    const ways = transfers
+      .filter((transfer) => !isPlatformChange(transfer, nameOf))
+      .map((transfer) => changePhrase(transfer, nameOf));
+    if (ways.length === 0) return place ? [`${place}${time}`] : [];
     return [`${place || 'another station'} (${ways.join(', ')})${time}`];
   });
   return {

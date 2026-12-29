@@ -580,6 +580,17 @@ describe('transferAsUntracked', () => {
   });
 });
 
+describe('transferAsUntracked between two platforms of one station', () => {
+  it('tells them apart by code', () => {
+    const leg = { kind: 'transfer' as const, mode: 'WALK', originCrs: 'SPL', destinationCrs: 'STP', minutes: 5 };
+    expect(transferAsUntracked(leg, () => 'London St Pancras International')).toEqual({
+      transitMode: 'walk',
+      originName: 'London St Pancras International (SPL)',
+      destinationName: 'London St Pancras International (STP)',
+    });
+  });
+});
+
 describe('itineraryLegsForSaving with a tram leg', () => {
   const NAMES_MCR = new Map([
     ['MAN', 'Manchester Piccadilly'],

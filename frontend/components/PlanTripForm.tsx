@@ -149,6 +149,7 @@ export function PlanTripForm({
   operatorPatch,
   advancedOpenRequest = 0,
   routeShortcuts = NO_ROUTE_SHORTCUTS,
+  planNames,
 }: {
   onSubmit: (query: TripPlanQuery) => void;
   searching?: boolean;
@@ -176,6 +177,9 @@ export function PlanTripForm({
   /** The visitor's saved and recent routes: picking one fills From and
    * To. */
   routeShortcuts?: RouteShortcuts | undefined;
+  /** Names from the plans found so far, for codes the station search can't
+   * name (a platform's). */
+  planNames?: ReadonlyMap<string, string> | undefined;
 }) {
   const maxDate = searchDates === undefined ? undefined : searchDateBounds(searchDates, londonToday()).maxDate;
   const [originCrs, setOriginCrs] = useState(initial.originCrs ?? initialOriginCrs);
@@ -338,7 +342,10 @@ export function PlanTripForm({
   // With the groups' labels, for the advanced options' rows and summary
   // (loaded once a group is listed, e.g. restored from the URL).
   const groups = useStationGroups([...waypoints, ...(advanced.viaCrs ?? [])].some(isGroupCode));
-  const labels = useMemo(() => new Map([...groupLabels(groups), ...names]), [groups, names]);
+  const labels = useMemo(
+    () => new Map([...groupLabels(groups), ...(planNames ?? []), ...names]),
+    [groups, planNames, names],
+  );
 
   const errors = advancedOptionErrors(advanced, {
     originCrs,
