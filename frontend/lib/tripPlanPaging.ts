@@ -9,7 +9,7 @@ import {
   withTiming,
   type TimingMode,
 } from './tripPlanTiming';
-import type { TripPlanItinerary, TripPlanJourney, TripPlanLeg, TripPlanResponse } from './types';
+import type { TripPlanItinerary, TripPlanJourney, TripPlanLeg, TripPlanOptionLabel, TripPlanResponse } from './types';
 
 /** "Earlier routes" or "Later routes". */
 export type PageDirection = 'earlier' | 'later';
@@ -40,11 +40,14 @@ export interface PlanList {
    * entry's minutes count from. */
   serviceDate: string;
   entries: PlanEntry[];
-  /** The other routes a first page of `results=departures` came with, at most
-   * two: not part of the departures or their order. One that a later page
-   * lists as a departure moves to `entries`, the same object, so that it stays
-   * chosen. */
-  others: PlanEntry[];
+  /** With [`apartWay`]: the later (or earlier) departures "Compare options" shows
+   * under their own heading after `entries`, the nearest first. */
+  apart: PlanEntry[];
+  /** The way those go, which is the search's own: `later`, or `earlier` for a
+   * time to arrive by. `null` for any other list, whose pages all go into
+   * `entries`: Fastest, and "Compare options" from an api that doesn't know
+   * its `count`. */
+  apartWay: PageDirection | null;
   /** "Later" departs after this: see [`cursorOf`]. */
   laterFrom: number;
   /** "Earlier" arrives before this, and leaves before `earlierLeaving`. */
@@ -61,7 +64,7 @@ export interface PlanList {
    * had `count` and the next stays on it: see [`goesOnFrom`]. */
   earlierOn: string | null;
   laterOn: string | null;
-  /** Some page had `count`. The list is then kept in departure order. */
+  /** Some page listed departures by `count`. The list is then kept in departure order. */
   byDeparture: boolean;
   /** Direct trains leaving from here on are listed, or on an earlier page to
    * come. `null` with a via, where the api lists none. See [`Sweep`]. */
@@ -186,6 +189,13 @@ export function pageEntries(plan: TripPlanResponse, serviceDate: string, listDat
       arrival: shift + serviceMinutes(journey.arrival),
     };
   });
+}
+
+/** How many departures an answer was asked to list, or nothing when it is no
+ * list of departures. "Compare options" has a `count` too, of options: not in
+ * departure order, and with no `resumeFrom` though more trains follow. */
+export function departuresAsked(plan: TripPlanResponse): number | undefined {
+  return plan.results === 'options' ? undefined : plan.count;
 }
 
 /** Whether a journey has a train or tram: one with none is a walk (or a
@@ -327,6 +337,7 @@ function pageReach(
   acrossMidnight: boolean,
   { asked, midnight, before }: { asked: TimingMode; midnight: number; before: PageReach | null },
 ): PageReach {
+  const count = departuresAsked(plan);
   const timetable = acrossMidnight && direction === 'later' ? addCalendarDays(serviceDate, 1) : serviceDate;
   const timed = page.filter(isTimed);
   // Trains by when they leave are complete only from a time to leave at, and by
@@ -334,10 +345,10 @@ function pageReach(
   const ownWay = asked === (direction === 'later' ? 'departAfter' : 'arriveBy');
   // In the morning, the day before's sleepers are still arriving.
   const sleepers = next !== null && next + 1 - midnight < SLEEPERS_IN_MINUTES;
-  const partial = (before?.partial ?? false) || !plan.count || !ownWay || (direction === 'earlier' && sleepers);
-  const counted = Boolean(plan.count) && (before === null || before.counted);
+  const partial = (before?.partial ?? false) || !count || !ownWay || (direction === 'earlier' && sleepers);
+  const counted = Boolean(count) && (before === null || before.counted);
   const proven = plan.results === 'departures' && counted && (direction === 'later' || ownWay);
-  if (plan.results !== 'departures' || next === null || timed.length >= (plan.count ?? 0)) {
+  if (plan.results !== 'departures' || next === null || timed.length >= (count ?? 0)) {
     return { timetable, proven, counted, partial, short: null };
   }
   // Around midnight a page can list trains past where the next one starts.
@@ -345,18 +356,60 @@ function pageReach(
   return { timetable, proven, counted, partial, short: plan.searchCutShort || past || partial ? 'cut' : 'time' };
 }
 
-/** The other routes of a `results=departures` page, and its departures. */
-function splitOthers(plan: TripPlanResponse, page: readonly PlanEntry[]): { listed: PlanEntry[]; others: PlanEntry[] } {
-  const isOther = (entry: PlanEntry) =>
-    plan.results === 'departures' && (entry.journey.labels ?? []).some((label) => label.kind === 'alternative');
-  return { listed: page.filter((entry) => !isOther(entry)), others: page.filter(isOther) };
+type LabelKind = TripPlanOptionLabel['kind'];
+
+/** What an option is best at, of the options in the same answer. */
+export const BEST_LABELS: ReadonlySet<LabelKind> = new Set(['fastest', 'leavesLatest', 'fewestChanges']);
+
+/** An option that only leaves later, or earlier. */
+export const NEXT_LABELS: ReadonlySet<LabelKind> = new Set(['laterTrain', 'earlierTrain']);
+
+/** Whether an option is only a later (or earlier) departure, not another way to
+ * go: the api adds those last, to fill the list. The best one is a route in its
+ * own right, whenever it leaves. */
+function isNextDeparture(entry: PlanEntry): boolean {
+  const kinds = (entry.journey.labels ?? []).map((label) => label.kind);
+  return kinds.some((kind) => NEXT_LABELS.has(kind)) && !kinds.includes('fastest') && !kinds.includes('leavesLatest');
 }
 
-/** Whether the next page is the first with journeys, of a search that could
- * list other routes: only then are they asked for. Never after a first page
- * that fell back to a search without them. */
-export function wantsOtherRoutes(list: PlanList): boolean {
-  return list.entries.length === 0 && list.base.results === 'departures';
+/** The nearest first: by when they leave, or going back, from the last. */
+function nearestFirst(entries: readonly PlanEntry[], way: PageDirection): PlanEntry[] {
+  return [...entries].sort((a, b) => (way === 'later' ? byDeparture(a, b) : byDeparture(b, a)));
+}
+
+function relabelled(entry: PlanEntry, change: (labels: TripPlanOptionLabel[]) => TripPlanOptionLabel[]): PlanEntry {
+  return {
+    ...entry,
+    parts: entry.parts.map((part) => ({ ...part, labels: change(part.labels ?? []) })),
+    journey: { ...entry.journey, labels: change(entry.journey.labels ?? []) },
+  };
+}
+
+/** A route from a further page, without what it was best at: that was of its
+ * own page's routes, not of all those listed. */
+function fromFurtherPage(entry: PlanEntry): PlanEntry {
+  return relabelled(entry, (labels) => labels.filter(({ kind }) => !BEST_LABELS.has(kind)));
+}
+
+/** `entry` labelled as a later (or earlier) departure, beside how it differs. */
+function asNextDeparture(entry: PlanEntry, way: PageDirection): PlanEntry {
+  return relabelled(entry, (labels) =>
+    labels.some(({ kind }) => NEXT_LABELS.has(kind))
+      ? labels
+      : [...labels, { kind: way === 'later' ? 'laterTrain' : 'earlierTrain' }],
+  );
+}
+
+/** `cursor` moved on past the departures listed `apart`, each the best from a
+ * minute after the one before. Not past one that live times have broken: a
+ * journey it beat may not be listed. */
+function pastApart(cursor: Cursor, apart: readonly PlanEntry[]): Cursor {
+  const working = apart.filter((entry) => isTimed(entry) && entry.journey.liveFeasible !== false);
+  return {
+    laterFrom: Math.max(cursor.laterFrom, ...working.map((entry) => entry.departure)),
+    earlierBefore: Math.min(cursor.earlierBefore, ...working.map((entry) => entry.arrival)),
+    earlierLeaving: Math.min(cursor.earlierLeaving, ...working.map((entry) => entry.departure)),
+  };
 }
 
 /** The time `query` asked for, as minutes from `serviceDate`'s midnight, or
@@ -372,15 +425,18 @@ export function startList(query: TripPlanQuery, serviceDate: string, plan: TripP
   const entries = pageEntries(plan, serviceDate, serviceDate);
   if (!entries) return null;
   const distinct = entries.filter((entry, i) => entries.findIndex((other) => other.key === entry.key) === i);
-  const { listed, others } = splitOthers(plan, distinct);
+  const count = departuresAsked(plan);
+  const mode = timingMode(query);
+  const apartWay = plan.results !== 'options' || !plan.count ? null : mode === 'arriveBy' ? 'earlier' : 'later';
+  const apart = apartWay ? nearestFirst(distinct.filter(isNextDeparture), apartWay) : [];
+  const listed = apartWay ? distinct.filter((entry) => !isNextDeparture(entry)) : distinct;
   // A walk with no train comes first or last, whenever it sets off.
-  const unique = plan.count ? [...listed].sort(byDeparture) : listed;
+  const unique = count ? [...listed].sort(byDeparture) : listed;
   const acrossMidnight = apiQuery(query).acrossMidnight ?? false;
   const first = unique[0];
-  const mode = timingMode(query);
   const asked = askedMinutes(query, serviceDate);
   const resume = resumeMinutes(plan, serviceDate, serviceDate);
-  const { at: next, on } = plan.count
+  const { at: next, on } = count
     ? goesOnFrom(
         mode,
         resume,
@@ -391,9 +447,9 @@ export function startList(query: TripPlanQuery, serviceDate: string, plan: TripP
         acrossMidnight,
       )
     : { at: null, on: null };
-  const otherOn = plan.count && !acrossMidnight ? serviceDate : null;
+  const otherOn = count && !acrossMidnight ? serviceDate : null;
   if (!first && (next === null || asked === null)) return null;
-  const cursor = (plan.count ? countedCursor(unique) : cursorOf(unique, mode)) ?? {
+  const cursor = (count ? countedCursor(unique) : cursorOf(unique, mode)) ?? {
     laterFrom: first?.departure ?? asked ?? 0,
     earlierBefore: first?.arrival ?? asked ?? 0,
     earlierLeaving: first?.departure ?? asked ?? 0,
@@ -408,10 +464,10 @@ export function startList(query: TripPlanQuery, serviceDate: string, plan: TripP
   // set off before the time asked for and arrive after it.
   if (!first && next !== null && mode === 'departAfter') cursor.earlierBefore = next;
   if (!first && next !== null && mode === 'arriveBy') cursor.laterFrom = next;
-  const ended = Boolean(plan.count) && next === null;
+  const ended = Boolean(count) && next === null;
   // The first one leaving from here on is listed or on a later page. Of an
   // answer without `count`, only from its own journey on.
-  const listedFrom = plan.count ? asked : cursor.laterFrom + 1;
+  const listedFrom = count ? asked : cursor.laterFrom + 1;
   const reach = (direction: PageDirection, at: number | null) =>
     pageReach(plan, direction, unique, at, serviceDate, acrossMidnight, { asked: mode, midnight: 0, before: null });
   const list: PlanList = {
@@ -419,21 +475,22 @@ export function startList(query: TripPlanQuery, serviceDate: string, plan: TripP
     query,
     serviceDate,
     entries: unique,
-    others: [...others].sort(byDeparture),
-    ...cursor,
+    apart,
+    apartWay,
+    ...pastApart(cursor, apart),
     earlierDone: ended && mode === 'arriveBy',
     laterDone: ended && mode === 'departAfter',
     earlierPage: reach('earlier', mode === 'arriveBy' ? next : null),
     laterPage: reach('later', mode === 'departAfter' ? next : null),
     earlierOn: mode === 'arriveBy' ? on : otherOn,
     laterOn: mode === 'departAfter' ? on : otherOn,
-    byDeparture: Boolean(plan.count),
+    byDeparture: Boolean(count),
     swept: query.viaCrs?.length
       ? null
       : mode === 'departAfter'
         ? listedFrom
         : (firstToArrive(unique)?.departure ?? asked),
-    sweptBefore: mode === 'arriveBy' && plan.count ? asked : null,
+    sweptBefore: mode === 'arriveBy' && count ? asked : null,
     sweep: null,
     sweepless: mode === 'arriveBy' && plan.results === 'departures',
     provisional: plan.provisional,
@@ -528,10 +585,9 @@ export function mergePage(
   serviceDate: string,
   acrossMidnight = false,
 ): { list: PlanList; added: number } {
-  const merged = plan.count
+  const merged = departuresAsked(plan)
     ? mergeCounted(list, direction, plan, serviceDate, acrossMidnight)
     : mergeFastest(list, direction, plan, serviceDate, acrossMidnight);
-  merged.list.others = othersLeft(merged.list);
   // The first routes of a search that began empty: the other way starts from
   // them, not from the time asked for (see `startList`).
   if (list.entries.length > 0) return merged;
@@ -573,24 +629,34 @@ function mergeFastest(
       : // Pages with `count` can have listed a slow train that left sooner.
         list.byDeparture || entry.departure < list.earlierLeaving,
   );
-  const fresh = newIn(list, beyond);
+  const fresh = newIn(list, beyond).map(fromFurtherPage);
+  // A walk (or a Tube ride) can start at any time, so it is no later departure.
+  const isApart = (entry: PlanEntry) => direction === list.apartWay && isTimed(entry);
+  const listed = fresh.filter((entry) => !isApart(entry));
+  const apart = fresh.filter(isApart);
   const merged = { ...list, sweepless: false, provisional: list.provisional || plan.provisional };
   const reach = pageReach(plan, direction, page, null, serviceDate, acrossMidnight, reachBefore(list, direction, 0));
   if (direction === 'later') {
     merged.laterPage = reach;
-    merged.entries = list.byDeparture ? inOrder(list, fresh) : [...list.entries, ...fresh];
+    merged.entries = list.byDeparture ? inOrder(list, listed) : [...list.entries, ...listed];
     merged.laterFrom = cursor ? Math.max(list.laterFrom + 1, cursor.laterFrom) : list.laterFrom + WALK_STEP_MINUTES;
     merged.laterDone = page.length === 0;
     merged.laterOn = null;
   } else {
     merged.earlierPage = reach;
-    merged.entries = list.byDeparture ? inOrder(list, fresh) : [...fresh, ...list.entries];
+    merged.entries = list.byDeparture ? inOrder(list, listed) : [...listed, ...list.entries];
     merged.earlierBefore = cursor
       ? Math.min(list.earlierBefore - 1, cursor.earlierBefore)
       : list.earlierBefore - WALK_STEP_MINUTES;
     merged.earlierLeaving = Math.min(list.earlierLeaving, cursor?.earlierLeaving ?? Infinity);
     merged.earlierDone = page.length === 0;
     merged.earlierOn = null;
+  }
+  if (apart.length > 0) {
+    // One of these pages can list a slower route that leaves after the next
+    // page's own, so the whole section is put in order.
+    const next = apart.map((entry) => asNextDeparture(entry, direction));
+    merged.apart = nearestFirst([...list.apart, ...next], direction);
   }
   return { list: merged, added: fresh.length };
 }
@@ -609,7 +675,7 @@ function mergeCounted(
   serviceDate: string,
   acrossMidnight: boolean,
 ): { list: PlanList; added: number } {
-  const { listed: page, others } = splitOthers(plan, pageEntries(plan, serviceDate, list.serviceDate) ?? []);
+  const page = pageEntries(plan, serviceDate, list.serviceDate) ?? [];
   const midnight = daysBetween(list.serviceDate, serviceDate) * MINUTES_PER_DAY;
   const mode = direction === 'later' ? 'departAfter' : 'arriveBy';
   const resume = resumeMinutes(plan, serviceDate, list.serviceDate);
@@ -630,7 +696,6 @@ function mergeCounted(
   const merged: PlanList = {
     ...list,
     entries: inOrder(list, fresh),
-    others: wantsOtherRoutes(list) ? [...others].sort(byDeparture) : list.others,
     byDeparture: true,
     sweepless: list.sweepless && plan.results === 'departures',
     provisional: list.provisional || plan.provisional,
@@ -692,21 +757,13 @@ export function mergeSweep(list: PlanList, plan: TripPlanResponse | null): { lis
     entries: inOrder(list, fresh),
     sweep: after ? [after, ...others] : null,
   };
-  return { list: { ...merged, others: othersLeft(merged) }, added: fresh.length };
+  return { list: merged, added: fresh.length };
 }
 
-/** The entries of `page` that `list` doesn't have, each once. One among its
- * other routes is that very entry, which may be the one chosen. */
+/** The entries of `page` that `list` doesn't have, each once. */
 function newIn(list: PlanList, page: readonly PlanEntry[]): PlanEntry[] {
-  const seen = new Set(list.entries.map((entry) => entry.key));
-  return page
-    .filter((entry) => !seen.has(entry.key) && seen.add(entry.key))
-    .map((entry) => list.others.find((other) => other.key === entry.key) ?? entry);
-}
-
-/** `list`'s other routes that aren't among its departures. */
-function othersLeft(list: PlanList): PlanEntry[] {
-  return list.others.filter((other) => !list.entries.some((entry) => entry.key === other.key));
+  const seen = new Set(shownEntries(list).map((entry) => entry.key));
+  return page.filter((entry) => !seen.has(entry.key) && seen.add(entry.key));
 }
 
 /** `list`'s entries with `fresh` among them, by departure. */
@@ -724,9 +781,9 @@ export function isDone(list: PlanList, direction: PageDirection): boolean {
   return direction === 'earlier' ? list.earlierDone && list.sweep === null : list.laterDone;
 }
 
-/** Every journey on the page: the departures, then the other routes. */
+/** Every journey on the page: the list, then the departures shown apart. */
 export function shownEntries(list: PlanList): PlanEntry[] {
-  return [...list.entries, ...list.others];
+  return [...list.entries, ...list.apart];
 }
 
 /** The list as one `TripPlanResponse`, shaped as the results view reads a

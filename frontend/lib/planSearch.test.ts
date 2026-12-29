@@ -95,10 +95,10 @@ afterEach(() => {
 });
 
 describe('fallbackRequest', () => {
-  it('asks a plain search for five departures and every direct train, by either time', () => {
-    expect(fallbackRequest(base)).toEqual({ ...base, count: 5, direct: 'all' });
+  it('asks a plain search for three departures and every direct train, by either time', () => {
+    expect(fallbackRequest(base)).toEqual({ ...base, count: 3, direct: 'all' });
     const arriveBy = { ...base, departAfter: undefined, arriveBy: '10:00' };
-    expect(fallbackRequest(arriveBy)).toEqual({ ...arriveBy, count: 5, direct: 'all' });
+    expect(fallbackRequest(arriveBy)).toEqual({ ...arriveBy, count: 3, direct: 'all' });
   });
 
   it.each([
@@ -113,18 +113,17 @@ describe('fallbackRequest', () => {
   });
 
   it('ignores a stop field left empty', () => {
-    expect(fallbackRequest({ ...base, waypointCrs: [''] }).count).toBe(5);
+    expect(fallbackRequest({ ...base, waypointCrs: [''] }).count).toBe(3);
   });
 });
 
 describe('departuresRequest', () => {
-  it('asks for five departures, with other routes only when wanted', () => {
-    expect(departuresRequest(base, true)).toEqual({ ...base, results: 'departures', count: 5 });
-    expect(departuresRequest(base, false)).toMatchObject({ results: 'departures', alternatives: false });
+  it('asks for three departures and no other routes', () => {
+    expect(departuresRequest(base)).toEqual({ ...base, results: 'departures', count: 3, alternatives: false });
   });
 
   it('is used before 03:00 too, on both dates', () => {
-    expect(departuresRequest(apiQuery({ ...base, departAfter: '00:30' }), true)).toMatchObject({
+    expect(departuresRequest(apiQuery({ ...base, departAfter: '00:30' }))).toMatchObject({
       results: 'departures',
       date: '2026-10-23',
       dayOffset: 1,
@@ -140,7 +139,7 @@ describe('departuresRequest', () => {
     ['a cap on changes', { ...base, maxChanges: 2 }],
     ['a cap of no changes', { ...base, maxChanges: 0 }],
   ])('is not used with %s', (_name, query) => {
-    expect(departuresRequest(apiQuery(query), true)).toBeNull();
+    expect(departuresRequest(apiQuery(query))).toBeNull();
   });
 });
 
@@ -150,9 +149,9 @@ describe('searchPlan', () => {
     const page = await searchPlan(base);
     expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
     expect(sent(0).get('results')).toBe('departures');
-    expect(sent(0).get('count')).toBe('5');
+    expect(sent(0).get('count')).toBe('3');
     expect(sent(0).has('direct')).toBe(false);
-    expect(sent(0).has('alternatives')).toBe(false);
+    expect(sent(0).get('alternatives')).toBe('false');
     expect(page.serviceDate).toBe(DATE);
   });
 
@@ -195,8 +194,7 @@ describe('searchPlan', () => {
     expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2);
     const next = stubAnswers(departuresAnswer(['A', '05:10', '06:10']));
     await loadMore(startList(query, page.serviceDate, page.plan)!, 'later', new PlanSession());
-    // Still the first page with journeys, so it brings the other routes.
-    expect(next(0).has('alternatives')).toBe(false);
+    expect(next(0).get('alternatives')).toBe('false');
     expect(next(0).has('acrossMidnight')).toBe(false);
     expect(next(0).get('date')).toBe(DATE);
     expect(next(0).get('departAfter')).toBe('05:00:00');
@@ -300,6 +298,94 @@ describe('searchPlan', () => {
     stubAnswers(status);
     await expect(searchPlan(base)).rejects.toMatchObject({ status });
     expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('searchPlan with "Compare options"', () => {
+  const compare: TripPlanQuery = { ...base, results: 'options' };
+  const options = (...trains: Train[]): TripPlanResponse => ({ ...answer(...trains), results: 'options' });
+  const A: Train = ['A', '09:05', '10:05'];
+  const counts = (sent: (call: number) => URLSearchParams) =>
+    vi.mocked(fetch).mock.calls.map((_, call) => sent(call).get('count'));
+
+  it('asks for five options, with nothing the api refuses beside them', async () => {
+    const sent = stubAnswers(options(A));
+    await searchPlan(compare);
+    expect(sent(0).get('results')).toBe('options');
+    expect(sent(0).get('count')).toBe('5');
+    expect(sent(0).has('direct')).toBe(false);
+    expect(sent(0).has('alternatives')).toBe(false);
+    expect(asked()).toBe(1);
+  });
+
+  it.each([
+    ['stops to call at', { waypointCrs: ['WFJ'] }],
+    ['no time', { departAfter: undefined }],
+    ['a time before 03:00', { departAfter: '00:30' }],
+    ['"Prefer these" operators', { operatorMode: 'prefer' as const, operators: ['GR'] }],
+    ['a cap on changes', { maxChanges: 0 }],
+  ])('asks for five with %s too', async (_name, more) => {
+    const sent = stubAnswers(options(A));
+    await searchPlan({ ...compare, ...more });
+    expect(counts(sent)).toEqual(['5']);
+  });
+
+  it('asks an api that refuses the count without it, and not again', async () => {
+    const session = new PlanSession();
+    let sent = stubAnswers(400, departuresFree(options(A)));
+    expect((await searchPlan(compare, session)).plan.journeys).toHaveLength(1);
+    expect(counts(sent)).toEqual(['5', null]);
+    sent = stubAnswers(departuresFree(options(A)));
+    await searchPlan(compare, session);
+    expect(counts(sent)).toEqual([null]);
+    // It says nothing about the departures search.
+    sent = stubAnswers(departuresAnswer(A));
+    await searchPlan(base, session);
+    expect(sent(0).get('results')).toBe('departures');
+  });
+
+  it("gives today's search's own error when it is refused as well, and remembers nothing", async () => {
+    const session = new PlanSession();
+    stubAnswers(400, 400);
+    await expect(searchPlan(compare, session)).rejects.toMatchObject({ status: 400, message: 'Refused 2.' });
+    const sent = stubAnswers(options(A));
+    await searchPlan(compare, session);
+    expect(counts(sent)).toEqual(['5']);
+  });
+
+  it('asks without the count when the api is too busy for it, and with it the next time', async () => {
+    const session = new PlanSession();
+    let sent = stubAnswers(503, departuresFree(options(A)));
+    expect((await searchPlan(compare, session)).plan.journeys).toHaveLength(1);
+    expect(counts(sent)).toEqual(['5', null]);
+    sent = stubAnswers(options(A));
+    await searchPlan(compare, session);
+    expect(counts(sent)).toEqual(['5']);
+    // Too busy for any search.
+    stubAnswers(503, 503);
+    await expect(searchPlan(compare, session)).rejects.toMatchObject({ status: 503 });
+  });
+
+  it.each([404, 429, 500])('does not ask twice after a %i', async (status) => {
+    stubAnswers(status);
+    await expect(searchPlan(compare)).rejects.toMatchObject({ status });
+    expect(asked()).toBe(1);
+  });
+
+  it('is not taken for a list of departures that has ended', async () => {
+    const plan = options(A, ['L', '09:35', '10:35']);
+    plan.journeys[1]!.labels = [{ kind: 'laterTrain' }];
+    const list = startList(compare, DATE, plan)!;
+    expect(isDone(list, 'later')).toBe(false);
+    expect(isDone(list, 'earlier')).toBe(false);
+    // A further page has the few that differ, and starts after the last shown.
+    const sent = stubAnswers(departuresFree(options(['M', '10:05', '11:05'])));
+    const more = await loadMore(list, 'later', new PlanSession());
+    expect(more.added).toBe(1);
+    expect(asked()).toBe(1);
+    expect(sent(0).get('departAfter')).toBe('09:36:00');
+    expect(sent(0).get('results')).toBe('options');
+    expect(sent(0).has('count')).toBe(false);
   });
 });
 
@@ -569,15 +655,19 @@ describe('loadMore', () => {
   // Every 20 minutes from 06:00 to 11:40, an hour each, and slow ones.
   const regular: Train[] = Array.from({ length: 18 }, (_, i) => [`T${i}`, clock(360 + i * 20), clock(420 + i * 20)]);
 
-  it('adds five later departures with one request, and ends when there is nowhere to go on from', async () => {
+  it('adds three later departures with one request, and ends when there is nowhere to go on from', async () => {
     const requests = mockApi(regular);
-    const first = await listFor(base);
-    expect(uids(first)).toEqual(['T9', 'T10', 'T11', 'T12', 'T13']);
+    const first = await listFor({ ...base, departAfter: '09:20' });
+    expect(uids(first)).toEqual(['T10', 'T11', 'T12']);
     const more = await loadMore(first, 'later', new PlanSession());
     expect(requests).toHaveLength(2);
-    expect(requests[1]!.get('departAfter')).toBe('10:21:00');
-    expect(more.added).toBe(4);
-    expect(isDone(more.list, 'later')).toBe(true);
+    expect(requests[1]!.get('departAfter')).toBe('10:01:00');
+    expect(more.added).toBe(3);
+    expect(isDone(more.list, 'later')).toBe(false);
+    const last = await loadMore(more.list, 'later', new PlanSession());
+    expect(requests).toHaveLength(3);
+    expect(uids(last.list)).toEqual(['T10', 'T11', 'T12', 'T13', 'T14', 'T15', 'T16', 'T17']);
+    expect(isDone(last.list, 'later')).toBe(true);
   });
 
   it('says there is no more at once when the search found it all', async () => {
@@ -591,9 +681,9 @@ describe('loadMore', () => {
     const requests = mockApi([...regular, ['SLOW', '08:50', '10:20']]);
     const more = await loadMore(await listFor(base), 'earlier', new PlanSession());
     expect(requests[1]!.get('arriveBy')).toBe('09:59:00');
-    expect(requests[2]!.get('departAfter')).toBe('07:20:00');
+    expect(requests[2]!.get('departAfter')).toBe('08:00:00');
     expect(requests).toHaveLength(3);
-    expect(uids(more.list).slice(0, 7)).toEqual(['T4', 'T5', 'T6', 'T7', 'T8', 'SLOW', 'T9']);
+    expect(uids(more.list).slice(0, 5)).toEqual(['T6', 'T7', 'T8', 'SLOW', 'T9']);
   });
 
   it('goes on past empty pages, three requests a click, and carries on from there', async () => {
@@ -640,7 +730,7 @@ describe('loadMore', () => {
     vi.mocked(fetch).mockImplementationOnce(api).mockRejectedValueOnce(new TypeError('Failed to fetch'));
     const failed = await loadMore(start, 'earlier', switchedOff());
     expect(failed.error).toBeInstanceOf(TypeError);
-    expect(failed.added).toBe(5);
+    expect(failed.added).toBe(3);
     expect(uids(failed.list)).not.toContain('SLOW');
     const again = await loadMore(failed.list, 'earlier', switchedOff());
     expect(uids(again.list)).toContain('SLOW');
@@ -933,13 +1023,6 @@ describe('loadMore', () => {
     expect(startList(base, DATE, plan)!.entries.map((entry) => entry.departure)).toEqual([545, 550, 570]);
   });
 
-  it('lists the other routes by when they leave', () => {
-    const plan = departuresAnswer(['A', '09:05', '10:05'], ['B', '11:20', '12:30'], ['C', '07:40', '12:40']);
-    for (const i of [1, 2]) plan.journeys[i]!.labels = [{ kind: 'alternative', viaCrs: 'WFJ' }];
-    const first = startList(base, DATE, plan)!;
-    expect(first.others.map((entry) => entry.departure)).toEqual([460, 680]);
-  });
-
   it('makes five requests a click at most, and leaves two for the next, when the search is busy', async () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(0);
     mockServices([{ uid: 'B', date: 0, departs: 1410, arrives: 1430, direct: true }], undefined, () => 'busy');
@@ -1006,52 +1089,7 @@ describe('loadMore', () => {
   });
 
   const at = (time: string, dayOffset = 0) => ({ time: `${time}:00`, dayOffset });
-  /** `plan` with its last `n` journeys as other routes. */
-  const withOthers = (plan: TripPlanResponse, n: number): TripPlanResponse => ({
-    ...plan,
-    journeys: plan.journeys.map((journey, i) => ({
-      ...journey,
-      labels: i >= plan.journeys.length - n ? [{ kind: 'alternative', viaCrs: 'CRE' }] : [],
-    })),
-  });
-
-  it('keeps other routes out of the departures and of where paging starts, and asks for them once', async () => {
-    const plan = withOthers(
-      departuresAnswer(['A', '09:05', '10:05'], ['X', '08:30', '09:50'], ['Y', '12:00', '14:00']),
-      2,
-    );
-    const list = startList(base, DATE, { ...plan, resumeFrom: at('13:10') })!;
-    expect(uids(list)).toEqual(['A']);
-    expect(list.others.map((entry) => entry.key.split('@')[0])).toEqual(['X', 'Y']);
-    expect([list.laterFrom, list.earlierBefore]).toEqual([13 * 60 + 9, 10 * 60 + 5]);
-    const sent = stubAnswers(departuresAnswer(['Y', '12:00', '14:00'], ['Z', '13:20', '14:10']));
-    await loadMore(list, 'later', new PlanSession());
-    expect(sent(0).get('alternatives')).toBe('false');
-  });
-
-  it('moves another route a later page lists into the departures, as the same entry', async () => {
-    const plan = withOthers(departuresAnswer(['A', '09:05', '10:05'], ['Y', '13:20', '14:30']), 1);
-    const list = startList(base, DATE, { ...plan, resumeFrom: at('13:10') })!;
-    const other = list.others[0]!;
-    for (const again of [departuresAnswer(['Y', '13:20', '14:30']), answer(['Y', '13:20', '14:30'])]) {
-      // Late by now.
-      again.journeys[0]!.departure = at('13:26');
-      stubAnswers(again);
-      const more = await loadMore(list, 'later', new PlanSession());
-      expect(more.added).toBe(1);
-      expect(more.list.entries[1]).toBe(other);
-      expect(more.list.others).toEqual([]);
-    }
-  });
-
-  it('never adds other routes below a first page that fell back', async () => {
-    const list = startList(base, DATE, { ...answer(), resumeFrom: at('09:30') })!;
-    const sent = stubAnswers(departuresAnswer(['A', '09:35', '10:05']));
-    await loadMore(list, 'later', new PlanSession());
-    expect(sent(0).get('alternatives')).toBe('false');
-  });
-
-  it('says why a departures page has fewer than five, and nothing for a full one or a fallback', () => {
+  it('says why a departures page has fewer than it could, and nothing for a full one or a fallback', () => {
     const short = { ...departuresAnswer(['A', '09:05', '10:05']), resumeFrom: at('13:10') };
     const reach = (plan: TripPlanResponse) => startList(base, DATE, plan)!.laterPage.short;
     expect(reach(short)).toBe('time');

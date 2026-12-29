@@ -950,10 +950,10 @@ control inside is nested in it), `onClick` or `role="button"` on a `Card`,
 
 ## Planner results
 
-`/plan` with "Fastest", from one place to another, lists the next five
+`/plan` with "Fastest", from one place to another, lists the next three
 departures (`lib/planSearch.ts` asks for them) in departure order, a slower
 direct train among them even when a faster one overtakes it. It asks for the
-api's `results=departures`, and for the older five-departure search instead
+api's `results=departures`, and for the older three-departure search instead
 when that is busy, switched off or refused, and always with a cap on changes or
 "Prefer these" operators: a route over the cap is shown and says so, where the
 departures search would leave it out. The person isn't told: both say
@@ -1033,7 +1033,7 @@ of both (`lib/tripPlanPaging.ts`). Each is a `DepartureOption`, a selectable
   is "Walk to the platforms at" the station, and after the last "Walk from".
   A walk the website saves has a code after each name, which is how the
   journey page knows to say the same (`platformChangeStation`).
-- **A page can have fewer than five**, as it covers four hours. The line above
+- **A page can have fewer than three**, as it covers four hours. The line above
   the button then says how far it got, "Showing trains that leave up to 13:00."
   or, arriving by, "Showing trains that arrive from 14:12.", with the day when
   it isn't the one searched. Say so only where it holds for every train: not
@@ -1041,15 +1041,13 @@ of both (`lib/tripPlanPaging.ts`). Each is a `DepartureOption`, a selectable
   not once a page in that direction listed a single best route. There, and for a
   search that stopped early, it is "There may be more trains."; never say it ran
   out of time. A full page says nothing, nor does a page from the older search.
-- **"Other routes"** is a heading (`h3`, under the route's `h2`) below "Later
-  routes" with up to two more ways to go, by departure, each with a "Via Crewe" badge. They come with
-  the first page alone, and are chosen and saved like the rest. One that a later
-  page lists as a departure moves up into the list and stays chosen.
+- **Nothing else is listed.** Other ways to go are Compare options' job, so
+  the search always sends `alternatives=false`.
 - The end is "No later journeys in the timetable for 24 Oct 2026.": the
   timetable, since the next day's first trains can leave the same night. A list
   that can have missed one, with a page from the older search or going back from
   a time to leave at, says "Found no later journeys." instead.
-- "Earlier routes" and "Later routes" each add up to five more, above and
+- "Earlier routes" and "Later routes" each add up to three more, above and
   below; earlier ones bring the slower direct trains among them too. A click
   that finds none says how far it looked ("Looked on to 14:35 and found no
   later routes. Try again to keep looking."), so the next is seen to go on
@@ -1092,6 +1090,40 @@ save has a new one.
 With no time there is one route, in the same card, as there is before 03:00 from
 the older search. Compare options, and a trip with stops to call
 at, use `ItineraryOption`, which shows its legs from the start.
+
+**Compare options** lists up to five (`count=5`). The ways that differ come
+first, in the api's order, each with what it is as a badge (`optionLabelText`):
+what it is best at is `action` ("Fastest", "Fewest train changes"), how it
+differs is `neutral` ("Via Crewe", "With London Northwestern Railway", "More
+time to change"). A train company is named, never its code, and is "Another
+train company" when its name isn't known.
+
+An option can have several badges, the fastest needn't be first, and there can be
+fewer than five.
+
+Departures that only leave later fill the list. They are no other way to go, so
+they go last, under a "Later departures" heading (`h3` under the route's `h2`; an
+`h2` with stops to call at, as each part has its own), each with a "Later
+departure" badge: a departure, as it can be a tram. For a time to arrive by they
+are "Earlier departures", with "Earlier routes" under them, and "Later routes" is
+above the heading. In the first answer the heading and the badges come from the
+api's labels: never work them out from the times.
+
+"Later routes" adds to the "Later departures" and keeps all of them in order, the
+nearest first. Each has the "Later departure" badge, beside how it differs ("Via
+Crewe"). A walk or Tube ride that can start at any time isn't one: it goes with
+the routes above. What a route is best at ("Fastest", "Leaves latest", "Fewest
+train changes") is only of its own page, so nothing added by "Earlier routes" or
+"Later routes" has it. The badges describe the radio button (`aria-describedby`),
+and stay out of its name.
+
+An api that
+refuses `count`, or is too busy for it, is asked again without it and has one
+list, as before.
+
+An answer to Compare options has a `count` and no `resumeFrom`, but is no list of
+departures that has ended: read `departuresAsked` (`lib/tripPlanPaging.ts`),
+not `count`.
 
 ## Regular journeys
 

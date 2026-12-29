@@ -185,6 +185,8 @@ export function preferOutcomeNote(outcome: string | undefined, names: string): s
   switch (outcome) {
     case 'tooSlow':
       return `The best route using only ${names} is much slower than these, so it isn't shown.`;
+    case 'noRoom':
+      return `There is also a route using only ${names}, but this list is full. Choose "Only these" to see it.`;
     case 'none':
       return `No route uses only ${names} from this time.`;
     default:

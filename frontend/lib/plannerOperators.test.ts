@@ -174,6 +174,9 @@ describe('Prefer (2026-10-31)', () => {
     expect(preferOutcomeNote('tooSlow', 'LNER')).toBe(
       "The best route using only LNER is much slower than these, so it isn't shown.",
     );
+    expect(preferOutcomeNote('noRoom', 'LNER')).toBe(
+      'There is also a route using only LNER, but this list is full. Choose "Only these" to see it.',
+    );
     expect(preferOutcomeNote('none', 'LNER')).toBe('No route uses only LNER from this time.');
     expect(preferOutcomeNote('added', 'LNER')).toBeNull();
     expect(preferOutcomeNote(undefined, 'LNER')).toBeNull();

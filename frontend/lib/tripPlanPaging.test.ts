@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { itineraryKey, listPlan, mergePage, pageEntries, pageQuery, startList, type PlanList } from './tripPlanPaging';
+import {
+  itineraryKey,
+  listPlan,
+  mergePage,
+  pageEntries,
+  pageQuery,
+  startList,
+  type PlanEntry,
+  type PlanList,
+} from './tripPlanPaging';
 import { apiQuery } from './tripPlanTiming';
 import { buildTripPlanQuery, type TripPlanQuery } from './tripPlan';
-import type { TripPlanItinerary, TripPlanLeg, TripPlanResponse } from './types';
+import type { TripPlanItinerary, TripPlanLeg, TripPlanOptionLabel, TripPlanResponse } from './types';
 import { ITINERARY_DEFAULTS, SEGMENT_DEFAULTS, TRIP_PLAN_DEFAULTS, plannedTrainLeg } from '@/test/apiDefaults';
 
 const base: TripPlanQuery = {
@@ -260,6 +269,220 @@ describe('pages in "Compare options" mode', () => {
     expect(added).toBe(1);
     expect(uids(next)).toEqual(['A', 'DIRECT', 'B']);
     expect(pageQuery(next, 'earlier').arriveBy).toBe('11:49');
+  });
+
+  /** `rides` as the answer to `count`, each with its labels. */
+  const five = (...options: [Ride, ...TripPlanOptionLabel['kind'][]][]): TripPlanResponse => {
+    const plan = page('2026-10-24', ...options.map(([it]) => it));
+    const labels = (i: number) => options[i]!.slice(1).map((kind) => ({ kind }) as TripPlanOptionLabel);
+    plan.segments[0]!.itineraries.forEach((itinerary, i) => (itinerary.labels = labels(i)));
+    plan.journeys.forEach((journey, i) => (journey.labels = labels(i)));
+    return { ...plan, results: 'options', count: 5 };
+  };
+  const apart = (list: PlanList) => list.apart.map((entry) => entry.key.split('@')[0]);
+  const best = ride('BEST', '08:00', '09:00');
+  const slow = ride('SLOW', '08:10', '09:50');
+  const forward: TripPlanQuery = { ...base, results: 'options' };
+  const back: TripPlanQuery = { ...forward, departAfter: undefined, arriveBy: '10:00' };
+
+  it("keeps the api's order for the options and lists later trains apart", () => {
+    const list = started(
+      forward,
+      five(
+        [slow, 'fewestChanges'],
+        [best, 'fastest'],
+        [ride('L1', '08:30', '09:30'), 'laterTrain'],
+        [ride('L2', '09:00', '10:00'), 'laterTrain'],
+      ),
+    );
+    expect(uids(list)).toEqual(['SLOW', 'BEST']);
+    expect([apart(list), list.apartWay]).toEqual([['L1', 'L2'], 'later']);
+    expect(listPlan(list).segments[0]!.itineraries).toHaveLength(4);
+    // On from the last later train, back from the best option.
+    expect(pageQuery(list, 'later').departAfter).toBe('09:01');
+    expect(pageQuery(list, 'earlier').arriveBy).toBe('08:59');
+  });
+
+  it('adds later routes to the later trains, as those, and earlier ones above the options', () => {
+    const list = started(forward, five([best, 'fastest'], [ride('L1', '08:30', '09:30'), 'laterTrain']));
+    const { count: _count, ...more } = five(
+      [ride('L3', '09:40', '10:40'), 'fewestChanges'],
+      [ride('L2', '09:00', '10:00'), 'fastest'],
+      [ride('L1', '08:30', '09:30', { late: 5 }), 'alternative'],
+    );
+    const later = uidsAfter(list, 'later', more);
+    expect(later.added).toBe(2);
+    expect(uids(later.list)).toEqual(['BEST']);
+    expect(apart(later.list)).toEqual(['L1', 'L2', 'L3']);
+    const shown = listPlan(later.list);
+    expect(shown.segments[0]!.itineraries.map((itinerary) => itinerary.labels?.map(({ kind }) => kind))).toEqual([
+      ['fastest'],
+      ['laterTrain'],
+      ['laterTrain'],
+      ['laterTrain'],
+    ]);
+    expect(shown.journeys.map((journey) => journey.labels?.map(({ kind }) => kind))).toEqual([
+      ['fastest'],
+      ['laterTrain'],
+      ['laterTrain'],
+      ['laterTrain'],
+    ]);
+    // That page's own best was the late L1.
+    expect(pageQuery(later.list, 'later').departAfter).toBe('08:36');
+    const earlier = uidsAfter(later.list, 'earlier', page('2026-10-24', ride('E', '07:30', '08:30')));
+    expect(uids(earlier.list)).toEqual(['E', 'BEST']);
+    expect(apart(earlier.list)).toEqual(['L1', 'L2', 'L3']);
+  });
+
+  it('lists the fastest as a route wherever it comes and whenever it leaves', () => {
+    const quick = ride('QUICK', '09:20', '10:05');
+    const list = started(
+      forward,
+      five(
+        [slow, 'fewestChanges'],
+        [quick, 'fastest', 'otherOperator'],
+        [ride('L1', '08:30', '09:55'), 'laterTrain', 'moreTimeToChange'],
+      ),
+    );
+    expect([uids(list), apart(list)]).toEqual([['SLOW', 'QUICK'], ['L1']]);
+    // The trains between L1 and the fastest are still to come.
+    expect(pageQuery(list, 'later').departAfter).toBe('08:31');
+    const later = uidsAfter(list, 'later', page('2026-10-24', ride('L2', '08:50', '10:01'), quick));
+    expect([later.added, uids(later.list), apart(later.list)]).toEqual([1, ['SLOW', 'QUICK'], ['L1', 'L2']]);
+
+    // From an api that also calls the best one a later or an earlier train.
+    expect(uids(started(forward, five([best, 'fastest', 'laterTrain'])))).toEqual(['BEST']);
+    expect(uids(started(back, five([best, 'leavesLatest', 'earlierTrain'])))).toEqual(['BEST']);
+  });
+
+  it('goes back from the first earlier train when arriving by a time', () => {
+    const list = started(
+      back,
+      five(
+        [best, 'leavesLatest'],
+        [ride('E1', '07:30', '08:30'), 'earlierTrain'],
+        [ride('E2', '07:00', '08:00'), 'earlierTrain'],
+      ),
+    );
+    expect([apart(list), list.apartWay]).toEqual([['E1', 'E2'], 'earlier']);
+    expect(pageQuery(list, 'earlier').arriveBy).toBe('07:59');
+    expect(pageQuery(list, 'later').departAfter).toBe('08:01');
+    const earlier = uidsAfter(list, 'earlier', page('2026-10-24', ride('E3', '06:30', '07:30')));
+    expect(apart(earlier.list)).toEqual(['E1', 'E2', 'E3']);
+    const later = uidsAfter(earlier.list, 'later', page('2026-10-24', ride('L', '08:30', '09:30')));
+    expect(uids(later.list)).toEqual(['BEST', 'L']);
+  });
+
+  const kinds = (entries: readonly PlanEntry[]) =>
+    entries.map((entry) => {
+      const said = entry.journey.labels?.map(({ kind }) => kind);
+      // The badges are the parts', the counts the journey's.
+      for (const part of entry.parts) expect(part.labels?.map(({ kind }) => kind)).toEqual(said);
+      return [entry.key.split('@')[0], ...(said ?? [])];
+    });
+  /** A further page, asked for without the `count`. */
+  const further = (...options: Parameters<typeof five>): TripPlanResponse => {
+    const { count: _count, ...plan } = five(...options);
+    return plan;
+  };
+
+  it("drops what an earlier page's routes are best at, however many are added", () => {
+    let { list } = uidsAfter(
+      started(forward, five([best, 'fastest'])),
+      'earlier',
+      further([ride('E1', '07:30', '08:30'), 'fastest', 'leavesLatest']),
+    );
+    list = mergePage(
+      list,
+      'earlier',
+      further([ride('E2', '07:00', '08:00'), 'leavesLatest', 'fewestChanges', 'alternative']),
+      '2026-10-24',
+    ).list;
+    expect(kinds(list.entries)).toEqual([['E2', 'alternative'], ['E1'], ['BEST', 'fastest']]);
+  });
+
+  it("drops what a later page's routes are best at when arriving by a time", () => {
+    const list = started(back, five([best, 'leavesLatest', 'fewestChanges']));
+    const later = uidsAfter(list, 'later', further([ride('L', '09:00', '10:10'), 'fastest', 'fewestChanges']));
+    expect(kinds(later.list.entries)).toEqual([['BEST', 'leavesLatest', 'fewestChanges'], ['L']]);
+  });
+
+  it('drops them from an api that takes no count too, in both directions', () => {
+    const list = started(forward, further([best, 'fastest']));
+    const later = uidsAfter(list, 'later', further([ride('L', '08:30', '09:30'), 'fastest']));
+    const both = uidsAfter(later.list, 'earlier', further([ride('E', '07:30', '08:30'), 'leavesLatest']));
+    expect(kinds(both.list.entries)).toEqual([['E'], ['BEST', 'fastest'], ['L']]);
+  });
+
+  it('says both of another route from a later page: how it differs, and that it is later', () => {
+    const list = started(forward, five([best, 'fastest'], [ride('L1', '08:30', '09:30'), 'laterTrain']));
+    const later = uidsAfter(list, 'later', further([ride('V', '09:00', '10:20'), 'alternative', 'fewestChanges']));
+    expect(kinds(later.list.apart)).toEqual([
+      ['L1', 'laterTrain'],
+      ['V', 'alternative', 'laterTrain'],
+    ]);
+  });
+
+  it('keeps all of the later ones in order, whichever page they came from', () => {
+    let list = started(forward, five([best, 'fastest'], [ride('L1', '08:30', '09:30'), 'laterTrain']));
+    list = mergePage(
+      list,
+      'later',
+      further([ride('L2', '09:00', '10:00'), 'fastest'], [ride('L4', '10:20', '11:40'), 'fewestChanges']),
+      '2026-10-24',
+    ).list;
+    list = mergePage(list, 'later', further([ride('L3', '10:00', '11:00'), 'fastest']), '2026-10-24').list;
+    expect(kinds(list.apart).map(([uid]) => uid)).toEqual(['L1', 'L2', 'L3', 'L4']);
+
+    let earlier = started(back, five([best, 'leavesLatest'], [ride('E1', '07:30', '08:30'), 'earlierTrain']));
+    earlier = mergePage(
+      earlier,
+      'earlier',
+      further([ride('E2', '07:00', '08:20'), 'leavesLatest'], [ride('E4', '05:40', '08:10'), 'fewestChanges']),
+      '2026-10-24',
+    ).list;
+    earlier = mergePage(earlier, 'earlier', further([ride('E3', '06:30', '07:40'), 'fastest']), '2026-10-24').list;
+    expect(kinds(earlier.apart).map(([uid]) => uid)).toEqual(['E1', 'E2', 'E3', 'E4']);
+  });
+
+  it('never calls a route with no timed ride a later one', () => {
+    const list = started(forward, five([best, 'fastest'], [ride('L1', '08:30', '09:30'), 'laterTrain']));
+    const onFoot = further([ride('L2', '09:00', '10:00'), 'fastest'], [ride('W', '08:40', '10:40'), 'fewestChanges']);
+    onFoot.segments[0]!.itineraries[1]!.legs = [
+      { kind: 'transfer', mode: 'WALK', originCrs: 'EUS', destinationCrs: 'MKC', minutes: 120 },
+    ];
+    const { list: next, added } = mergePage(list, 'later', onFoot, '2026-10-24');
+    expect(added).toBe(2);
+    expect(next.apart.map((entry) => entry.key.split('@')[0])).toEqual(['L1', 'L2']);
+    expect(next.entries).toHaveLength(2);
+    expect(next.entries[1]!.journey.labels ?? []).toEqual([]);
+    expect(next.entries[1]!.parts[0]!.labels ?? []).toEqual([]);
+  });
+
+  it('starts no further on than the last later train that still works', () => {
+    const plan = five(
+      [best, 'fastest'],
+      [ride('L1', '08:30', '09:30'), 'laterTrain'],
+      [ride('L2', '09:00', '10:00'), 'laterTrain'],
+    );
+    plan.journeys[2]!.liveFeasible = false;
+    expect(pageQuery(started(forward, plan), 'later').departAfter).toBe('08:31');
+  });
+
+  it('puts later routes under the heading even when the first five were all different', () => {
+    const list = started(forward, five([best, 'fastest'], [slow, 'moreTimeToChange']));
+    expect(pageQuery(list, 'later').departAfter).toBe('08:01');
+    const more = uidsAfter(list, 'later', page('2026-10-24', ride('L', '08:30', '09:30')));
+    expect([uids(more.list), apart(more.list)]).toEqual([['BEST', 'SLOW'], ['L']]);
+  });
+
+  it('keeps one list when the api left out the count', () => {
+    const { count: _count, ...plan } = five([best, 'fastest'], [slow, 'alternative']);
+    const list = started(forward, plan);
+    expect(list.apartWay).toBeNull();
+    const more = uidsAfter(list, 'later', page('2026-10-24', ride('L', '08:30', '09:30')));
+    expect(uids(more.list)).toEqual(['BEST', 'SLOW', 'L']);
+    expect(more.list.apart).toEqual([]);
   });
 });
 

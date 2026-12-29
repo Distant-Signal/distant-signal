@@ -1,3 +1,4 @@
+import { UNKNOWN_OPERATOR } from './displayLabels';
 import {
   MAX_OPERATORS,
   operatorName as plannerOperatorName,
@@ -68,11 +69,14 @@ export function collectTripPlanStationCodes(response: TripPlanResponse): string[
 /** What a "Compare options" label says (DS-196): "Fastest", "Leaves
  * latest", "Fewest train changes", or an alternative route's "Via London
  * Marylebone" ("Other route" when no station tells it apart). `nameOf`
- * resolves a station code to its name. */
+ * resolves a station code to its name, and `operatorNameOf` a train
+ * company's: without one, or for a code it doesn't know, the option is with
+ * "Another train company". */
 export function optionLabelText(
   label: TripPlanOptionLabel,
   nameOf: (code: string) => string,
   operatorOnly: (operators: string[]) => string = (operators) => `${operators.join(', ')} only`,
+  operatorNameOf: (code: string) => string = (code) => code,
 ): string {
   switch (label.kind) {
     case 'fastest':
@@ -85,6 +89,18 @@ export function optionLabelText(
       return label.viaCrs ? `Via ${nameOf(label.viaCrs)}` : 'Other route';
     case 'operatorOnly':
       return operatorOnly(label.operators);
+    case 'otherOperator': {
+      const names = label.operators
+        .map(operatorNameOf)
+        .filter((name, i) => name !== label.operators[i] && name !== UNKNOWN_OPERATOR);
+      return names.length > 0 ? `With ${names.join(' and ')}` : 'Another train company';
+    }
+    case 'moreTimeToChange':
+      return 'More time to change';
+    case 'laterTrain':
+      return 'Later departure';
+    case 'earlierTrain':
+      return 'Earlier departure';
   }
 }
 
@@ -179,7 +195,8 @@ export interface TripPlanQuery {
   results: 'fastest' | 'options';
   /** With `results: 'fastest'` and a time, no waypoints and no
    * `acrossMidnight`: up to this many trains (1 to 8), in departure
-   * order, each from a minute after the last (2026-11-07, DS-398). */
+   * order, each from a minute after the last (2026-11-07, DS-398). With
+   * `results: 'options'`: how many options to look for, 1 to 5 (DS-1223). */
   count?: number | undefined;
   /** With `count`: every direct train, stopping ones too, with the
    * connecting journeys between (2026-11-08, DS-398). */

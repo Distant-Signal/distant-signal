@@ -279,6 +279,20 @@ describe('Compare options labels (DS-196)', () => {
     expect(optionLabelText({ kind: 'fewestChanges' }, nameOf)).toBe('Fewest train changes');
     expect(optionLabelText({ kind: 'alternative', viaCrs: 'MYB' }, nameOf)).toBe('Via London Marylebone');
     expect(optionLabelText({ kind: 'alternative', viaCrs: null }, nameOf)).toBe('Other route');
+    expect(optionLabelText({ kind: 'moreTimeToChange' }, nameOf)).toBe('More time to change');
+    expect(optionLabelText({ kind: 'laterTrain' }, nameOf)).toBe('Later departure');
+    expect(optionLabelText({ kind: 'earlierTrain' }, nameOf)).toBe('Earlier departure');
+  });
+
+  it('names the other train company, and never shows its code', () => {
+    const said = (operators: string[], name?: (code: string) => string) =>
+      optionLabelText({ kind: 'otherOperator', operators }, nameOf, undefined, name);
+    const names = (code: string) => (code === 'LM' ? 'London Northwestern Railway' : code);
+    expect(said(['LM'], names)).toBe('With London Northwestern Railway');
+    expect(said(['XX'], names)).toBe('Another train company');
+    expect(said(['LM'])).toBe('Another train company');
+    expect(said(['ds:NEW'], (code) => plannerOperatorName(code, null))).toBe('Another train company');
+    expect(said([], names)).toBe('Another train company');
   });
 
   it("collects an alternative's station for the name lookup", () => {

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Group, Radio, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { ClickableCard, selectableCardRadioProps, StaticCard } from './ClickableCard';
 import { codeRouteLabel, isTiplocCode, platformWalkLabel, type PlatformWalkPlace } from '@/lib/stationLabel';
@@ -14,6 +14,7 @@ import {
 } from '@/lib/tripPlan';
 import { isPlatformChange, stationInSentence, type PlanStationNames } from '@/lib/planStationNames';
 import { CANCELLED_LABEL, delayLabel } from '@/lib/serviceStatus';
+import { BEST_LABELS } from '@/lib/tripPlanPaging';
 import type { StationGroup } from '@/lib/stationGroups';
 import type {
   TripPlanItinerary,
@@ -331,6 +332,7 @@ export function ItineraryOption({
         : saveRefusal([itinerary]);
   const canChoose = refusal === null;
   const changes = changesBadge(itinerary);
+  const factsId = useId();
 
   // A route that can be saved is a selectable card: its radio is the target
   // and a click anywhere on the card picks it. Any other is flat.
@@ -347,18 +349,21 @@ export function ItineraryOption({
           checked={selected}
           onChange={onSelect}
           disabled={!canChoose}
+          aria-describedby={factsId}
           label={<ItineraryLegs {...legs} />}
         />
-        <Stack gap={4} align="flex-end" className="ds-wrap-badges">
+        <Stack id={factsId} gap={4} align="flex-end" className="ds-wrap-badges">
           {/* "Compare options" (DS-196): what this option is. */}
           {itinerary.labels && itinerary.labels.length > 0 && (
             <Group gap={4} justify="flex-end" data-option-labels>
               {itinerary.labels.map((label, labelIndex) => (
-                <StateBadge
-                  key={labelIndex}
-                  tone={label.kind === 'alternative' || label.kind === 'operatorOnly' ? 'neutral' : 'action'}
-                >
-                  {optionLabelText(label, (code) => stationInSentence(code, stationNames), operatorOnlyLabel)}
+                <StateBadge key={labelIndex} tone={BEST_LABELS.has(label.kind) ? 'action' : 'neutral'}>
+                  {optionLabelText(
+                    label,
+                    (code) => stationInSentence(code, stationNames),
+                    operatorOnlyLabel,
+                    legs.operatorName,
+                  )}
                 </StateBadge>
               ))}
             </Group>

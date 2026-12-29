@@ -82,7 +82,6 @@ export function DepartureOption({
   setOff,
   extraChangeMinutes,
   initiallyOpen = false,
-  via,
   ...legs
 }: ItineraryLegsProps & {
   selected: boolean;
@@ -93,8 +92,6 @@ export function DepartureOption({
   extraChangeMinutes?: number | undefined;
   /** Open to start with: the only result has nothing to be compared with. */
   initiallyOpen?: boolean | undefined;
-  /** Of the other routes, how it differs from the departures: "Via Crewe". */
-  via?: string | undefined;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const detailsId = useId();
@@ -157,7 +154,6 @@ export function DepartureOption({
               {durationLabel(times.minutes)}
             </Text>
             <Group gap={6} className={`${classes.badges} ds-wrap-badges`}>
-              {via && <StateBadge tone="neutral">{via}</StateBadge>}
               <ChangesBadge itinerary={itinerary} />
               <ServiceModeBadges itinerary={itinerary} />
               {state && <JourneyStateBadge state={state} />}

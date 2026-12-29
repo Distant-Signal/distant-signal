@@ -1,4 +1,4 @@
 # The api image the frontend's types, OpenAPI copy and e2e come from (repo
 # split spec §5.3): `uv run scripts/sync-api-types.py pin --latest` bumps it
 # and rewrites frontend/lib/api-types.ts and openapi-v1.json from it.
-ghcr.io/distant-signal/images/api:build.52677758479-996a645941cabe127fdb13232a88b674c9873eea@sha256:6e008259b3b66fe26861e198e17282efb9a8cf956da37dc8018eadaa7537f575
+ghcr.io/distant-signal/images/api:build.52693405750-f4ef75de9dba4830ce55cccd17ceaaaac41b96f9@sha256:f2222a82137799aa7157269389bee60729c4f40fdf082c1f16a76cbac65b395d
