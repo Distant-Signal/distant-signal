@@ -119,6 +119,17 @@ describe('journeyCollapsedLabel', () => {
     expect(journeyCollapsedLabel([first, second])).toBe('Walk to Kings Cross, 10 min');
   });
 
+  it('says a change of platforms, and where a run that ends with one ends', () => {
+    const platforms = walk(2, {
+      originName: 'London St Pancras (SPL)',
+      destinationName: 'London St Pancras (STP)',
+      plannedArrival: null,
+    });
+    expect(journeyCollapsedLabel([platforms])).toBe('Change platforms at London St Pancras');
+    expect(journeyCollapsedLabel([platforms], { next: walk(3) })).toBe('Walk to the platforms at London St Pancras');
+    expect(journeyCollapsedLabel([walk(1), platforms])).toBe('Walk to London St Pancras');
+  });
+
   it('leaves the minutes out when a leg has no times', () => {
     expect(journeyCollapsedLabel([walk(1, { plannedArrival: null })])).toBe('Walk to Kings Cross');
   });

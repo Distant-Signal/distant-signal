@@ -11,9 +11,7 @@ import { ItineraryOption } from './ItineraryOption';
 import { useNeedsLogin } from './useNeedsLogin';
 import { LoginPromptModal } from './LoginPromptModal';
 import {
-  collectTripPlanStationCodes,
   optionLabelText,
-  tripPlanStopNames,
   isTooLargeSearchError,
   noResultHint,
   noResultMessage,
@@ -27,7 +25,15 @@ import { isDone, listPlan, shownEntries, startList, type PageDirection, type Pla
 import { formatDate } from '@/lib/dateFormat';
 import { calendarAt, timingMode, timingSummary } from '@/lib/tripPlanTiming';
 import { captureScrollAnchor, restoreScrollAnchor, type ScrollAnchor } from '@/lib/scrollAnchor';
-import { getStationNames } from '@/lib/suggestions';
+import {
+  findPlanStationNames,
+  mergeStationNames,
+  nameStationsIn,
+  planStationNames,
+  stationInSentence,
+  stationNameToSave,
+  type PlanStationNames,
+} from '@/lib/planStationNames';
 import { chosenRouteName, itineraryLegsForSaving, saveRefusal, type ItineraryLegBody } from '@/lib/tripPlanSave';
 import {
   NEW_REGULAR_JOURNEY_HREF,
@@ -37,7 +43,8 @@ import {
   usualTrainSummary,
 } from '@/lib/regularJourneys';
 import { groupLabels, useStationGroups } from '@/lib/stationGroups';
-import { codeRouteLabel, codeStationLabel, isGroupCode } from '@/lib/stationLabel';
+import { stationFieldLabel, stationLabels } from '@/lib/codeLabels';
+import { isGroupCode, normalizeLocationCode, planStationLabel } from '@/lib/stationLabel';
 import { ProvisionalTimetableNote } from './ProvisionalTimetableNote';
 import { TextLink } from './TextLink';
 import type {
@@ -175,18 +182,11 @@ export function PlanTripFlow({
   // The options-mode search-size 400: shown as advice, not the raw message
   // (which is the formula the API checks).
   const [tooLarge, setTooLarge] = useState(false);
-  // CRS -> full name, resolved client-side once `plan` loads -- unlike
-  // every OTHER station-bearing response in this app, `GET /Trips/plan`
-  // never sends a `*Name` sibling field of its own (see
-  // `lib/tripPlan.ts`'s `collectTripPlanStationCodes` doc comment), so
-  // this component resolves every code the plan mentions itself
-  // (`lib/suggestions.ts`'s `getStationNames`) and hands the result to
-  // both the segment/no-route summaries below and each `ItineraryOption`.
-  // A code with no resolved name is simply absent from the map --
-  // `codeRouteLabel` already falls back to the bare code for that case,
-  // same "degraded lookup, not broken display" contract as every other
-  // station label in this app.
-  const [resolvedNames, setStationNames] = useState<Map<string, string>>(new Map());
+  // The names the plan came with, or, from an api without them, the ones
+  // found by searching for each code (`lib/planStationNames.ts`).
+  const [resolvedNames, setStationNames] = useState<PlanStationNames>(new Map());
+  // Kept through the next search, for the form's lists of stations.
+  const [formNames, setFormNames] = useState<ReadonlyMap<string, string>>(new Map());
   // Plus the station groups' labels: a segment may start or end at a
   // group "Call at" stop (`group:LON`, 2026-10-07).
   const groups = useStationGroups(
@@ -195,7 +195,10 @@ export function PlanTripFlow({
         isGroupCode,
       ),
   );
-  const stationNames = useMemo(() => new Map([...groupLabels(groups), ...resolvedNames]), [groups, resolvedNames]);
+  const stationNames = useMemo<PlanStationNames>(
+    () => new Map([...groupLabels(groups), ...resolvedNames]),
+    [groups, resolvedNames],
+  );
   const [selections, setSelections] = useState<SegmentSelection[]>([]);
   const [creating, setCreating] = useState(false);
   useEffect(() => {
@@ -278,10 +281,7 @@ export function PlanTripFlow({
     setPaging(null);
     setPagingError(null);
     setNothingYet(null);
-    // Clears out the PREVIOUS search's resolved names immediately (not
-    // just once the new lookup resolves) -- otherwise a code the new plan
-    // never mentions could keep rendering the old search's name for the
-    // brief window before `getStationNames` below resolves.
+    // The last search's names go with it.
     setStationNames(new Map());
     trackFeature('plan', 'searched');
     if (query.results === 'options') trackFeature('compare_options', 'searched');
@@ -321,17 +321,29 @@ export function PlanTripFlow({
       setList(started);
       setAnsweredQuery(query);
       setSelections(result.segments.map(() => ({ itinerary: null })));
-      // Best-effort, non-blocking: the plan itself is already fully
-      // renderable with bare codes (`codeRouteLabel`'s own fallback), so
-      // this resolves in the background rather than delaying `searching`
-      // going back to `false` -- a slow/failed name lookup must never
-      // hold up the actual route results.
-      void getStationNames(collectTripPlanStationCodes(result)).then((names) => {
+      const names = planStationNames(result);
+      if (names) {
+        setStationNames(names);
+        // The form shows a code its own search can't name (a link's SPL).
+        setFormNames(
+          (known) =>
+            new Map([...known, ...[...names].flatMap(([code, name]) => (name ? [[code, name] as const] : []))]),
+        );
+        for (const field of [query.originCrs, query.destinationCrs, ...query.waypointCrs]) {
+          const code = normalizeLocationCode(field);
+          const name = names.get(code);
+          if (name && !stationLabels.get(code)) stationLabels.set(code, stationFieldLabel(code, name));
+        }
+        return;
+      }
+      // The results don't wait for the search for each name: they show codes
+      // until it is done.
+      void findPlanStationNames(result).then((found) => {
         if (searchRequestId.current !== requestId) return;
         // A name can wrap a card on to another line. Hold the reader's place
         // if they have scrolled into the results since.
         if ((resultsRef.current?.getBoundingClientRect().top ?? 0) < 0) holdPlace();
-        setStationNames(new Map([...names, ...tripPlanStopNames(result)]));
+        setStationNames(found);
       });
     } catch (error) {
       if (searchRequestId.current !== requestId) return;
@@ -402,7 +414,7 @@ export function PlanTripFlow({
   function saveAttemptFor(id: string, shownPlan: TripPlanResponse): SaveAttempt {
     const kept = saveAttempts.current.get(id);
     if (kept) return kept;
-    const request = saveRequest(shownPlan, (code) => stationNames.get(code));
+    const request = saveRequest(shownPlan, (code) => stationNameToSave(code, stationNames));
     const attempt = {
       ...newSaveKey(),
       legs: request.legs,
@@ -430,7 +442,7 @@ export function PlanTripFlow({
       return;
     }
     const attempt = saveAttemptFor(routeId, plan);
-    const name = chosenRouteName(chosen, (code) => stationNames.get(code));
+    const name = chosenRouteName(chosen, (code) => stationNames.get(code) ?? undefined);
     const failed = (message: string, { reason = null, status = 0 }: { reason?: string | null; status?: number } = {}) =>
       setSaveFailure({
         routeId,
@@ -520,7 +532,7 @@ export function PlanTripFlow({
 
   function handleMakeRegular() {
     if (!allSegmentsSelected || !answeredQuery) return;
-    const nameFor = (code: string) => stationNames.get(code);
+    const nameFor = (code: string) => stationNameToSave(code, stationNames);
     const usualItinerary = usualItineraryFromPlan(chosen, nameFor);
     const firstTrain = usualItinerary.legs.find((leg) => leg.kind === 'train');
     const time = answeredQuery.arriveBy ?? answeredQuery.departAfter ?? firstTrain?.departs ?? '';
@@ -584,12 +596,16 @@ export function PlanTripFlow({
         : (shortPageNote(direction, more.list) ?? '');
       setAnnouncement(`${addedText} ${end}`.trim());
     }
-    void Promise.all(plans.map((page) => getStationNames(collectTripPlanStationCodes(page)))).then((found) => {
+    const addNames = (pages: PlanStationNames[]) =>
+      setStationNames((names) => pages.reduce<PlanStationNames>(mergeStationNames, names));
+    addNames(plans.flatMap((page) => planStationNames(page) ?? []));
+    const unnamed = plans.filter((page) => !page.stationNames);
+    if (unnamed.length === 0) return;
+    void Promise.all(unnamed.map(findPlanStationNames)).then((found) => {
       if (!isCurrent()) return;
-      const stops = plans.flatMap((page) => [...tripPlanStopNames(page)]);
       // The new cards' names come after them, and can make them taller.
       holdPlace();
-      setStationNames((names) => new Map([...names, ...found.flatMap((names) => [...names]), ...stops]));
+      addNames(found);
     });
   }
 
@@ -615,8 +631,12 @@ export function PlanTripFlow({
     pendingAnchor.current = null;
   }, [list, stationNames]);
 
-  const hintFor = (reason: Parameters<typeof noResultHint>[0]) =>
-    noResultHint(reason, (code) => codeStationLabel(code, stationNames.get(code)), nameOfOperator);
+  const planCodeLabel = (code: string) =>
+    code
+      .split('|')
+      .map((station) => planStationLabel(station, stationNames.get(station)))
+      .join(' or ');
+  const hintFor = (reason: Parameters<typeof noResultHint>[0]) => noResultHint(reason, planCodeLabel, nameOfOperator);
 
   /** "Add London Underground" under a no-route that needs the Tube, for a
    * search with "Only these" that leaves it out. */
@@ -682,7 +702,7 @@ export function PlanTripFlow({
         extraChangeMinutes={plan.appliedExtraChangeMinutes}
         // Also one chosen among the other routes that a later page moved.
         initiallyOpen={props.selected || plan.segments[segmentIndex]?.itineraries.length === 1}
-        via={alternative ? optionLabelText(alternative, (code) => stationNames.get(code) ?? code) : undefined}
+        via={alternative ? optionLabelText(alternative, (code) => stationInSentence(code, stationNames)) : undefined}
       />
     );
   }
@@ -713,6 +733,7 @@ export function PlanTripFlow({
         operatorPatch={operatorPatch}
         advancedOpenRequest={advancedOpenRequest}
         routeShortcuts={routeShortcuts}
+        planNames={formNames}
       />
       <VisuallyHidden role="status" aria-live="polite">
         {announcement}
@@ -800,12 +821,7 @@ export function PlanTripFlow({
             // Computed once per segment -- reused for both the heading and
             // the "no route found" alert below, so the two can never drift
             // out of sync with each other's formatting.
-            const segmentLabel = codeRouteLabel(
-              segment.originCrs,
-              stationNames.get(segment.originCrs),
-              segment.destinationCrs,
-              stationNames.get(segment.destinationCrs),
-            );
+            const segmentLabel = `${planCodeLabel(segment.originCrs)} to ${planCodeLabel(segment.destinationCrs)}`;
             return (
               <Stack key={segmentIndex} gap="xs">
                 <Text component="h2" fw={600}>
@@ -815,7 +831,9 @@ export function PlanTripFlow({
                   <Alert color="yellow">
                     No route found for {segmentLabel}.
                     {segment.noResultReason && (
-                      <Text size="sm">{noResultMessage(segment.noResultReason, plan.maxChanges)}</Text>
+                      <Text size="sm">
+                        {nameStationsIn(noResultMessage(segment.noResultReason, plan.maxChanges), stationNames, groups)}
+                      </Text>
                     )}
                     {segment.noResultReason && hintFor(segment.noResultReason) && (
                       <Text size="sm" mt={4}>

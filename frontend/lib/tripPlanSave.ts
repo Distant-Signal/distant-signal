@@ -2,7 +2,7 @@ import type { Dayjs } from 'dayjs';
 import { departureTimes } from './departureSummary';
 import { timetableInstant } from './londonWallClock';
 import { isCrossStationTransfer, transferLegMode, transferLineName, withStationWalks } from './displayLabels';
-import { isTiplocCode } from './stationLabel';
+import { isTiplocCode, stationLabel } from './stationLabel';
 import { canHaveStopId } from './untrackedLeg';
 import { labelPlaceEnds, RAIL_PLACE, stopPlaceKind } from './placeKinds';
 import type { ReplanResult, TransitMode, TripPlanItinerary, TripPlanLeg, TripPlanTransitLeg } from './types';
@@ -93,9 +93,13 @@ export function transferAsUntracked(
 ): TransferAsUntracked | null {
   const transitMode = TRANSFER_MODES[leg.mode.toUpperCase()] ?? crossStationTransferMode(leg);
   if (transitMode === undefined) return null;
+  // Two platforms of one station, which can have a code each, are told apart
+  // by them: "London St Pancras International (SPL)" to "... (STP)".
   const place = (code: string | null) => {
     if (!code || isTiplocCode(code)) return undefined;
-    return nameFor(code) ?? code;
+    const name = nameFor(code);
+    const other = code === leg.originCrs ? leg.destinationCrs : leg.originCrs;
+    return name && other && other !== code && nameFor(other) === name ? stationLabel(code, name) : (name ?? code);
   };
   // A walk to or from a tram stop (transit trip planning §8.1) names the
   // stop at its tram end, which has no station code.

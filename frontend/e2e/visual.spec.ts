@@ -700,6 +700,59 @@ function departuresPlan(): TripPlanResponse {
   };
 }
 
+/** Two routes named by the plan itself: a change between the two platforms of
+ * London St Pancras International, which have a code each, and one at a
+ * station with no name. */
+function namedPlan(): TripPlanResponse {
+  const base = departuresPlan();
+  const [first] = base.segments[0]!.itineraries[0]!.legs as Extract<TripPlanLeg, { kind: 'train' }>[];
+  const train = (from: string, to: string, dep: string, arr: string): TripPlanLeg => ({
+    ...first!,
+    trainUid: `N${dep.replace(':', '')}${from}`,
+    originCrs: from,
+    destinationCrs: to,
+    scheduledDeparture: `${dep}:00`,
+    scheduledArrival: `${arr}:00`,
+    publicDeparture: `${dep}:00`,
+    publicArrival: `${arr}:00`,
+  });
+  const walk = { kind: 'transfer' as const, mode: 'WALK', originCrs: 'SPL', destinationCrs: 'STP', minutes: 5 };
+  const routes: [departs: string, arrives: string, minutes: number, legs: TripPlanLeg[]][] = [
+    ['07:12', '10:20', 188, [train('BTN', 'SPL', '07:12', '08:31'), walk, train('STP', 'LEI', '09:02', '10:20')]],
+    ['07:30', '10:55', 205, [train('BTN', 'ZZU', '07:30', '09:05'), train('ZZU', 'LEI', '09:20', '10:55')]],
+  ];
+  return {
+    ...base,
+    stationNames: {
+      BTN: 'Brighton',
+      LEI: 'Leicester',
+      SPL: 'London St Pancras International',
+      STP: 'London St Pancras International',
+    },
+    segments: [
+      {
+        ...base.segments[0]!,
+        originCrs: 'BTN',
+        destinationCrs: 'LEI',
+        itineraries: routes.map(([, , totalDurationMinutes, legs], i) => ({
+          ...base.segments[0]!.itineraries[0]!,
+          legs,
+          changeCount: 1,
+          totalDurationMinutes,
+          labels: i === 0 ? [{ kind: 'fastest' as const }] : [{ kind: 'alternative' as const, viaCrs: 'ZZU' }],
+        })),
+      },
+    ],
+    journeys: routes.map(([departs, arrives, totalDurationMinutes]) => ({
+      changeCount: 1,
+      accessChangeCount: 0,
+      departure: { time: `${departs}:00`, dayOffset: 0 },
+      arrival: { time: `${arrives}:00`, dayOffset: 0 },
+      totalDurationMinutes,
+    })),
+  };
+}
+
 /** Searches from Stockport to Leeds on /plan, answered by `answer`. */
 async function mockPlan(page: Page, answer: TripPlanResponse) {
   await page.route('**/api/Trips/plan?*', (route) => route.fulfill({ json: answer }));
@@ -712,6 +765,7 @@ async function mockPlan(page: Page, answer: TripPlanResponse) {
   await page.goto('/plan?origin=SPT&destination=LDS&date=2026-09-17&departAfter=07:00', { waitUntil: 'networkidle' });
   await page.addStyleTag({ content: NO_MOTION_CSS });
   await page.evaluate(() => document.fonts.ready);
+  if (answer.results === 'options') await page.getByText('Compare options', { exact: true }).click();
   await page.getByRole('button', { name: 'Find routes' }).click();
 }
 
@@ -939,6 +993,28 @@ for (const scheme of SCHEMES) {
           caret: 'hide',
         });
       });
+
+      // The names a plan comes with, on the cards with both open, and in
+      // Compare options.
+      for (const results of ['fastest', 'options'] as const) {
+        const shot = results === 'fastest' ? 'plan-station-names' : 'plan-station-names-options';
+        test(shot, async ({ page }) => {
+          await mockPlan(page, { ...namedPlan(), results });
+          const cards = page.locator('[data-plan-entry]');
+          await expect(cards).toHaveCount(2);
+          if (results === 'fastest')
+            await cards
+              .nth(1)
+              .getByRole('button', { name: /^Details/ })
+              .click();
+          await cards.nth(0).getByRole('radio').check({ force: true });
+          await page.mouse.move(0, 0);
+          await expect(cards.first().locator('xpath=../..')).toHaveScreenshot(`${shot}-${scheme}-${width}.png`, {
+            animations: 'disabled',
+            caret: 'hide',
+          });
+        });
+      }
 
       // "Compare options": the card that shows its legs from the start,
       // one of two chosen.

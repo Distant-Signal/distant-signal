@@ -63,6 +63,7 @@ function repeat(overrides: Partial<JourneyRepeat> = {}): JourneyRepeat {
     choice: option('W00001', '06:50', '07:20'),
     alternatives: [option('W00002', '07:20', '07:50')],
     via: [],
+    missing: [],
     ...overrides,
   };
 }

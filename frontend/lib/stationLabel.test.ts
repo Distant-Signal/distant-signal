@@ -87,28 +87,26 @@ describe('codeRouteLabel', () => {
     );
   });
 
-  it('falls back to bare codes on both ends when neither name resolved', () => {
-    expect(codeRouteLabel('EUS', null, 'MKC', null)).toBe('EUS to MKC');
+  it('shows codes until their names are looked up', () => {
+    expect(codeRouteLabel('EUS', undefined, 'MKC', undefined)).toBe('EUS to MKC');
   });
 
-  // Same "never mix forms" rule as `routeLabel` (see its own tests) --
-  // only one end's name resolving must not render e.g.
-  // "EUS · London Euston to MKC".
-  it('falls back to bare codes on both ends when only the origin name is unresolved', () => {
-    expect(codeRouteLabel('EUS', null, 'MKC', 'Milton Keynes Central')).toBe('EUS to MKC');
+  it("keeps the other end's name when a station has none", () => {
+    expect(codeRouteLabel('EUS', null, 'MKC', 'Milton Keynes Central')).toBe(
+      'EUS · Unnamed station to MKC · Milton Keynes Central',
+    );
+    expect(codeRouteLabel('EUS', 'London Euston', 'MKC', null)).toBe('EUS · London Euston to MKC · Unnamed station');
   });
 
-  it('falls back to bare codes on both ends when only the destination name is unresolved', () => {
-    expect(codeRouteLabel('EUS', 'London Euston', 'MKC', null)).toBe('EUS to MKC');
+  it('says "Unnamed station" for a leg end with no code', () => {
+    expect(codeRouteLabel(null, null, 'MKC', 'Milton Keynes Central')).toBe(
+      'Unnamed station to MKC · Milton Keynes Central',
+    );
+    expect(codeRouteLabel('EUS', 'London Euston', null, undefined)).toBe('EUS · London Euston to Unnamed station');
   });
 
-  it('uses "?" as the default placeholder for a null CRS (a TripPlanLeg with no stanox_crs match)', () => {
-    expect(codeRouteLabel(null, null, 'MKC', 'Milton Keynes Central')).toBe('? to MKC');
-    expect(codeRouteLabel('EUS', 'London Euston', null, null)).toBe('EUS to ?');
-  });
-
-  it('accepts a caller-supplied placeholder for a null CRS', () => {
-    expect(codeRouteLabel(null, null, null, null, 'Unknown')).toBe('Unknown to Unknown');
+  it("does not show an unnamed bus stop's code", () => {
+    expect(codeRouteLabel('tiploc:KESWBUS', null, 'PNR', 'Penrith')).toBe('Unnamed stop to PNR · Penrith');
   });
 });
 
@@ -129,6 +127,6 @@ describe('station group codes (2026-10-07)', () => {
     expect(codeStationLabel('group:LON', 'Any of the London Terminals (18 stations)')).toBe(
       'Any of the London Terminals (18 stations)',
     );
-    expect(codeStationLabel('group:LON', undefined)).toBe('group:LON');
+    expect(codeStationLabel('group:LON', undefined)).toBe('Any of a group of stations');
   });
 });

@@ -43,8 +43,14 @@ import {
   type TrainSearchBound,
 } from '@/lib/regularJourneys';
 import { postSave, type LastSave } from '@/lib/saveAttempt';
-import { getStationNames } from '@/lib/suggestions';
-import { collectTripPlanStationCodes, fetchTripPlan, TripPlanError, tripPlanStopNames } from '@/lib/tripPlan';
+import {
+  findPlanStationNames,
+  mergeStationNames,
+  planStationNames,
+  stationNameToSave,
+  type PlanStationNames,
+} from '@/lib/planStationNames';
+import { fetchTripPlan, TripPlanError } from '@/lib/tripPlan';
 import {
   isoWeekdayOf,
   isoWeekdayOfKey,
@@ -148,7 +154,7 @@ function TrainChoices({
 }: {
   plan: TripPlanResponse;
   date: string;
-  stationNames: Map<string, string>;
+  stationNames: PlanStationNames;
   usual: UsualItinerary | undefined;
   onSelect: (itinerary: TripPlanItinerary) => void;
   /** Searches again from this bound; absent when the plan can't page. */
@@ -241,7 +247,7 @@ function UsualTrainPicker({
 }) {
   const [plan, setPlan] = useState<TripPlanResponse | null>(null);
   const [planDate, setPlanDate] = useState<string | null>(null);
-  const [stationNames, setStationNames] = useState<Map<string, string>>(new Map());
+  const [stationNames, setStationNames] = useState<PlanStationNames>(new Map());
   const [searching, setSearching] = useState(false);
   const [paging, setPaging] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -256,8 +262,8 @@ function UsualTrainPicker({
         queryOptionsFromPlan(query.options),
       ),
     );
-    const names = await getStationNames(collectTripPlanStationCodes(result)).catch(() => new Map<string, string>());
-    setStationNames((known) => new Map([...known, ...names, ...tripPlanStopNames(result)]));
+    const names = planStationNames(result) ?? (await findPlanStationNames(result));
+    setStationNames((known) => mergeStationNames(known, names));
     return result;
   }
 
@@ -328,8 +334,9 @@ function UsualTrainPicker({
           stationNames={stationNames}
           usual={usual?.itinerary}
           onSelect={(option) => {
-            const itinerary = usualItineraryFromPlan([option], (code) => stationNames.get(code));
-            onPick({ itinerary, summary: usualTrainSummary(itinerary, (code) => stationNames.get(code)) });
+            const nameFor = (code: string) => stationNameToSave(code, stationNames);
+            const itinerary = usualItineraryFromPlan([option], nameFor);
+            onPick({ itinerary, summary: usualTrainSummary(itinerary, nameFor) });
           }}
           onPage={plan.count !== undefined ? (bound, direction) => void page(bound, direction) : undefined}
           paging={paging}

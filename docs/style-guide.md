@@ -999,6 +999,21 @@ of both (`lib/tripPlanPaging.ts`). Each is a `DepartureOption`, a selectable
 - **A cancelled train has no platform**, booked or live. The api says "cancelled"
   of a train that still calls here but not at the traveller's stop too, so its
   platform can't be struck through as one that nothing calls at.
+- **Station names come with the plan** (`stationNames`; `lib/planStationNames.ts`),
+  so no code shows first. Only an answer without them is followed by a search
+  for each code. A station with no name says so and keeps its code: "Change at
+  an unnamed station (SPL)" in a sentence, "SPL · Unnamed station" in a leg or
+  heading. With no code either it is "Unnamed station", and a bus stop is
+  "Unnamed stop", without its code. The other end keeps its name. Only the
+  api's answer can say a station has no name: a code the search didn't find
+  stays a code.
+- **Two codes can be one station**: St Pancras is STP, its Thameslink platforms
+  SPL. It is one place to change at, "Change at London St Pancras International,
+  31 min", and the walk is "Change platforms at London St Pancras International"
+  (`isPlatformChange`), never from a name to itself. Before the first train it
+  is "Walk to the platforms at" the station, and after the last "Walk from".
+  A walk the website saves has a code after each name, which is how the
+  journey page knows to say the same (`platformChangeStation`).
 - **A page can have fewer than five**, as it covers four hours. The line above
   the button then says how far it got, "Showing trains that leave up to 13:00."
   or, arriving by, "Showing trains that arrive from 14:12.", with the day when

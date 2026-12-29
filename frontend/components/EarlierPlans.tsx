@@ -242,11 +242,13 @@ function EarlierPlan({
           </Text>
         </Group>
         <Stack gap={4} component="ul" className="ds-plain-list">
-          {revision.legs.map((leg) => {
+          {revision.legs.map((leg, index, legs) => {
             const fate = fateBadge(leg.fate);
             return (
               <Group key={leg.position} component="li" gap="xs" wrap="wrap">
-                <Text size="sm">{revisionLegLine(leg, operatorNames)}</Text>
+                <Text size="sm">
+                  {revisionLegLine(leg, operatorNames, { previous: legs[index - 1], next: legs[index + 1] })}
+                </Text>
                 {fate && <StateBadge tone={fate.tone}>{fate.label}</StateBadge>}
               </Group>
             );

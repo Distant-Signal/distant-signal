@@ -14,6 +14,7 @@ import {
   type JourneyState,
   type SetOff,
 } from '@/lib/departureSummary';
+import { stationInSentence } from '@/lib/planStationNames';
 import { CANCELLED_LABEL } from '@/lib/serviceStatus';
 import { saveRefusal } from '@/lib/tripPlanSave';
 import type { TripPlanItinerary } from '@/lib/types';
@@ -108,7 +109,7 @@ export function DepartureOption({
   const times = departureTimes(itinerary, setOff, extraChangeMinutes);
   const state = journeyState(itinerary, extraChangeMinutes);
   const lineSeverity = worstLineSeverity(itinerary);
-  const route = routeNotes(itinerary, (code) => stationNames?.get(code) ?? code, extraChangeMinutes);
+  const route = routeNotes(itinerary, (code) => stationInSentence(code, stationNames), extraChangeMinutes);
   const operators = operatorName ? journeyOperators(itinerary, operatorName) : [];
   // In the order they happen.
   const notes = [

@@ -1,5 +1,7 @@
-import { isUntrackedLeg, untrackedLegPlaceNames } from './untrackedLeg';
+import { isPlatformChange, stationInSentence, type PlanStationNames } from './planStationNames';
+import { isUntrackedLeg, platformChangeStation, platformWalkText, untrackedLegPlaceNames } from './untrackedLeg';
 import { transferLegMode } from './displayLabels';
+import { platformWalkLabel, type PlatformWalkPlace } from './stationLabel';
 import { isTriggerLeg } from './publicId';
 import type { JourneyLegDetail, TripPlanLeg } from './types';
 
@@ -121,14 +123,19 @@ export function journeyCollapsedLabel(
   neighbours: { previous?: JourneyLegDetail | undefined; next?: JourneyLegDetail | undefined } = {},
 ): string {
   const last = legs.at(-1);
+  const platformsAt = last ? platformChangeStation(last) : null;
   const to = last
-    ? (untrackedLegPlaceNames(last, { previous: legs.at(-2) ?? neighbours.previous, next: neighbours.next })
-        .destinationName ?? null)
+    ? (platformsAt ??
+      untrackedLegPlaceNames(last, { previous: legs.at(-2) ?? neighbours.previous, next: neighbours.next })
+        .destinationName ??
+      null)
     : null;
   const each = legs.map(legMinutes);
   const minutes = each.every((value): value is number => value !== null)
     ? each.reduce((sum, value) => sum + value, 0)
     : null;
+  const platforms = last && legs.length === 1 ? platformWalkText(last, neighbours) : null;
+  if (platforms) return `${platforms}${minutes === null ? '' : `, ${minutes} min`}`;
   return collapsedLegsLabel({ modes: legs.map((leg) => leg.transitMode), to, minutes });
 }
 
@@ -146,19 +153,27 @@ export function isInertTransfer(leg: TripPlanLeg): leg is TransferLeg {
 }
 
 /** The label for a run of folded planner legs: "Walk to Euston, 6 min".
- * `stationNames` resolves a CRS to its name (the code stands in when it
- * has none). */
-export function transferRunLabel(allLegs: readonly TripPlanLeg[], stationNames: ReadonlyMap<string, string>): string {
+ * Between two platforms of one station, [`platformWalkLabel`] by the run's
+ * `place` in the route. */
+export function transferRunLabel(
+  allLegs: readonly TripPlanLeg[],
+  stationNames: PlanStationNames,
+  place: PlatformWalkPlace = 'change',
+): string {
   const legs = allLegs.filter((leg): leg is TransferLeg => leg.kind === 'transfer');
   const last = legs.at(-1);
   const code = last?.destinationCrs ?? null;
   const walk = last?.transitWalk;
   // A walk to a tram or TfL stop has no station code at that end: its stop is the place.
   const stopEnd = walk?.towardsStop ? (walk.network === 'tfl' ? walk.stop.name : `${walk.stop.name} tram stop`) : null;
-  const to = code ? (stationNames.get(code) ?? code) : (stopEnd ?? last?.destinationStop?.name ?? null);
+  const to = code ? stationInSentence(code, stationNames) : (stopEnd ?? last?.destinationStop?.name ?? null);
+  const minutes = legs.reduce((sum, leg) => sum + leg.minutes, 0);
+  if (to && legs.every((leg) => isPlatformChange(leg, (crs) => stationNames.get(crs)))) {
+    return `${platformWalkLabel(to, place)}, ${minutes} min`;
+  }
   return collapsedLegsLabel({
     modes: legs.map((leg) => (transferLegMode(leg).toUpperCase() === 'WALK' ? 'walk' : 'transfer')),
     to,
-    minutes: legs.reduce((sum, leg) => sum + leg.minutes, 0),
+    minutes,
   });
 }

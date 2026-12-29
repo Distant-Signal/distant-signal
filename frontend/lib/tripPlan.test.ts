@@ -671,9 +671,9 @@ describe('station groups (2026-10-07)', () => {
     expect(satisfiedStationLabel({ crs: 'group:LON', matchedCrs: 'KGX' }, name, groupName)).toBe(
       'London Kings Cross (one of the London Terminals)',
     );
-    // Groups not loaded: the code stands in.
+    // Groups not loaded.
     expect(satisfiedStationLabel({ crs: 'group:LON', matchedCrs: 'KGX' }, name, () => undefined)).toBe(
-      'London Kings Cross (one of the group:LON)',
+      'London Kings Cross (one of a group of stations)',
     );
     expect(satisfiedStationLabel({ crs: 'KGX|EUS', matchedCrs: 'EUS' }, name, groupName)).toBe(
       'London Euston (one of London Kings Cross, London Euston)',

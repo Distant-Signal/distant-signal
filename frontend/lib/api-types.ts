@@ -2158,7 +2158,7 @@ time: string,
 originalTime: string | null, 
 /**
  * As a regular plan's: `usual` (the same trains), `same_operator` or
- * `best`.
+ * `best`, which is also what a journey with no train gets.
  */
 reason: RegularPlanReason | null, 
 /**
@@ -2179,7 +2179,13 @@ alternatives: Array<RegularPlanOption>,
  * The stations the plan went via (the original changes); empty when
  * it was planned without them.
  */
-via: Array<string>, };
+via: Array<string>, 
+/**
+ * When `status` is `pending`, the timetables that don't have the day:
+ * the trains' first, then each network's. Empty otherwise, or when they
+ * couldn't be told.
+ */
+missing: Array<MissingTimetable>, };
 
 /**
  * What `GET /Journeys/{id}/repeat` found.
@@ -3304,6 +3310,27 @@ export type MaterializeTemplateRequest = {
 serviceDate: string, };
 
 export type MaterializeTemplateResponse = { journeyId: number, journeyPublicId: string, legIds: Array<number>, legPublicIds: Array<string>, };
+
+/**
+ * A timetable a `pending` answer waits for.
+ */
+export type MissingTimetable = { 
+/**
+ * The Tube, DLR or tram network, as a leg's `transitNetwork`; `null`
+ * for trains.
+ */
+network: string | null, 
+/**
+ * `not_out_yet` (an earlier date may do), `ended` (its last day has
+ * gone, so no date will) or `absent` (there is none, or it has nothing
+ * on that day).
+ */
+reason: MissingTimetableReason, };
+
+/**
+ * Why there is no timetable for a day.
+ */
+export type MissingTimetableReason = "not_out_yet" | "ended" | "absent";
 
 /**
  * `POST /Journeys/{id}/move`'s body.
@@ -7280,7 +7307,15 @@ searchCutShort?: boolean,
  * `JOURNEY_TIGHT_CONNECTIONS` off, and for a caller who neither asked
  * for any nor has a setting a session may use.
  */
-appliedExtraChangeMinutes?: number, provisional: boolean, provisionalFrom: string, };
+appliedExtraChangeMinutes?: number, 
+/**
+ * Additive (2026-12-29, DS-1224): the name of each station code in the
+ * segments, legs, `via`, labels, `matchedCrs` and `noResultReason`, by
+ * that code. A platform code has its station's (`SPL`, "London St
+ * Pancras International"). A code with no name is left out. Absent only
+ * when the names could not be read.
+ */
+stationNames?: { [key in string]: string }, provisional: boolean, provisionalFrom: string, };
 
 /**
  * `GET /Trips/plan`'s `results`, checked by `plan_trip_request`.

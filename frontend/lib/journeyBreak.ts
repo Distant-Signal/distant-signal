@@ -19,7 +19,7 @@ import type {
   ReplanSuggestionLeg,
   SuggestionSet,
 } from './types';
-import { isUntrackedLeg, transitModeLabel } from './untrackedLeg';
+import { isUntrackedLeg, platformWalkText, transitModeLabel } from './untrackedLeg';
 
 /** A badge's meaning, a subset of `StateBadge`'s `StateTone` (the same
  * names, so a value passes straight through). */
@@ -341,8 +341,12 @@ export function revisionTitle(revision: Pick<Revision, 'reason'>): string {
 /** A leg of an earlier plan in one line: "09:52 York to Edinburgh", or an
  * untracked leg's mode and places ("Walk, Euston to King's Cross"). A
  * train's operator follows when known: "09:52 York to Edinburgh, London
- * North Eastern Railway (GR)". */
-export function revisionLegLine(leg: RevisionLeg, operatorNames: Readonly<Record<string, string>> = {}): string {
+ * North Eastern Railway (GR)". `neighbours` are the legs either side. */
+export function revisionLegLine(
+  leg: RevisionLeg,
+  operatorNames: Readonly<Record<string, string>> = {},
+  neighbours: { previous?: RevisionLeg | undefined; next?: RevisionLeg | undefined } = {},
+): string {
   if (leg.kind === 'untracked') {
     const mode = transitModeLabel(leg.transitMode ?? 'other');
     const what = leg.lineName ? `${mode}: ${leg.lineName}` : mode;
@@ -350,6 +354,11 @@ export function revisionLegLine(leg: RevisionLeg, operatorNames: Readonly<Record
     const destination = leg.destinationPlace ?? leg.destinationName;
     const places = origin && destination ? `${origin} to ${destination}` : (origin ?? destination);
     const time = leg.plannedDeparture ? `${formatTime(leg.plannedDeparture)} ` : '';
+    const platforms = platformWalkText(
+      { originName: origin, destinationName: destination, transitMode: leg.transitMode },
+      neighbours,
+    );
+    if (platforms) return `${time}${platforms}`;
     return places ? `${time}${what}, ${places}` : `${time}${what}`;
   }
   const origin = leg.originName ?? leg.originCrs;

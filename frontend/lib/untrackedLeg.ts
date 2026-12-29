@@ -1,5 +1,6 @@
 import { formatTime } from './dateFormat';
 import { labelPlaceEnds, placeNamesAlike, RAIL_PLACE, stopPlaceKind, type PlaceKind } from './placeKinds';
+import { platformWalkLabel } from './stationLabel';
 import type { JourneyLegDetail, TransitMode, UntrackedLegFields, UntrackedStatus } from './types';
 
 /** An untracked leg: a Tube ride, a bus, a walk, anything we have no live
@@ -138,10 +139,38 @@ export function untrackedLegPlaceNames(
   return { originName: origin, destinationName: destination };
 }
 
-/** "Euston to Victoria", one end, or `null` with neither. Free text, so
+/** The station a saved walk changes platforms at, or `null` for any other
+ * leg. The planner saves one between two codes of a station with a code after
+ * each name ("London St Pancras International (SPL)" to "... (STP)",
+ * `transferAsUntracked`), which nothing else on the leg says. */
+export function platformChangeStation(
+  leg: Pick<PlaceLeg, 'originName' | 'destinationName' | 'transitMode'>,
+): string | null {
+  if (leg.transitMode !== 'walk' && leg.transitMode !== 'transfer') return null;
+  const [from, to] = [leg.originName, leg.destinationName].map((name) => /^(.+) \(([A-Z]{3})\)$/.exec(name ?? ''));
+  return from?.[1] && from[1] === to?.[1] && from[2] !== to[2] ? from[1] : null;
+}
+
+/** `leg` as a walk between two platforms of one station
+ * ([`platformChangeStation`]), said by where it is in its journey, or `null`
+ * for any other leg. */
+export function platformWalkText(
+  leg: Pick<PlaceLeg, 'originName' | 'destinationName' | 'transitMode'>,
+  { previous, next }: { previous?: unknown; next?: unknown } = {},
+): string | null {
+  const station = platformChangeStation(leg);
+  if (!station) return null;
+  if (Boolean(previous) === Boolean(next)) return platformWalkLabel(station, 'change');
+  return platformWalkLabel(station, next ? 'start' : 'end');
+}
+
+/** "Euston to Victoria", "Change platforms at London St Pancras
+ * International", one end, or `null` with neither. Free text, so
  * never a station code. Names that read alike say what each end is where
  * the leg or `neighbours` tell ([`untrackedLegPlaceNames`]). */
 export function untrackedLegPlaces(leg: PlaceLeg, neighbours: UntrackedLegNeighbours = {}): string | null {
+  const platforms = platformWalkText(leg, neighbours);
+  if (platforms) return platforms;
   const { originName, destinationName } = untrackedLegPlaceNames(leg, neighbours);
   if (originName && destinationName) return `${originName} to ${destinationName}`;
   if (originName) return `From ${originName}`;

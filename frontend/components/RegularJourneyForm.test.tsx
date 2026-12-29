@@ -14,15 +14,17 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(''),
 }));
 
+const FOUND_NAMES: [string, string][] = [
+  ['WOK', 'Woking'],
+  ['WAT', 'London Waterloo'],
+];
+let mockFoundNames = FOUND_NAMES;
+
 // The station fields' suggestions would take `fetch` calls of their own.
 vi.mock('@/lib/suggestions', () => ({
   searchStations: async () => [],
   searchPlannerLocations: async () => [],
-  getStationNames: async () =>
-    new Map([
-      ['WOK', 'Woking'],
-      ['WAT', 'London Waterloo'],
-    ]),
+  getStationNames: async () => new Map(mockFoundNames),
 }));
 
 function plan(uid: string, from: string, to: string, departs: string): TripPlanResponse {
@@ -485,6 +487,37 @@ describe('RegularJourneyForm', () => {
     ['W0903', '09:03', '09:35'],
     ['W0918', '09:18', '09:50'],
   ];
+
+  it('keeps the code of a station that a search for its name did not find', async () => {
+    mockFoundNames = [['WOK', 'Woking']];
+    try {
+      routeFetch({}, { WOK: () => json(trains(MORNING)) }, () => json({ templateId: 5, returnTemplateId: null }));
+      renderWithMantine(<RegularJourneyForm />);
+      fillOutbound();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Find trains' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'Find trains' }));
+      await screen.findByText(/Pick the one you usually take\./);
+      fireEvent.click(trainAt('08:03'));
+      expect(await screen.findByText('Your usual train: 08:03 Woking to WAT')).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent(/unnamed/i);
+    } finally {
+      mockFoundNames = FOUND_NAMES;
+    }
+  });
+
+  it("uses the names the trains' answer came with", async () => {
+    const named = { ...trains(MORNING), stationNames: { WOK: 'Woking by answer', WAT: 'Waterloo by answer' } };
+    routeFetch({}, { WOK: () => json(named) }, () => json({ templateId: 5, returnTemplateId: null }));
+    renderWithMantine(<RegularJourneyForm />);
+    fillOutbound();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Find trains' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Find trains' }));
+    await screen.findByText(/Pick the one you usually take\./);
+    fireEvent.click(trainAt('08:03'));
+    expect(
+      await screen.findByText('Your usual train: 08:03 Woking by answer to Waterloo by answer'),
+    ).toBeInTheDocument();
+  });
 
   it('lists five trains in departure order, pages earlier and later, and keeps the usual one picked', async () => {
     const calls = routeFetch(

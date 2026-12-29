@@ -74,18 +74,16 @@ export function routeLabel(
  * -- e.g. `PlanTripFlow`'s segment/itinerary summaries -- uses this
  * code-first shape instead of `stationLabel`'s name-first one, to read as
  * the same kind of label the picker itself already showed, not a
- * different convention. `GET /Trips/plan` (unlike every other
- * station-bearing response in this app) has no `*Name` sibling field of
- * its own to resolve this server-side, which is why callers need to
- * resolve names themselves (see `lib/suggestions.ts`'s `getStationNames`)
- * and hand the result through here. */
+ * different convention. */
 export function codeStationLabel(crs: string, name: string | null | undefined): string {
   // A bus stop's or ferry terminal's `tiploc:` code means nothing to a
   // reader, and its name already says what it is ("Keswick (bus)").
-  // Nor does a station group's `group:` code; its name is its label.
+  // Nor does a station group's `group:` code; its name is its label, and
+  // words stand in until the groups are loaded.
   // Nor does a TfL stop's id (`940GZZLUUXB`); its name says `(Tube)`.
   // Nor a tram station's (`9400ZZMAPIC`); its name says `(Metrolink)`.
-  if (isTiplocCode(crs) || isGroupCode(crs) || isTflStopCode(crs) || isTransitStopCode(crs)) return name ?? crs;
+  if (isGroupCode(crs)) return name ?? 'Any of a group of stations';
+  if (isTiplocCode(crs) || isTflStopCode(crs) || isTransitStopCode(crs)) return name ?? crs;
   return name ? `${crs} · ${name}` : crs;
 }
 
@@ -145,38 +143,39 @@ export function normalizeLocationCode(code: string): string {
   return trimmed.toUpperCase();
 }
 
-/** Code-first two-sided join, mirroring `routeLabel`'s own "never mix a
- * resolved name with a bare code on the other end" rule (see its doc
- * comment) -- a route with only one name known must not render as e.g.
- * "EUS · London Euston to MKC" (a resolved name right next to a bare code
- * reads as a data error, not a degraded lookup). Built from
- * `codeStationLabel` rather than `stationLabel` for the same reason that
- * function exists: to match the code-first shape of the picker the
- * visitor used to choose these stations.
- *
- * `unknownLabel` defaults to `'?'` -- `ItineraryOption`'s own established
- * placeholder for a `TripPlanLeg` whose CRS is genuinely `null` (a TIPLOC
- * with no CRS mapping), NOT `routeLabel`'s `UNKNOWN_STATION_LABEL` (that
- * placeholder is `TrackedTrainState`'s own pre-match-pin convention, a
- * different caller with a different null-shaped reason). A caller whose
- * ends are never nullable (e.g. `TripPlanSegment.originCrs`/
- * `destinationCrs`) never reaches this branch at all. */
+/** Where a walk between two platforms of one station is: before the first
+ * train, between two, or after the last. */
+export type PlatformWalkPlace = 'start' | 'change' | 'end';
+
+/** A walk between two platforms of `station`, which can have a code each:
+ * "Change platforms at London St Pancras International", or "Walk to the
+ * platforms at" it when there is no train to change from. */
+export function platformWalkLabel(station: string, place: PlatformWalkPlace): string {
+  if (place === 'change') return `Change platforms at ${station}`;
+  return `Walk ${place === 'start' ? 'to' : 'from'} the platforms at ${station}`;
+}
+
+/** A station a plan has no name for, on its own: in a leg or a heading. */
+export const UNNAMED_STATION_LABEL = 'Unnamed station';
+export const UNNAMED_STOP_LABEL = 'Unnamed stop';
+
+/** One station of a plan, code first: "EUS · London Euston", or "SPL ·
+ * Unnamed station" when it is known to have no name (`null`). The bare code
+ * while its name is still being looked up (`undefined`), and "Unnamed
+ * station" with no code either. */
+export function planStationLabel(code: string | null, name: string | null | undefined): string {
+  if (!code) return UNNAMED_STATION_LABEL;
+  if (name !== null) return codeStationLabel(code, name);
+  return isTiplocCode(code) ? UNNAMED_STOP_LABEL : `${code} · ${UNNAMED_STATION_LABEL}`;
+}
+
+/** Code-first two-sided join of two stations in a plan. Each end is
+ * [`planStationLabel`]'s own: one without a name doesn't take the other's. */
 export function codeRouteLabel(
   originCrs: string | null,
   originName: string | null | undefined,
   destinationCrs: string | null,
   destinationName: string | null | undefined,
-  unknownLabel = '?',
 ): string {
-  if (!originCrs || !destinationCrs) {
-    return `${originCrs ?? unknownLabel} to ${destinationCrs ?? unknownLabel}`;
-  }
-  if (originName && destinationName) {
-    return `${codeStationLabel(originCrs, originName)} to ${codeStationLabel(destinationCrs, destinationName)}`;
-  }
-  // A TfL stop's or tram station's id means nothing to a reader: its
-  // name, even beside a bare station code (DS-135).
-  const bare = (code: string, name: string | null | undefined) =>
-    (isTflStopCode(code) || isTransitStopCode(code)) && name ? name : code;
-  return `${bare(originCrs, originName)} to ${bare(destinationCrs, destinationName)}`;
+  return `${planStationLabel(originCrs, originName)} to ${planStationLabel(destinationCrs, destinationName)}`;
 }
