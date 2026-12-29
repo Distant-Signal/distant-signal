@@ -1,11 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
+import { scanPageBothSchemes } from './a11y-helpers';
 import { londonDate } from './dates';
 import { chooseJourneyAction } from './journeyActions';
 import { asUser, FRIEND_SESSION_COOKIE } from './missFixtures';
 import { deleteJourney, logIn, londonTomorrow, ownerHeaders, SESSION_COOKIE } from './screenReaderFixtures';
 import { ITINERARY_DEFAULTS, plannedTrainLeg, SEGMENT_DEFAULTS, TRIP_PLAN_DEFAULTS } from '../test/apiDefaults';
 import { REFRESH_INTERVAL_MS } from '../lib/refresh';
-import type { JourneyDetail, TripPlanResponse } from '../lib/types';
+import type { JourneyDetail, RevisionsResponse, TripPlanResponse } from '../lib/types';
 
 // Every kind of save whose answer is lost after the api has saved it, or
 // comes back as a 503, then sent again by the same button: the real api
@@ -19,21 +20,14 @@ interface Saves {
   keys: (string | undefined)[];
 }
 
-/** Lets each POST to `path` reach the api, with `change` made to its body, but
- * not its first answer back. */
-async function loseFirstAnswer(
-  page: Page,
-  path: RegExp,
-  how: 'lost' | 'busy' = 'lost',
-  change: object = {},
-): Promise<Saves> {
+/** Lets each POST to `path` reach the api, but not its first answer back. */
+async function loseFirstAnswer(page: Page, path: RegExp, how: 'lost' | 'busy' = 'lost'): Promise<Saves> {
   const saves: Saves = { answers: [], keys: [] };
   await page.route(
     (url) => path.test(url.pathname),
     async (route) => {
       if (route.request().method() !== 'POST') return route.fallback();
-      const body = { ...(route.request().postDataJSON() as object), ...change };
-      const response = await route.fetch({ postData: body });
+      const response = await route.fetch();
       expect(response.ok(), await response.text()).toBe(true);
       saves.keys.push(route.request().headers()['idempotency-key']);
       saves.answers.push((await response.json()) as Record<string, unknown>);
@@ -413,21 +407,81 @@ test.describe('a save sent again after its answer was lost', () => {
     }
   });
 
-  test('takes another train once', async ({ page }) => {
+  test('takes another train once, and undoes it once', async ({ page }) => {
     const id = await makeJourney(page, 'E2EMJ1');
     try {
       await page.goto(`/journeys/${id}`);
-      // As a choice, not a miss: the api answers a retried miss with a 404, as
-      // it looks for the leg, by then replaced, before it looks at the key.
-      const saves = await loseFirstAnswer(page, /\/replace$/, 'lost', { cause: 'choice' });
+      const saves = await loseFirstAnswer(page, /\/replace$/);
       await page.locator('#main-content').getByRole('button', { name: 'I missed this train' }).click();
-      await expect(page.getByRole('dialog').getByRole('button', { name: 'Take this one' }).first()).toBeVisible();
+      const sheet = page.getByRole('dialog');
+      await expect(sheet.getByRole('button', { name: 'Take this one' }).first()).toBeVisible();
       await saveTwice(page, /^Take this one/, saves);
       const trains = trainsOf(await read<JourneyDetail>(page, `/Journeys/${id}`));
       expect(trains).toHaveLength(1);
       expect(trains).not.toEqual(['E2EMJ1']);
+
+      const undos = await loseFirstAnswer(page, /\/revert$/);
+      await saveTwice(page, 'Undo', undos);
+      await expect(sheet.getByText('Your earlier plan is back.')).toBeVisible();
+      expect(trainsOf(await read<JourneyDetail>(page, `/Journeys/${id}`))).toEqual(['E2EMJ1']);
+      expect((await read<RevisionsResponse>(page, `/Journeys/${id}/revisions`)).revisions).toHaveLength(3);
     } finally {
       await deleteJourney(page.request, id);
     }
   });
+
+  for (const changed of [false, true]) {
+    test(`goes back to an earlier plan once${changed ? ', and says when it was changed in between' : ''}`, async ({
+      page,
+    }) => {
+      const id = await makeJourney(page, 'E2EMJ1');
+      const addLeg = (uid: string) =>
+        changeElsewhere(page, `/Journeys/${id}/legs`, { mode: 'knownTrain', ...fixtureLeg(uid) });
+      try {
+        // Plan 2 is the train taken after a missed one, and plan 3 that one and
+        // one more. Going back to plan 2 takes a leg off the end and brings in none.
+        await page.goto(`/journeys/${id}`);
+        await page.locator('#main-content').getByRole('button', { name: 'I missed this train' }).click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Take this one' }).first().click();
+        await expect(page.getByText('Journey updated. Booked plan saved.')).toBeVisible();
+        const taken = trainsOf(await read<JourneyDetail>(page, `/Journeys/${id}`));
+        await addLeg('E2EMJ3');
+        await page.goto(`/journeys/${id}`);
+        await page.getByRole('button', { name: 'Earlier plans (2)' }).click();
+        const card = page.locator('[data-revision="2"]');
+        const back = card.getByRole('button', { name: 'Go back to this plan' });
+        const saves = await loseFirstAnswer(page, /\/revert$/);
+        await back.click();
+        await expect(card.getByText("Couldn't go back to this plan. Try again.")).toBeVisible();
+        if (changed) await addLeg('E2EMJ1');
+        await back.click();
+        await expect.poll(() => saves.answers.length).toBe(2);
+        expect(saves.keys[1]).toBe(saves.keys[0]);
+        expect(saves.answers[1]).toEqual(saves.answers[0]);
+        expect(saves.answers[0]?.newLegPublicIds).toEqual([]);
+
+        const done = page.getByRole('group', { name: 'Your earlier plan is back.' });
+        const trains = trainsOf(await read<JourneyDetail>(page, `/Journeys/${id}`));
+        if (changed) {
+          await expect(card.getByText(/^This journey has changed since you first tried that\./)).toBeVisible();
+          await expect(done).toBeHidden();
+          await expect(back).toBeEnabled();
+          expect(trains).toEqual([...taken, 'E2EMJ1']);
+        } else {
+          await expect(done).toBeFocused();
+          await expect(back).toBeHidden();
+          await expect(page.getByRole('button', { name: 'Earlier plans (3)' })).toBeVisible();
+          // The page has the new plan: once its trains have loaded, it stays put.
+          await expect(page.getByText('Searching for candidate trains')).toHaveCount(0);
+          await expect(done).toBeInViewport({ ratio: 1 });
+          // The plan just left can be gone back to.
+          await expect(page.locator('[data-revision="3"]').getByRole('button')).toBeEnabled();
+          expect(trains).toEqual(taken);
+          expect((await scanPageBothSchemes(page)).violations).toEqual([]);
+        }
+      } finally {
+        await deleteJourney(page.request, id);
+      }
+    });
+  }
 });

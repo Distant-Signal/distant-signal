@@ -238,7 +238,10 @@ describe('AlternativesSheet', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
 
     expect(await screen.findByText('Your earlier plan is back.')).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith('/api/Journeys/42/revisions/3/revert', { method: 'POST' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/Journeys/42/revisions/3/revert',
+      expect.objectContaining({ method: 'POST' }),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(onClose).toHaveBeenCalled();
     expect(refreshMock).toHaveBeenCalledTimes(1);

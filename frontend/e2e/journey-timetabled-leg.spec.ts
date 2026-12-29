@@ -1,6 +1,7 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { scanPageBothSchemes } from './a11y-helpers';
 import { londonDate } from './dates';
+import { setTextSize } from './narrow';
 
 // Timetabled legs (DS-237), against the seeded backend
 // (e2e/fixtures/seed.sql): the seeded Metrolink feed's Blue Line runs
@@ -147,6 +148,13 @@ test.describe('timetabled legs', () => {
 
     const results = await scanPageBothSchemes(page);
     expect(results.violations).toEqual([]);
+
+    // Its badge wraps rather than being cut short.
+    await page.setViewportSize({ width: 320, height: 700 });
+    await setTextSize(page, 200);
+    const label = later.locator('[data-timetable-note] .mantine-Badge-label');
+    await expect(label).toHaveText('Check times');
+    expect(await label.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
   });
 
   test("a Tube ride about to leave lists TfL's live trains that reach its stop", async ({ page, context }) => {

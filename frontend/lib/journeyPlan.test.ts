@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { journeyHasLegs, journeyPlan, movedPlan } from './journeyPlan';
+import { journeyHasLegs, journeyPlan, movedPlan, samePlan } from './journeyPlan';
 import { trainLeg, untrackedLeg } from '@/test/journeyFixtures';
-import { testLegId } from '@/test/apiDefaults';
+import { REVISION_LEG_DEFAULTS, testLegId } from '@/test/apiDefaults';
+import type { RevisionLeg } from './types';
 
 const KGX: [string, string] = ['KGX', 'London Kings Cross'];
 const YRK: [string, string] = ['YRK', 'York'];
@@ -51,6 +52,45 @@ describe('journeyPlan', () => {
         },
       ]),
     ).toBe(journeyPlan([train(1, 'W1'), walk]));
+  });
+});
+
+describe('samePlan', () => {
+  const leg = (overrides: Partial<RevisionLeg>): RevisionLeg => ({
+    ...REVISION_LEG_DEFAULTS,
+    position: 1,
+    sourceLegId: 1,
+    kind: 'train',
+    trainUid: 'W1',
+    serviceDate: '2026-09-17',
+    atocCode: null,
+    originCrs: 'KGX',
+    originName: null,
+    destinationCrs: 'YRK',
+    destinationName: null,
+    bookedDeparture: null,
+    bookedArrival: null,
+    transitMode: null,
+    originPlace: null,
+    destinationPlace: null,
+    lineName: null,
+    plannedDeparture: null,
+    plannedArrival: null,
+    fate: 'planned',
+    ...overrides,
+  });
+  const same = (a: RevisionLeg[], b: RevisionLeg[]) => samePlan({ legs: a }, { legs: b });
+  const ride = { kind: 'untracked', trainUid: null, transitMode: 'tube', originPlace: 'York' } as const;
+
+  it('is the same trains and rides, whatever became of them', () => {
+    expect(same([leg({}), leg(ride)], [leg({ fate: 'missed', sourceLegId: 9 }), leg(ride)])).toBe(true);
+    expect(same([leg({})], [leg({}), leg(ride)])).toBe(false);
+    expect(same([leg({})], [leg({ trainUid: 'W2' })])).toBe(false);
+    expect(same([leg(ride)], [leg({ ...ride, originPlace: 'Leeds' })])).toBe(false);
+  });
+
+  it('is never one with a leg that has no train yet', () => {
+    expect(same([leg({ trainUid: null })], [leg({ trainUid: null })])).toBe(false);
   });
 });
 
