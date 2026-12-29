@@ -338,6 +338,22 @@ test.describe('the departures board', () => {
     );
   });
 
+  // Liberation Sans, the usual Arial on Linux and in CI, kerns "11" and no
+  // other pair of digits: a board seeded an hour before 11:00 had a narrower
+  // Time column than its visual baseline.
+  test('the columns stay put whatever hour the times read', async ({ page }) => {
+    await page.goto(`/stations/${CRS}`);
+    await waitUntilHydrated(page.locator('#board table'));
+    const columnsAt = (time: string) =>
+      page.locator('#board table').evaluate((table, text) => {
+        for (const cell of table.querySelectorAll('tbody td:first-child > span')) cell.textContent = text;
+        return [...table.querySelectorAll('th')].map((th) => th.getBoundingClientRect().left);
+      }, time);
+    const usual = await columnsAt('10:00');
+    expect(usual.length).toBeGreaterThan(1);
+    expect(await columnsAt('11:11')).toEqual(usual);
+  });
+
   test('says once that a likely platform is a guess', async ({ page }) => {
     await page.goto(`/stations/${CRS}`);
     await expect(
