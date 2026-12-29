@@ -119,6 +119,14 @@ export const ACCOUNT_DESTINATION: NavDestination = { href: '/account', label: 'A
  * in the bar (`PreferencesNavIcon`). */
 export const PREFERENCES_DESTINATION: NavDestination = { href: '/account/preferences', label: 'Preferences' };
 
+/** "Send feedback": the Contact page, whose first section asks for it and
+ * gives the address. That page is served only while the legal pages are
+ * (`legalPagesVisible`, `lib/legal.ts`), so every list below takes
+ * `feedbackOn` and leaves this out otherwise. In the drawer, the account
+ * menu and the footer; logged out from `md` up the footer is the only place,
+ * since the bar has no room for a rarely used link. */
+export const FEEDBACK_DESTINATION: NavDestination = { href: '/contact', label: 'Send feedback' };
+
 /** `/transit`: the tram and metro networks Distant Signal serves
  * (docs/superpowers/specs/2026-10-09-transit-networks-design.md; TfL's
  * Underground, DLR and trams since the TfL transit design). Listed only
@@ -150,12 +158,14 @@ export function primaryNavDestinations(transitOn = false): NavDestination[] {
  * per-account ones the bar hands to the account menu on desktop (and
  * Preferences, which logged-out desktop visitors get as a gear). The drawer
  * is the ONLY nav surface below `md`, so it carries the union; see
- * `wideNavDestinations` for the same set from `md` up. */
-export function navDrawerDestinations(authenticated: boolean, transitOn = false): NavDestination[] {
+ * `wideNavDestinations` for the same set from `md` up. "Send feedback" comes
+ * last. */
+export function navDrawerDestinations(authenticated: boolean, transitOn = false, feedbackOn = false): NavDestination[] {
   return [
     ...primaryNavDestinations(transitOn),
     ...(authenticated ? [GROUPS_DESTINATION, CHAT_DESTINATION, ACCOUNT_DESTINATION] : []),
     PREFERENCES_DESTINATION,
+    ...(feedbackOn ? [FEEDBACK_DESTINATION] : []),
   ];
 }
 
@@ -163,14 +173,21 @@ export function navDrawerDestinations(authenticated: boolean, transitOn = false)
  * the account menu when logged in, or the Preferences gear when not. Not
  * rendered as one list (the three are different controls); it exists so a
  * test can hold it equal to `navDrawerDestinations`, i.e. so no page is
- * reachable from the drawer but not from the wide layout. */
-export function wideNavDestinations(authenticated: boolean, transitOn = false): NavDestination[] {
+ * reachable from the drawer but not from the wide layout. The one exception
+ * is "Send feedback" logged out, which the footer has. */
+export function wideNavDestinations(authenticated: boolean, transitOn = false, feedbackOn = false): NavDestination[] {
   return [
     ...primaryNavDestinations(transitOn),
-    ...(authenticated ? accountMenuDestinations() : [PREFERENCES_DESTINATION]),
+    ...(authenticated ? accountMenuDestinations(feedbackOn) : [PREFERENCES_DESTINATION]),
   ];
 }
 
-export function accountMenuDestinations(): NavDestination[] {
-  return [GROUPS_DESTINATION, CHAT_DESTINATION, ACCOUNT_DESTINATION, PREFERENCES_DESTINATION];
+export function accountMenuDestinations(feedbackOn = false): NavDestination[] {
+  return [
+    GROUPS_DESTINATION,
+    CHAT_DESTINATION,
+    ACCOUNT_DESTINATION,
+    PREFERENCES_DESTINATION,
+    ...(feedbackOn ? [FEEDBACK_DESTINATION] : []),
+  ];
 }

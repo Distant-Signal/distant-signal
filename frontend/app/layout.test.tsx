@@ -115,7 +115,7 @@ describe('backend reachability threading', () => {
     // path, which renders the same bar logged-out.
     const source = readFileSync('app/layout.tsx', 'utf8');
     expect(source).toMatch(
-      /<AppNavBar session=\{LOGGED_OUT_SESSION\} freshness=\{freshness\} transitOn=\{transitOn\} \/>/,
+      /<AppNavBar\s+session=\{LOGGED_OUT_SESSION\}\s+freshness=\{freshness\}\s+transitOn=\{transitOn\}/,
     );
     expect(source).toMatch(/<NavBarWithSession freshness=\{freshness\} \/>/);
   });
@@ -125,7 +125,7 @@ describe('backend reachability threading', () => {
     // freshness it is not a connectivity oracle, and blocking first paint
     // on it would hand every route the session endpoint's latency.
     const source = readFileSync('app/layout.tsx', 'utf8');
-    expect(source).toMatch(/<Suspense\s+fallback=\{<AppNavBar[^>]*>\}\s*>\s*<NavBarWithSession/);
+    expect(source).toMatch(/<Suspense\s+fallback=\{\s*<AppNavBar[^>]*>\s*\}\s*>\s*<NavBarWithSession/);
   });
 
   it('makes exactly one getSessionOrLoggedOut() call for the whole nav', () => {

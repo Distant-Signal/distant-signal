@@ -104,6 +104,7 @@ export function AppNavBar({
   session,
   freshness,
   transitOn = false,
+  feedbackOn = false,
 }: {
   session: SessionInfo;
   /** `null` when the freshness fetch failed. */
@@ -113,6 +114,9 @@ export function AppNavBar({
    * shown"; `app/layout.tsx` passes it to the `<Suspense>` fallback as well
    * as the resolved bar, so the entry doesn't pop in. */
   transitOn?: boolean;
+  /** Whether the Contact page is served: the drawer and the account menu
+   * then list "Send feedback" (`FEEDBACK_DESTINATION`). */
+  feedbackOn?: boolean;
 }) {
   return (
     // No max-width anywhere meant a 1920px viewport put a line's name at
@@ -137,7 +141,7 @@ export function AppNavBar({
                 right-hand controls, where it would sit behind three
                 icons a thumb has to skip past. */}
             <AppNavDrawer
-              destinations={navDrawerDestinations(session.authenticated, transitOn)}
+              destinations={navDrawerDestinations(session.authenticated, transitOn, feedbackOn)}
               hiddenFrom={NAV_BREAKPOINT}
             />
             {/* Plain `<Link>` wrapping Mantine's `Text`, rather than
@@ -208,7 +212,7 @@ export function AppNavBar({
                 </Text>
               }
             >
-              <AuthStatus session={session} />
+              <AuthStatus session={session} feedbackOn={feedbackOn} />
             </Suspense>
           </Group>
         </Group>

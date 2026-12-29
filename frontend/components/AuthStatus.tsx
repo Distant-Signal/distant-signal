@@ -26,7 +26,14 @@ import type { SessionInfo } from '@/lib/types';
  * in the accessibility tree (the avatar's `aria-label`) and still
  * on-screen (its initials, and in full as the open menu's label); it is
  * only the always-on run of bar text that went away. */
-export function AuthStatus({ session }: { session: SessionInfo }) {
+export function AuthStatus({
+  session,
+  feedbackOn = false,
+}: {
+  session: SessionInfo;
+  /** Whether the menu lists "Send feedback" (`FEEDBACK_DESTINATION`). */
+  feedbackOn?: boolean;
+}) {
   if (!session.authenticated) {
     // `size="sm"` (14px), not `LoginControl`'s own Mantine-`Text`-default 16px: "Log out" (now a `Menu.Item`
     // inside `AccountMenu`'s dropdown) already renders at 14px by Mantine's own default (see `TextLink.tsx`'s
@@ -47,5 +54,5 @@ export function AuthStatus({ session }: { session: SessionInfo }) {
   // Name, else the user's own username (the app holds no email address to
   // fall back to). Self-view only: this is the signed-in user's own label.
   const label = session.name?.trim() || session.username?.trim() || 'Logged in';
-  return <AccountMenu label={label} destinations={accountMenuDestinations()} />;
+  return <AccountMenu label={label} destinations={accountMenuDestinations(feedbackOn)} />;
 }

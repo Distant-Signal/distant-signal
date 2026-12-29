@@ -3,6 +3,7 @@ import {
   ACCOUNT_DESTINATION,
   accountMenuDestinations,
   CHAT_DESTINATION,
+  FEEDBACK_DESTINATION,
   GROUPS_DESTINATION,
   isActiveNavHref,
   navDrawerDestinations,
@@ -44,6 +45,30 @@ describe('the wide layout and the drawer', () => {
         expect(new Set(wide), `authenticated=${authenticated} transitOn=${transitOn}`).toEqual(new Set(drawer));
       }
     }
+  });
+});
+
+describe('FEEDBACK_DESTINATION', () => {
+  it('is last in the drawer and the account menu, only while the Contact page is served', () => {
+    for (const list of [
+      navDrawerDestinations(false, true, true),
+      navDrawerDestinations(true, true, true),
+      accountMenuDestinations(true),
+    ]) {
+      expect(list.at(-1)).toBe(FEEDBACK_DESTINATION);
+    }
+    for (const list of [navDrawerDestinations(false), navDrawerDestinations(true), accountMenuDestinations()]) {
+      expect(list).not.toContain(FEEDBACK_DESTINATION);
+    }
+  });
+
+  it('is the one entry the wide layout leaves to the footer, and only logged out', () => {
+    const missing = (authenticated: boolean) => {
+      const wide = wideNavDestinations(authenticated, true, true);
+      return navDrawerDestinations(authenticated, true, true).filter((d) => !wide.includes(d));
+    };
+    expect(missing(true)).toEqual([]);
+    expect(missing(false)).toEqual([FEEDBACK_DESTINATION]);
   });
 });
 

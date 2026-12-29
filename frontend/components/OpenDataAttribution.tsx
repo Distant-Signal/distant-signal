@@ -2,7 +2,7 @@ import { Box, Container, Group, List, ListItem, Stack, Text } from '@mantine/cor
 import { SectionTitle } from './SectionTitle';
 import type { ReactNode } from 'react';
 import { TextLink } from './TextLink';
-import { PREFERENCES_DESTINATION } from '@/lib/navLinks';
+import { FEEDBACK_DESTINATION, PREFERENCES_DESTINATION } from '@/lib/navLinks';
 import { LEGAL_LINKS, legalPagesVisible } from '@/lib/legal';
 import { SOURCE_CODE_URL } from '@/lib/sourceCode';
 import { DEVELOPERS_PATH } from '@/lib/developerDocs';
@@ -194,6 +194,13 @@ export function OpenDataAttribution() {
             <TextLink href={PREFERENCES_DESTINATION.href} size="sm" underline="always">
               {PREFERENCES_DESTINATION.label}
             </TextLink>
+            {/* Under its own name as well as "Contact", which reads as a page
+                for legal matters. Shown with the page it opens. */}
+            {legalLinks.length > 0 && (
+              <TextLink href={FEEDBACK_DESTINATION.href} size="sm" underline="always">
+                {FEEDBACK_DESTINATION.label}
+              </TextLink>
+            )}
             {legalLinks.map((link) => (
               <TextLink key={link.href} href={link.href} size="sm" underline="always">
                 {link.label}
