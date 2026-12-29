@@ -334,10 +334,14 @@ describe('ItineraryOption', () => {
     expect(container.querySelector('[data-leg-live-arrival]')?.textContent).toBe('Arrived 08:59, 9 min late');
   });
 
-  it('disables selection for a fixed-link-only itinerary with no train leg', () => {
+  it('disables selection for a fixed Tube link alone, which has no times to save', () => {
     renderWithMantine(<ItineraryOption itinerary={fixedLinkOnlyItinerary} selected={false} onSelect={vi.fn()} />);
     expect(screen.getByRole('radio')).toBeDisabled();
-    expect(screen.getByText('This route needs no train, so there is nothing to track.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'This route has no set times, so it can\'t be saved from a plan. Add it under "Tube, bus or walk" instead.',
+      ),
+    ).toBeInTheDocument();
   });
 
   // The bug this fixes: `GET /Trips/plan` never sends a name alongside a
@@ -909,13 +913,23 @@ describe('ItineraryOption: station groups (2026-10-07)', () => {
       expect(screen.getByText('About 3 min walk, estimated')).toBeInTheDocument();
     });
 
-    it('a route with trains and a tram can be picked; a tram-only one cannot', () => {
-      const { unmount } = renderPlan(RAIL_TRAM_RAIL);
-      expect(screen.getByRole('radio')).not.toBeDisabled();
+    it('a tram-only route can be picked, a replacement bus alone cannot', () => {
+      const { unmount } = renderPlan(TRAM_ONLY);
+      expect(screen.getByRole('radio')).toBeEnabled();
       unmount();
-      renderPlan(TRAM_ONLY);
+      renderPlan({ ...TRAM_ONLY, legs: [REPLACEMENT_BUS_LEG] });
       expect(screen.getByRole('radio')).toBeDisabled();
-      expect(screen.getByText('This route needs no train, so there is nothing to track.')).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'This route has no train, Tube, DLR or tram, so it can\'t be saved from a plan. Add it under "Tube, bus or walk" instead.',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("a tram-only route can't be a regular journey's usual train", () => {
+      renderWithMantine(<ItineraryOption itinerary={TRAM_ONLY} selected={false} onSelect={vi.fn()} needsTrain />);
+      expect(screen.getByRole('radio')).toBeDisabled();
+      expect(screen.getByText("This route has no train, so it can't be your usual train.")).toBeInTheDocument();
     });
   });
 

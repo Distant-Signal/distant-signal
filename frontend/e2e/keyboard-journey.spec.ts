@@ -119,11 +119,11 @@ test.describe('keyboard-only journey', () => {
         await expect(radio).toBeChecked();
         await tabTo(page, page.getByRole('button', { name: 'Track this journey' }));
         await page.keyboard.press('Enter');
-        await expect(page.getByRole('alert').filter({ hasText: 'First leg tracked' })).toBeVisible();
+        await expect(page.getByRole('alert').filter({ hasText: 'Journey tracked' })).toBeVisible();
         // What was just done is announced (an alert), and focus moves to it:
         // the button is gone, and the way on is the next Tab stops, ending at
         // "View journey".
-        await expect(page.getByRole('alert').filter({ hasText: 'First leg tracked' })).toBeFocused();
+        await expect(page.getByRole('alert').filter({ hasText: 'Journey tracked' })).toBeFocused();
         const view = page.getByRole('link', { name: 'View journey' });
         tracked.id = ((await view.getAttribute('href')) ?? '').split('/').pop() ?? null;
         await tabTo(page, view);

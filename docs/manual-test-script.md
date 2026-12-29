@@ -156,7 +156,7 @@ ask for is a bug: write down the step number and what you heard.
 24. A disabled button ("Find routes" before both stations are filled in).
     Expect: "dimmed" or "unavailable". Write down whether you can tell what is missing.
 25. Find routes, Tab to a route, Space to pick it, then "Track this journey".
-    Expect: "First leg tracked" is spoken as an alert without moving focus; Tab goes to
+    Expect: "Journey tracked" is spoken as an alert without moving focus; Tab goes to
     "View journey".
 
 ## G. Lines and stations

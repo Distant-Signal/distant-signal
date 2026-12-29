@@ -19,7 +19,14 @@ import {
 } from '@/lib/journeyLegChaining';
 import { isUntrackedLeg, untrackedLegPlaces, untrackedLegTitle } from '@/lib/untrackedLeg';
 import { routeLabel } from '@/lib/stationLabel';
-import type { CreateJourneyResponse, JourneyDetail, PlannerOperatorCatalogue, TrainSearchDates } from '@/lib/types';
+import { timetableNotSavedNote, type ItineraryLegBody } from '@/lib/tripPlanSave';
+import type {
+  CreateJourneyResponse,
+  ItineraryResponse,
+  JourneyDetail,
+  PlannerOperatorCatalogue,
+  TrainSearchDates,
+} from '@/lib/types';
 import type { PlanFormInitial } from '@/lib/tripPlanUrl';
 import {
   DEFAULT_JOURNEY_ENTRY_MODE,
@@ -30,6 +37,41 @@ import {
 import { TextLink } from '@/components/TextLink';
 import { trackFeature } from '@/lib/usageAnalytics';
 import { LoadingText } from '@/components/LoadingText';
+
+/** What the page says once the journey exists. */
+interface CreatedNotice {
+  title: string;
+  text: string;
+  /** Rides saved without their timetable ([`timetableNotSavedNote`]). */
+  note?: string | null;
+}
+
+const FIRST_LEG_NOTICE: CreatedNotice = {
+  title: 'First leg tracked',
+  text: 'Add another leg now if this trip involves a change of trains, or finish here. A single leg is already a complete, useful journey.',
+};
+
+/** A Tube, bus or walk leg, which is not tracked live. */
+const UNTRACKED_LEG_NOTICE: CreatedNotice = {
+  title: 'First leg saved',
+  text: 'Add another leg now if there is more to this trip, or finish here. A single leg is already a complete, useful journey.',
+};
+
+/** A planned route, saved whole. With no train in it nothing is tracked, so
+ * it doesn't promise that. */
+function plannedNotice(result: ItineraryResponse, sent: ItineraryLegBody[]): CreatedNotice {
+  const note = timetableNotSavedNote(sent, result.legs);
+  const hasTrain = result.legs.some((leg) => leg.kind === 'train');
+  const more = 'Add another leg if there is more to this trip, or finish here.';
+  return {
+    title: hasTrain ? 'Journey tracked' : 'Journey saved',
+    // The note says what the page shows too.
+    text: hasTrain
+      ? more
+      : `It has no train, so we can't track it live. ${note ? '' : 'Its page shows your planned times. '}${more}`,
+    note,
+  };
+}
 
 /** The body of `/plan`, "Plan a journey" (it was `/journeys/new`'s until
  * DS-194 merged that page into this one) -- see that page's doc comment
@@ -113,6 +155,7 @@ export function JourneyCreationFlow({
   routeShortcuts?: RouteShortcuts | undefined;
 } = {}) {
   const [journeyId, setJourneyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<CreatedNotice>(FIRST_LEG_NOTICE);
   const [journey, setJourney] = useState<JourneyDetail | null>(null);
   const [loadingJourney, setLoadingJourney] = useState(false);
   const [journeyLoadError, setJourneyLoadError] = useState(false);
@@ -125,7 +168,7 @@ export function JourneyCreationFlow({
     if (journeyId === null) trackFeature('journey_start', entryMode);
   }, [entryMode, journeyId]);
   // The form that made the journey is gone, taking focus with it: move it to
-  // the "First leg tracked" notice (DS-626), which is also an alert, so what
+  // the notice that it exists (DS-626), which is also an alert, so what
   // was done is announced.
   const trackedRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -150,7 +193,8 @@ export function JourneyCreationFlow({
     }
   }
 
-  function handleLegOneCreated(result: CreateJourneyResponse) {
+  function handleCreated(result: Pick<CreateJourneyResponse, 'journeyPublicId'>, created: CreatedNotice) {
+    setNotice(created);
     setJourneyId(result.journeyPublicId);
     void refreshJourney(result.journeyPublicId);
   }
@@ -215,14 +259,14 @@ export function JourneyCreationFlow({
         </VisuallyHidden>
         {entryMode === 'known' && (
           <TrackTrainForm
-            onCreated={handleLegOneCreated}
+            onCreated={(result) => handleCreated(result, FIRST_LEG_NOTICE)}
             routeShortcuts={routeShortcuts}
             {...(knownRouteMode === undefined ? {} : { initialMode: knownRouteMode })}
           />
         )}
         {entryMode === 'plan' && (
           <PlanTripFlow
-            onCreated={handleLegOneCreated}
+            onCreated={(result, sent) => handleCreated(result, plannedNotice(result, sent))}
             initialOriginCrs={planOrigin}
             initialQuery={planQuery}
             searchDates={planSearchDates}
@@ -232,7 +276,10 @@ export function JourneyCreationFlow({
           />
         )}
         {entryMode === 'untracked' && (
-          <UntrackedLegStartForm onCreated={handleLegOneCreated} origin={untrackedOrigin} />
+          <UntrackedLegStartForm
+            onCreated={(result) => handleCreated(result, UNTRACKED_LEG_NOTICE)}
+            origin={untrackedOrigin}
+          />
         )}
         {/* The ways in that have a page of their own rather than a form
             here. Shown to everyone: each page asks a logged-out visitor to
@@ -256,9 +303,13 @@ export function JourneyCreationFlow({
 
   return (
     <Stack gap="md">
-      <Alert color="green" title="First leg tracked" ref={trackedRef} tabIndex={-1}>
-        Add another leg now if this trip involves a change of trains, or finish here. A single leg is already a
-        complete, useful journey.
+      <Alert color="green" title={notice.title} ref={trackedRef} tabIndex={-1}>
+        {notice.text}
+        {notice.note && (
+          <Text size="sm" mt={4}>
+            {notice.note}
+          </Text>
+        )}
       </Alert>
       {loadingJourney && journey === null && <LoadingText>Loading your journey</LoadingText>}
       {journeyLoadError && (

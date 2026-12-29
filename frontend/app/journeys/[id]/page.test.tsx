@@ -740,6 +740,21 @@ describe('JourneyDetailPage: untracked legs', () => {
     expect(action('Add a leg')).not.toBeNull();
   });
 
+  it('offers a regular journey only when there is a train to make it from', async () => {
+    vi.mocked(api.getJourney).mockResolvedValue(baseJourney({ isOwner: true, legs: [matchedLeg(), tubeLeg()] }));
+    await renderPage();
+    await openActions();
+    expect(action('Make this a regular journey')).not.toBeNull();
+    cleanup();
+    vi.mocked(api.getJourney).mockResolvedValue(
+      baseJourney({ isOwner: true, legs: [tubeLeg({ transitMode: 'tube', lineName: 'Victoria' })] }),
+    );
+    await renderPage();
+    await openActions();
+    expect(action('Delete journey')).not.toBeNull();
+    expect(action('Make this a regular journey')).toBeNull();
+  });
+
   it.each([
     ['Add a leg', [matchedLeg(), tubeLeg()], 'Add a leg to this journey'],
     ['Add a leg at the start', [tubeLeg(), matchedLeg()], 'Add a leg at the start'],

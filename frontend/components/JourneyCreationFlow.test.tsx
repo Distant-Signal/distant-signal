@@ -4,6 +4,7 @@ import { renderWithMantine } from '@/test/render';
 import { JourneyCreationFlow } from './JourneyCreationFlow';
 import type { JourneyLegDetail, TripPlanResponse } from '@/lib/types';
 import { byVisibleText } from '@/test/routeText';
+import { TUBE_LEG, TUBE_ONLY } from '@/test/transitPlanFixtures';
 import {
   ITINERARY_DEFAULTS,
   JOURNEY_LEG_DEFAULTS,
@@ -225,6 +226,29 @@ describe('JourneyCreationFlow', () => {
     await waitFor(() => expect(notice).toHaveFocus());
   });
 
+  it('says a Tube, bus or walk leg is saved, not tracked', async () => {
+    const created = { journeyId: 99, journeyPublicId: testPublicId(99), legId: 1, trackingId: null };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init?: RequestInit) =>
+        Promise.resolve(
+          init?.method === 'POST'
+            ? new Response(JSON.stringify(created), { status: 200 })
+            : new Response('boom', { status: 500 }),
+        ),
+      ),
+    );
+    const origin = { stopId: '940GZZLUKSX', name: "King's Cross St. Pancras", mode: 'tube' as const };
+    renderWithMantine(<JourneyCreationFlow untrackedOrigin={origin} />);
+    fireEvent.change(screen.getByLabelText('Leaves'), { target: { value: '08:30' } });
+    fireEvent.change(screen.getByLabelText('Arrives'), { target: { value: '08:45' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start journey' }));
+
+    const notice = await screen.findByRole('alert', { name: 'First leg saved' });
+    await waitFor(() => expect(notice).toHaveFocus());
+    expect(screen.queryByText('First leg tracked')).not.toBeInTheDocument();
+  });
+
   it('hides "Add a leg" while the only leg is still unmatched', async () => {
     const fetchMock = mockFetchByUrl({
       journeyDetail: () => journeyDetailResponse([leg({ trackedTrainState: null })]),
@@ -385,8 +409,8 @@ describe('JourneyCreationFlow', () => {
             trackingId: 42,
             resolutionStatus: null,
             legs: [
-              { legId: 1, trackingId: 42 },
-              { legId: 2, trackingId: 43 },
+              { legId: 1, trackingId: 42, kind: 'train' },
+              { legId: 2, trackingId: 43, kind: 'train' },
             ],
             createdVia: 'web',
           }),
@@ -415,5 +439,63 @@ describe('JourneyCreationFlow', () => {
       'href',
       '/journeys/j_00000000000000000000000000000063',
     );
+    expect(screen.getByRole('alert', { name: 'Journey tracked' })).toBeInTheDocument();
+  });
+
+  describe('a planned trip with no train', () => {
+    async function saveTubeTrip(timetableNotSaved?: string) {
+      const plan: TripPlanResponse = {
+        ...TRIP_PLAN_DEFAULTS,
+        results: 'fastest',
+        segments: [{ ...SEGMENT_DEFAULTS, originCrs: 'KGX', destinationCrs: 'BRX', itineraries: [TUBE_ONLY] }],
+      };
+      const fetchMock = mockFetchByUrl({
+        tripPlan: () => new Response(JSON.stringify(plan), { status: 200 }),
+        journeyDetail: () => new Response('boom', { status: 500 }),
+        itinerary: () =>
+          new Response(
+            JSON.stringify({
+              journeyId: 99,
+              journeyPublicId: testPublicId(99),
+              legId: 1,
+              trackingId: null,
+              trackingPublicId: null,
+              resolutionStatus: null,
+              legs: [{ legId: 1, trackingId: null, trackingPublicId: null, kind: 'untracked', timetableNotSaved }],
+              createdVia: 'web',
+            }),
+            { status: 200 },
+          ),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      renderWithMantine(<JourneyCreationFlow />);
+      fireEvent.change(screen.getByRole('combobox', { name: 'From' }), { target: { value: 'KGX' } });
+      fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'BRX' } });
+      fireEvent.click(screen.getByText('Find routes'));
+      fireEvent.click(await screen.findByRole('radio', { name: /08:14 to 08:22/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save this journey' }));
+      return screen.findByRole('alert', { name: 'Journey saved' });
+    }
+
+    it('says it is saved, not tracked, and links to it', async () => {
+      const notice = await saveTubeTrip();
+      expect(notice).toHaveTextContent("It has no train, so we can't track it live.");
+      expect(notice).toHaveTextContent('Its page shows your planned times.');
+      expect(notice).not.toHaveTextContent('in the timetable');
+      expect(screen.getByRole('link', { name: 'View journey' })).toHaveAttribute(
+        'href',
+        `/journeys/${testPublicId(99)}`,
+      );
+    });
+
+    it('says when a ride was saved without its timetable', async () => {
+      // The journey's own details never load here: the ride is named from
+      // what was sent.
+      const notice = await saveTubeTrip('line_unknown');
+      expect(notice).toHaveTextContent(
+        `We couldn't find your Victoria line ride from ${TUBE_LEG.originStop.name} in the timetable, so we can only show the times you planned for it.`,
+      );
+      expect(notice).not.toHaveTextContent('Its page shows your planned times.');
+    });
   });
 });

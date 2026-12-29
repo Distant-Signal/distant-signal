@@ -3,10 +3,10 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import { renderWithMantine } from '@/test/render';
 import { PlanTripFlow } from './PlanTripFlow';
 import { resetStationGroupsCache } from '@/lib/stationGroups';
-import type { PlannerOperatorCatalogue, TripPlanResponse } from '@/lib/types';
+import type { TripPlanLeg, PlannerOperatorCatalogue, TripPlanResponse } from '@/lib/types';
 import type { PlanFormInitial } from '@/lib/tripPlanUrl';
 import { byVisibleText } from '@/test/routeText';
-import { RAIL_TRAM_RAIL } from '@/test/transitPlanFixtures';
+import { RAIL_TRAM_RAIL, REPLACEMENT_BUS_LEG, TUBE_ONLY } from '@/test/transitPlanFixtures';
 import { ITINERARY_DEFAULTS, SEGMENT_DEFAULTS, TRIP_PLAN_DEFAULTS, plannedTrainLeg } from '@/test/apiDefaults';
 
 // `LoginPromptModal` (rendered unconditionally, per its own doc comment)
@@ -202,7 +202,9 @@ describe('PlanTripFlow', () => {
     fireEvent.click(radios[radios.length - 1]!);
     fireEvent.click(screen.getByText('Track this journey'));
 
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ journeyId: 42 })));
+    await waitFor(() =>
+      expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ journeyId: 42 }), expect.any(Array)),
+    );
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/Journeys/itinerary',
       expect.objectContaining({
@@ -221,8 +223,7 @@ describe('PlanTripFlow', () => {
         }),
       }),
     );
-    // A fresh Idempotency-Key per click, so a retried request cannot save
-    // the journey twice.
+    // An Idempotency-Key, so a retried request cannot save the journey twice.
     const init = fetchMock.mock.calls[1]![1] as RequestInit;
     const headers = init.headers as Record<string, string>;
     expect(headers['Idempotency-Key']).toMatch(/\S{8,}/);
@@ -335,7 +336,9 @@ describe('PlanTripFlow', () => {
     fireEvent.click(radios[radios.length - 1]!);
     fireEvent.click(screen.getByText('Track this journey'));
 
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ journeyId: 42 })));
+    await waitFor(() =>
+      expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ journeyId: 42 }), expect.any(Array)),
+    );
     // No `originCrs`/`destinationCrs` keys at all -- not present as `null`.
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/Journeys/itinerary',
@@ -492,7 +495,9 @@ describe('PlanTripFlow', () => {
     fireEvent.click(radios[radios.length - 1]!);
     fireEvent.click(screen.getByText('Track this journey'));
 
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ journeyId: 42 })));
+    await waitFor(() =>
+      expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ journeyId: 42 }), expect.any(Array)),
+    );
     // One request after the plan GET, carrying every train leg in order:
     // the journey and its legs are created together or not at all.
     expect(fetchMock).toHaveBeenNthCalledWith(
@@ -597,7 +602,9 @@ describe('PlanTripFlow', () => {
     await screen.findAllByText(/London Euston/);
     fireEvent.click(screen.getByText('Track this journey'));
 
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ journeyId: 42 })));
+    await waitFor(() =>
+      expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ journeyId: 42 }), expect.any(Array)),
+    );
     const saved = fetchMock.mock.calls.find(([input]) => String(input).startsWith('/api/Journeys/itinerary'));
     const body = JSON.parse(String(saved?.[1]?.body)) as { legs: unknown[] };
     expect(body.legs).toEqual([
@@ -689,7 +696,9 @@ describe('PlanTripFlow', () => {
     fireEvent.click(radios[radios.length - 1]!);
     fireEvent.click(screen.getByText('Track this journey'));
 
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ journeyId: 42 })));
+    await waitFor(() =>
+      expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ journeyId: 42 }), expect.any(Array)),
+    );
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/Journeys/itinerary',
       expect.objectContaining({
@@ -736,7 +745,9 @@ describe('PlanTripFlow', () => {
     // A network failure: the generic sentence, and the button stays, since
     // the atomic save created nothing.
     fireEvent.click(screen.getByText('Track this journey'));
-    expect(await screen.findByText("Couldn't track this journey")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't track this journey. Try again.")).toBeInTheDocument();
+    // The sentence says it all: no heading that repeats it.
+    expect(screen.queryByText("Couldn't track this journey")).not.toBeInTheDocument();
     expect(onCreated).not.toHaveBeenCalled();
     expect(screen.getByText('Track this journey')).toBeInTheDocument();
 
@@ -747,41 +758,202 @@ describe('PlanTripFlow', () => {
         "You're already tracking 100 upcoming trains, which is the maximum. Remove some to make room.",
       ),
     ).toBeInTheDocument();
+    expect(screen.getByText("Couldn't track this journey")).toBeInTheDocument();
     expect(onCreated).not.toHaveBeenCalled();
-    // Each click is a new attempt with its own key.
+    // The same choice keeps its key and body, so a save whose answer was
+    // lost isn't made twice.
+    const keys = fetchMock.mock.calls
+      .slice(1)
+      .map((call) => ((call[1] as RequestInit).headers as Record<string, string>)['Idempotency-Key']);
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(1);
+    expect((fetchMock.mock.calls[1]![1] as RequestInit).body).toBe((fetchMock.mock.calls[2]![1] as RequestInit).body);
+  });
+
+  /** Searches with `plan` as the answer, `save` as the save's, and picks the only route. */
+  async function pickOnlyRoute(plan: TripPlanResponse, save?: object) {
+    const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(plan) });
+    if (save) fetchMock.mockResolvedValueOnce(save);
+    vi.stubGlobal('fetch', fetchMock);
+    const onCreated = vi.fn();
+    renderWithMantine(<PlanTripFlow onCreated={onCreated} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'From' }), { target: { value: 'KGX' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'BRX' } });
+    fireEvent.click(screen.getByText('Find routes'));
+    await screen.findByRole('button', { name: 'Track this journey' });
+    const routes = document.querySelectorAll('[data-plan-entry] input[type="radio"]');
+    if (routes[0]) fireEvent.click(routes[0]);
+    return { fetchMock, onCreated };
+  }
+
+  const tubePlan: TripPlanResponse = {
+    ...TRIP_PLAN_DEFAULTS,
+    results: 'fastest',
+    segments: [{ ...SEGMENT_DEFAULTS, originCrs: 'KGX', destinationCrs: 'BRX', itineraries: [TUBE_ONLY] }],
+  };
+
+  it('saves a trip with no train, with its network, line and stops', async () => {
+    const answer = { journeyId: 42, trackingId: null, trackingPublicId: null, legs: [] };
+    const { fetchMock, onCreated } = await pickOnlyRoute(tubePlan, {
+      ok: true,
+      json: () => Promise.resolve(answer),
+    });
+    // Nothing is tracked, and a regular journey needs a train.
+    expect(screen.queryByRole('button', { name: 'Track this journey' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Make this a regular journey' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save this journey' }));
+    await waitFor(() =>
+      expect(onCreated).toHaveBeenCalledWith(answer, [expect.objectContaining({ transitMode: 'tube' })]),
+    );
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe('/api/Journeys/itinerary');
+    expect(JSON.parse(init.body as string)).toEqual({
+      legs: [
+        expect.objectContaining({
+          kind: 'untracked',
+          transitMode: 'tube',
+          originStopId: '940GZZLUKSX',
+          destinationStopId: '940GZZLUBXN',
+          transitNetwork: 'tfl',
+          transitLineId: 'victoria',
+        }),
+      ],
+    });
+  });
+
+  it('asks a logged-out visitor to log in to save it, not to track it', async () => {
+    await pickOnlyRoute(tubePlan, { ok: false, status: 401, text: () => Promise.resolve('') });
+    fireEvent.click(screen.getByRole('button', { name: 'Save this journey' }));
+    expect(await screen.findByText('Log in to save this journey.')).toBeInTheDocument();
+  });
+
+  it('says it could not save it', async () => {
+    await pickOnlyRoute(tubePlan, { ok: false, status: 500, text: () => Promise.resolve('') });
+    fireEvent.click(screen.getByRole('button', { name: 'Save this journey' }));
+    expect(await screen.findByText("Couldn't save this journey. Try again.")).toBeInTheDocument();
+  });
+
+  it("drops a failed save's error and key when another route is chosen", async () => {
+    const train = singleSegmentPlan.segments[0]!.itineraries[0]!;
+    const plan = { ...tubePlan, segments: [{ ...tubePlan.segments[0]!, itineraries: [TUBE_ONLY, train] }] };
+    const failure = { ok: false, status: 500, text: () => Promise.resolve('') };
+    const { fetchMock } = await pickOnlyRoute(plan, failure);
+    fetchMock.mockResolvedValueOnce(failure);
+    fireEvent.click(screen.getByRole('button', { name: 'Save this journey' }));
+    await screen.findByText("Couldn't save this journey. Try again.");
+
+    fireEvent.click(document.querySelectorAll('[data-plan-entry] input[type="radio"]')[1]!);
+    expect(screen.queryByText(/Couldn't (save|track) this journey/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Track this journey' }));
+    await screen.findByText("Couldn't track this journey. Try again.");
     const keys = fetchMock.mock.calls
       .slice(1)
       .map((call) => ((call[1] as RequestInit).headers as Record<string, string>)['Idempotency-Key']);
     expect(new Set(keys).size).toBe(2);
   });
 
-  it('shows a "needs no train" message and never calls POST /Journeys for a plan with no train legs to track', async () => {
-    // A plan whose segments carry no itinerary the visitor could ever
-    // select (`ItineraryOption` disables the radio for any itinerary with
-    // no train leg at all) can't be reached by picking a
-    // train-less itinerary through the UI. The one way `allSegmentsSelected`
-    // is honestly satisfied with zero train legs is a plan with NO segments
-    // at all (vacuously "every segment has a selection") -- a genuine,
-    // type-valid edge case (e.g. an origin===destination query), and it
-    // exercises the exact same `trainLegs.length === 0` guard in
-    // `handleTrackJourney` that a fixed-link-only itinerary would if it
-    // could ever be selected.
-    const noSegmentsPlan: TripPlanResponse = { ...TRIP_PLAN_DEFAULTS, results: 'fastest', segments: [] };
-    const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(noSegmentsPlan) });
-    vi.stubGlobal('fetch', fetchMock);
+  it("doesn't show a failure for a route no longer chosen", async () => {
+    const train = singleSegmentPlan.segments[0]!.itineraries[0]!;
+    const plan = { ...tubePlan, segments: [{ ...tubePlan.segments[0]!, itineraries: [TUBE_ONLY, train] }] };
+    const { fetchMock } = await pickOnlyRoute(plan);
+    let fail = (_error: Error) => {};
+    fetchMock.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
+    fireEvent.click(screen.getByRole('button', { name: 'Save this journey' }));
+    fireEvent.click(document.querySelectorAll('[data-plan-entry] input[type="radio"]')[1]!);
+    const button = screen.getByRole('button', { name: /Track this journey/ });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    fail(new TypeError('Failed to fetch'));
+    // The save is over, and says nothing about the route chosen since.
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled', 'true'));
+    expect(screen.queryByText(/Couldn't (save|track) this journey/)).not.toBeInTheDocument();
+  });
 
-    const onCreated = vi.fn();
-    renderWithMantine(<PlanTripFlow onCreated={onCreated} />);
+  /** The keys of the saves sent when each press gets the next of `answers`. */
+  async function keysOfPresses(...answers: (number | 'lost')[]) {
+    const { fetchMock } = await pickOnlyRoute(tubePlan);
+    for (const [index, answer] of answers.entries()) {
+      if (answer === 'lost') fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      else fetchMock.mockResolvedValueOnce(new Response('', { status: answer }));
+      const button = screen.getByRole('button', { name: /Save this journey/ });
+      fireEvent.click(button);
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(index + 2));
+      await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled', 'true'));
+    }
+    return fetchMock.mock.calls
+      .slice(1)
+      .map((call) => ((call[1] as RequestInit).headers as Record<string, string>)['Idempotency-Key']);
+  }
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'From' }), { target: { value: 'EUS' } });
-    fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'EUS' } });
-    fireEvent.click(screen.getByText('Find routes'));
+  it.each([400, 401, 422, 429])('starts a save afresh after a %i, which saved nothing', async (status) => {
+    expect(new Set(await keysOfPresses(status, 500)).size).toBe(2);
+  });
 
-    fireEvent.click(await screen.findByText('Track this journey'));
+  it.each([408, 409, 500, 503, 'lost'] as const)('keeps the key after %s, which may have saved it', async (answer) => {
+    expect(new Set(await keysOfPresses(answer, 500)).size).toBe(1);
+  });
 
-    await screen.findByText('This route needs no train, so there is nothing to track.');
+  it('keeps the key when a refusal follows a lost answer', async () => {
+    expect(new Set(await keysOfPresses('lost', 429, 500)).size).toBe(1);
+  });
+
+  it('with a stop to call at, judges the trip whole, not each part', async () => {
+    const part = (legs: TripPlanLeg[]) => ({ ...ITINERARY_DEFAULTS, legs, changeCount: 0, totalDurationMinutes: 20 });
+    const walk = { kind: 'transfer' as const, mode: 'WALK', originCrs: 'KGX', destinationCrs: 'EUS', minutes: 12 };
+    const tubeLink = { ...walk, mode: 'TUBE' };
+    const bus = { ...REPLACEMENT_BUS_LEG };
+    const train = singleSegmentPlan.segments[0]!.itineraries[0]!;
+    // Three journeys: a walk then a train, a Tube link timed by the bus after
+    // it, and one with nothing to save in either part.
+    const journey = {
+      accessChangeCount: 0,
+      changeCount: 0,
+      departure: { time: '08:00', dayOffset: 0 },
+      arrival: { time: '08:50', dayOffset: 0 },
+      totalDurationMinutes: 50,
+    };
+    const { fetchMock } = await pickOnlyRoute(
+      {
+        ...TRIP_PLAN_DEFAULTS,
+        segments: [
+          {
+            ...SEGMENT_DEFAULTS,
+            originCrs: 'KGX',
+            destinationCrs: 'EUS',
+            itineraries: [part([walk]), part([tubeLink]), part([walk])],
+          },
+          {
+            ...SEGMENT_DEFAULTS,
+            originCrs: 'EUS',
+            destinationCrs: 'MKC',
+            itineraries: [train, part([bus]), part([bus])],
+          },
+        ],
+        journeys: [journey, journey, journey],
+      },
+      { ok: true, json: () => Promise.resolve({ journeyId: 42, legs: [] }) },
+    );
+    const radios = [...document.querySelectorAll<HTMLInputElement>('[data-plan-entry] input[type="radio"]')];
+    expect(radios.map((radio) => radio.disabled)).toEqual([false, false, true, false, false, true]);
+    expect(screen.getAllByText(/can't be saved from a plan/)).toHaveLength(2);
+
+    fireEvent.click(radios[1]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Save this journey' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const body = JSON.parse((fetchMock.mock.calls[1]![1] as RequestInit).body as string) as {
+      legs: { transitMode: string }[];
+    };
+    expect(body.legs.map((leg) => leg.transitMode)).toEqual(['tube', 'bus']);
+  });
+
+  it('sends nothing for a plan with no ride to save', async () => {
+    // A route the api would refuse has its radio disabled, so only a plan
+    // with no parts at all gets this far.
+    const { fetchMock, onCreated } = await pickOnlyRoute({ ...tubePlan, segments: [] });
+    fireEvent.click(screen.getByRole('button', { name: 'Track this journey' }));
+    await screen.findByText(
+      'This route has no train, Tube, DLR or tram, so it can\'t be saved from a plan. Add it under "Tube, bus or walk" instead.',
+    );
     expect(onCreated).not.toHaveBeenCalled();
-    // Only the plan GET -- no `POST /Journeys` was ever attempted.
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

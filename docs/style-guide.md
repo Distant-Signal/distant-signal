@@ -915,7 +915,7 @@ behaves the same and none is a `div` with an `onClick`.
 - **Motion** only under `prefers-reduced-motion: no-preference` (the
   120ms transitions and the press).
 - A card of the same list that can't be clicked (a shared train with no
-  train ID, a cancelled departure, a route with no train, an option while
+  train ID, a cancelled departure, a route that can't be saved, an option while
   another is being taken) is a `StaticCard`: the same box, flat.
 - Not clickable cards: a card whose controls do separate things with no
   one destination (a regular journey and its return, an operator card,
@@ -968,6 +968,19 @@ direct train among them even when a faster one overtakes it. Each is a
   later routes. Try again to keep looking."), so the next is seen to go on
   from there. They are `GatedButton`s, so they keep focus while the page loads,
   and the line that says there are no more takes it from them.
+
+A route can be chosen when it has a train, Tube, DLR or tram ride
+(`saveRefusal`, `lib/tripPlanSave.ts`, the api's own rule). Any other is a
+`StaticCard` that says why: "This route has no train, Tube, DLR or tram, so
+it can't be saved from a plan. Add it under "Tube, bus or walk" instead." With
+stops to call at, the parts are judged together, as they are saved. With a train chosen the button is "Track this journey" and
+the notice after it "Journey tracked"; without one nothing is followed live, so
+they are "Save this journey" and "Journey saved", and "Make this a regular
+journey", which needs a train, isn't offered. A ride saved without its
+timetable is named in the notice by its line and where it starts, since the
+journey page folds walks away and leaves them out of its leg numbers: "We
+couldn't find your Victoria line ride from King's Cross St. Pancras in the
+timetable, so we can only show the times you planned for it."
 
 The api lists no departures for a time before 03:00 or with no time: one
 route then, in the same card. Compare options, and a trip with stops to call
@@ -1282,7 +1295,7 @@ bar (a `header`, not a `nav`), the 8px Button-sm metrics and the grape wash.
   while its own request runs, so focus is not dropped to the page. When a
   search or save finishes and the button is gone or the results replace the
   form, focus moves to the result (the plan's summary line or failure
-  notice, the "First leg tracked" notice) unless the person has already
+  notice, the "Journey tracked" notice) unless the person has already
   moved on, and a polite live region says what happened.
 - The 30-second auto-refresh is silent by design: it updates text in place,
   keeps focus and scroll, and mutates no live region. Announce a change only

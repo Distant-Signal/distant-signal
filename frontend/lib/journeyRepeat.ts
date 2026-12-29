@@ -6,11 +6,12 @@ import type { JourneyDetail, JourneyRepeat, JourneyRepeatUnsupported } from './t
  * with `POST /Journeys/{id}/move`. */
 export type RepeatMode = 'repeat' | 'move';
 
-/** Whether the journey's route can be planned again: every train leg has
- * its train, none is Irish (there is no Irish timetable) and no leg is a
- * ride on a transit network. The api has the last word (`status:
+/** Whether the journey's route can be planned again: it has a train, every
+ * train leg has its train, none is Irish (there is no Irish timetable) and
+ * no leg is a ride on a transit network. The api has the last word (`status:
  * "unsupported"`). */
 export function canPlanAgain(journey: Pick<JourneyDetail, 'legs'>): boolean {
+  if (!journey.legs.some((leg) => leg.kind === 'train')) return false;
   return journey.legs.every((leg) => {
     if (leg.transitNetwork !== null) return false;
     if (leg.kind !== 'train') return true;

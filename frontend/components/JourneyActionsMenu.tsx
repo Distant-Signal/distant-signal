@@ -21,6 +21,7 @@ import {
 import { canPlanAgain } from '@/lib/journeyRepeat';
 import { tokens } from '@/lib/theme';
 import { trackAgainHref } from '@/lib/trackAgainPrefill';
+import { isUntrackedLeg } from '@/lib/untrackedLeg';
 import type { JourneyDetail } from '@/lib/types';
 
 /** The owner's actions on a journey, in one menu beside its name, so that
@@ -67,6 +68,9 @@ export function JourneyActionsMenu({
   // Insert before the first leg (spec 2026-10-20 §2.3): a Tube ride or walk
   // to the station, added after the trains.
   const firstLegStart = journeyFirstLegStart(journey);
+  // A regular journey is made from the train legs; the api refuses one with
+  // none.
+  const canMakeRegular = journey.legs.some((leg) => !isUntrackedLeg(leg));
   const canTrackAgain = (!viaShareLink && canPlanAgain(journey)) || trackAgainHref(journey) !== null;
 
   /** The item goes as the menu closes, so focus moves to the kebab first:
@@ -129,9 +133,11 @@ export function JourneyActionsMenu({
                 Track this journey again
               </Menu.Item>
             )}
-            <Menu.Item onClick={() => openFromMenu(() => regularRef.current?.open())}>
-              Make this a regular journey
-            </Menu.Item>
+            {canMakeRegular && (
+              <Menu.Item onClick={() => openFromMenu(() => regularRef.current?.open())}>
+                Make this a regular journey
+              </Menu.Item>
+            )}
             {calendarDownload && (
               <Menu.Item onClick={() => openFromMenu(() => calendarRef.current?.open())}>
                 Download calendar file
@@ -179,7 +185,7 @@ export function JourneyActionsMenu({
         />
       )}
       <TrackJourneyAgainButton ref={againRef} hideTrigger journey={journey} viaShareLink={viaShareLink} />
-      <SaveAsTemplateButton ref={regularRef} hideTrigger journeyId={id} />
+      {canMakeRegular && <SaveAsTemplateButton ref={regularRef} hideTrigger journeyId={id} />}
       {calendarDownload && (
         <DownloadCalendarButton ref={calendarRef} hideTrigger onBusyChange={setDownloading} journeyId={id} />
       )}

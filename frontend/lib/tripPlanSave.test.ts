@@ -1,20 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { itineraryLegsForSaving, transferAsUntracked } from './tripPlanSave';
+import { itineraryLegsForSaving, saveRefusal, timetableNotSavedNote, transferAsUntracked } from './tripPlanSave';
 import { trainLegsForTracking } from './tripPlan';
 import type { ItineraryLegBody } from './tripPlanSave';
-import type { TripPlanItinerary, TripPlanLeg } from './types';
+import type { ItineraryResponse, TripPlanItinerary, TripPlanLeg } from './types';
 import {
   RAIL_TRAM_RAIL,
   REPLACEMENT_BUS_LEG,
   TRAM_LEG,
   TRAM_ONLY,
   TUBE_LEG,
+  TUBE_ONLY,
   WALK_FROM_TRAM,
   WALK_TO_TRAM,
   WALK_TO_TUBE,
   WIM_MKC_BY_DISTRICT,
 } from '@/test/transitPlanFixtures';
-import { ITINERARY_DEFAULTS, plannedTrainLeg } from '@/test/apiDefaults';
+import { ITINERARY_DEFAULTS, plannedTrainLeg, testLegId } from '@/test/apiDefaults';
 
 const NAMES = new Map([
   ['EUS', 'London Euston'],
@@ -829,6 +830,91 @@ describe('itineraryLegsForSaving sends stop ids only where the api takes them', 
     expect(plain).toHaveLength(1);
     expect(plain[0]).not.toHaveProperty('originStopId');
     expect(plain[0]).not.toHaveProperty('destinationStopId');
+  });
+});
+
+describe('saveRefusal', () => {
+  const NO_RIDE =
+    'This route has no train, Tube, DLR or tram, so it can\'t be saved from a plan. Add it under "Tube, bus or walk" instead.';
+
+  it.each([
+    ['a train', [train('T1', 'MKC', 'EUS', '09:00:00', '09:50:00')]],
+    ['a Tube ride', [TUBE_LEG]],
+    ['a DLR ride', [{ ...TUBE_LEG, serviceMode: 'dlr' as const }]],
+    ['a tram ride', [TRAM_LEG]],
+    ['a walk and a Tube ride', [WALK_TO_TUBE, TUBE_LEG]],
+    ['a Tube link timed by the bus before it', [REPLACEMENT_BUS_LEG, transfer('TUBE', 'EUS', 'VIC', 10)]],
+  ])('allows %s', (_name, legs) => {
+    expect(saveRefusal([itinerary(legs)])).toBeNull();
+  });
+
+  it.each([
+    ['a walk', [transfer('WALK', 'EUS', 'KGX', 12)]],
+    ['a replacement bus', [REPLACEMENT_BUS_LEG]],
+    ['a metro link', [REPLACEMENT_BUS_LEG, transfer('METRO', 'EUS', 'KGX', 12)]],
+    ['a ferry', [transfer('FERRY', 'EUS', 'KGX', 12)]],
+    ['nothing', []],
+  ])('refuses %s alone', (_name, legs) => {
+    expect(saveRefusal([itinerary(legs)])).toBe(NO_RIDE);
+  });
+
+  it('refuses a Tube link that has no times, which would not be sent', () => {
+    expect(saveRefusal([itinerary([transfer('TUBE', 'EUS', 'VIC', 10)])])).toBe(
+      'This route has no set times, so it can\'t be saved from a plan. Add it under "Tube, bus or walk" instead.',
+    );
+  });
+
+  it('takes the parts of a trip together', () => {
+    expect(saveRefusal([itinerary([transfer('WALK', 'EUS', 'KGX', 12)]), TUBE_ONLY])).toBeNull();
+  });
+});
+
+describe('timetableNotSavedNote', () => {
+  const DLR_LEG = {
+    ...TUBE_LEG,
+    serviceMode: 'dlr' as const,
+    line: { ...TUBE_LEG.line!, id: 'tfl:dlr', name: 'DLR' },
+    originStop: { ...TUBE_LEG.originStop, id: '940GZZDLBNK', name: 'Bank' },
+  };
+  type Reason = NonNullable<ItineraryResponse['legs'][number]['timetableNotSaved']>;
+  /** The note for `legs`, saved with these reasons, in order. */
+  const note = (legs: TripPlanLeg[], ...reasons: (Reason | null)[]) => {
+    const sent = itineraryLegsForSaving([itinerary(legs)], () => undefined);
+    expect(sent).toHaveLength(reasons.length);
+    return timetableNotSavedNote(
+      sent,
+      reasons.map((reason, index) => ({
+        legId: index + 1,
+        legPublicId: testLegId(index + 1),
+        trackingId: null,
+        trackingPublicId: null,
+        kind: 'untracked' as const,
+        ...(reason ? { timetableNotSaved: reason } : {}),
+      })),
+    );
+  };
+  const tubeFrom = TUBE_LEG.originStop.name;
+
+  it('says nothing when every ride kept its timetable', () => {
+    expect(note([WALK_TO_TUBE, TUBE_LEG], null, null)).toBeNull();
+  });
+
+  it.each(['network_unavailable', 'line_unknown', 'stop_unknown'] as const)('names the ride for %s', (reason) => {
+    expect(note([WALK_TO_TUBE, TUBE_LEG], null, reason)).toBe(
+      `We couldn't find your Victoria line ride from ${tubeFrom} in the timetable, so we can only show the times you planned for it.`,
+    );
+  });
+
+  it("names a DLR ride and a tram's by their own names", () => {
+    expect(note([DLR_LEG], 'line_unknown')).toContain('your DLR ride from Bank in');
+    expect(note([TRAM_LEG], 'line_unknown')).toContain(`your Blue Line ride from ${TRAM_LEG.originStop.name} in`);
+    expect(note([{ ...TRAM_LEG, line: null }], 'line_unknown')).toContain('your tram ride from');
+  });
+
+  it('names several rides, and only those', () => {
+    expect(note([TUBE_LEG, TRAM_LEG, DLR_LEG], 'line_unknown', null, 'stop_unknown')).toBe(
+      `We couldn't find these rides in the timetable, so we can only show the times you planned for them: Victoria line from ${tubeFrom}, and DLR from Bank.`,
+    );
   });
 });
 
