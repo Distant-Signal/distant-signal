@@ -5,6 +5,7 @@ import { Button } from '@mantine/core';
 import type { ConfirmActionButtonHandle } from './ConfirmActionButton';
 import { RepeatJourneyDialog } from './RepeatJourneyDialog';
 import { journeyPlan } from '@/lib/journeyPlan';
+import { hasTrainLeg } from '@/lib/journeyRepeat';
 import type { JourneyDetail } from '@/lib/types';
 
 /** "Move this journey", the owner's, until the journey starts: the same
@@ -47,6 +48,7 @@ export function MoveJourneyButton({
         journeyId={journeyId}
         mode="move"
         customName={null}
+        hasTrain={hasTrainLeg(legs)}
         trackHref={null}
         initialDate={startDate}
         plan={journeyPlan(legs)}

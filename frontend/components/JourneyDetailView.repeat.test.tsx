@@ -60,6 +60,21 @@ describe('JourneyDetailView track again and move', () => {
     expect(await ownerActions()).toEqual(expect.arrayContaining(['Move this journey', 'Track this journey again']));
   });
 
+  it('offers both for a journey of only Tube rides, until it starts', async () => {
+    const tube = untrackedLeg(1, 'Waterloo', 'Bond Street', '2026-09-17T07:00:00Z', '2026-09-17T07:10:00Z', {
+      transitNetwork: 'tfl',
+      originStopId: '940GZZLUWLO',
+      destinationStopId: '940GZZLUBND',
+    });
+    const { unmount } = renderView(journey({ legs: [tube] }), '2026-09-17T06:59:00Z');
+    expect(await ownerActions()).toEqual(expect.arrayContaining(['Move this journey', 'Save this journey again']));
+    unmount();
+    renderView(journey({ legs: [tube] }), '2026-09-17T07:00:00Z');
+    const started = await ownerActions();
+    expect(started).not.toContain('Move this journey');
+    expect(started).toContain('Save this journey again');
+  });
+
   it('stops offering a move once the journey has started', async () => {
     vi.setSystemTime(new Date('2026-09-18T05:00:00Z'));
     renderView(journey(), '2026-09-18T05:00:00Z');

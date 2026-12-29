@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext, type BrowserContext } from '@playwright/test';
+import { test, expect, type APIRequestContext, type BrowserContext, type Locator } from '@playwright/test';
 import { scanPageBothSchemes } from './a11y-helpers';
 import { londonDate } from './dates';
 import { chooseJourneyAction } from './journeyActions';
@@ -159,31 +159,36 @@ test.describe('track again and move', () => {
     }
   });
 
+  /** The 07:02 Blue Line tram on `date`. */
+  function tramRide(date: string) {
+    const at = (time: string) => londonWallClockToUtc(`${date} ${time}:00`).toISOString();
+    return {
+      kind: 'untracked',
+      transitMode: 'tram',
+      lineName: 'Blue Line',
+      originName: 'Piccadilly',
+      destinationName: 'Eccles',
+      originStopId: '9400ZZMAPIC',
+      destinationStopId: '9400ZZMAECC',
+      plannedDeparture: at('07:02'),
+      plannedArrival: at('07:27'),
+      transitNetwork: 'metrolink',
+      transitLineId: 'blue',
+      headsign: 'Eccles',
+    };
+  }
+
   /** A journey tomorrow by train, tram and train (seed.sql: E2ETR1 06:20 ZTA
    * to MAN, the 07:02 Blue Line tram, E2ETR2 07:45 ZTE to ZTB). */
   async function saveTramJourney(request: APIRequestContext, base: URL): Promise<string> {
     const date = londonDate(1);
-    const at = (time: string) => londonWallClockToUtc(`${date} ${time}:00`).toISOString();
     const created = await request.post('/api/Journeys/itinerary', {
       headers: { cookie: `distant_signal_session=${SESSION_COOKIE}`, origin: base.origin },
       data: {
         customName: 'E2E tram',
         legs: [
           { trainUid: 'E2ETR1', serviceDate: date, originCrs: 'ZTA', destinationCrs: 'MAN' },
-          {
-            kind: 'untracked',
-            transitMode: 'tram',
-            lineName: 'Blue Line',
-            originName: 'Piccadilly',
-            destinationName: 'Eccles',
-            originStopId: '9400ZZMAPIC',
-            destinationStopId: '9400ZZMAECC',
-            plannedDeparture: at('07:02'),
-            plannedArrival: at('07:27'),
-            transitNetwork: 'metrolink',
-            transitLineId: 'blue',
-            headsign: 'Eccles',
-          },
+          tramRide(date),
           { trainUid: 'E2ETR2', serviceDate: date, originCrs: 'ZTE', destinationCrs: 'ZTB' },
         ],
       },
@@ -229,6 +234,101 @@ test.describe('track again and move', () => {
       repeatedId = new URL(page.url()).pathname.split('/').pop() ?? '';
       expect(await ridesOf(request, repeatedId)).toEqual(tram);
       await expect(page.locator('[data-timetabled-leg]').getByRole('link', { name: 'Blue Line' })).toBeVisible();
+    } finally {
+      await deleteJourney(request, base, journeyId);
+      if (repeatedId) await deleteJourney(request, base, repeatedId);
+    }
+  });
+
+  test('repeats and moves a journey of only a tram, and says when its timetable is out', async ({
+    page,
+    context,
+    request,
+  }) => {
+    const base = new URL(process.env.E2E_BASE_URL ?? 'http://localhost:3000');
+    await logIn(context, base);
+    const created = await request.post('/api/Journeys/itinerary', {
+      headers: { cookie: `distant_signal_session=${SESSION_COOKIE}`, origin: base.origin },
+      data: { customName: 'E2E tram only', legs: [tramRide(londonDate(1))] },
+    });
+    expect(created.ok(), await created.text()).toBe(true);
+    const journeyId = ((await created.json()) as { journeyPublicId: string }).journeyPublicId;
+    let repeatedId: string | null = null;
+    const tram = [['9400ZZMAPIC', 'metrolink', 'blue']];
+    const fits = async (dialog: Locator) => {
+      expect((await scanPageBothSchemes(page)).violations).toEqual([]);
+      await page.setViewportSize({ width: 320, height: 844 });
+      await setTextSize(page, 200);
+      await expect(async () => {
+        expect(await largeTextProblems(page)).toEqual([]);
+        expect(await cutText(dialog)).toEqual([]);
+      }).toPass({ timeout: 5_000 });
+      await setTextSize(page, 100);
+      await page.setViewportSize({ width: 1280, height: 720 });
+    };
+    try {
+      await page.goto(`/journeys/${journeyId}`);
+      await chooseJourneyAction(page, 'Move this journey');
+      const move = page.getByRole('dialog', { name: 'Move this journey' });
+      const first = move.getByRole('button', { name: /^Move to this route, the 07:02 / });
+      await expect(first).toBeVisible();
+      await expect(move).not.toContainText(/train/i);
+      await fits(move);
+      await move.getByLabel('Time').fill('07:10');
+      await move.getByRole('button', { name: 'Find routes' }).click();
+      await expect(first).toBeHidden();
+      const moving = page.waitForRequest((sent) => sent.url().endsWith('/move'));
+      await move.getByRole('button', { name: /^Move to this route, the 07:14 / }).click();
+      expect((await moving).headers()['idempotency-key']).toBeTruthy();
+      await expect(move).toBeHidden();
+      expect(await ridesOf(request, journeyId)).toEqual(tram);
+
+      // The trams' timetable ends tomorrow, a day before the trains'.
+      let day = 2;
+      await page.route(/\/api\/Journeys\/[^/]+\/repeat/, (route) => {
+        const url = new URL(route.request().url());
+        url.searchParams.set('date', londonDate(day));
+        return route.continue({ url: url.href });
+      });
+      await chooseJourneyAction(page, 'Save this journey again');
+      const again = page.getByRole('dialog', { name: 'Save this journey again' });
+      await expect(
+        again.getByText("We don't have the Metrolink timetable for that day yet. Try an earlier date."),
+      ).toBeVisible();
+      await fits(again);
+      await expect(again.getByRole('status')).toContainText("We don't have the Metrolink timetable");
+
+      // The longest answer: three timetables, each missing for its own reason.
+      let longest = true;
+      await page.route(/\/api\/Journeys\/[^/]+\/repeat/, async (route) => {
+        if (!longest) return route.fallback();
+        longest = false;
+        const response = await route.fetch();
+        const missing: JourneyRepeat['missing'] = [
+          { network: null, reason: 'not_out_yet' },
+          { network: 'metrolink', reason: 'ended' },
+          { network: 'tfl', reason: 'absent' },
+        ];
+        const answer = (await response.json()) as JourneyRepeat;
+        return route.fulfill({ json: { ...answer, status: 'pending', choice: null, alternatives: [], missing } });
+      });
+      await again.getByRole('button', { name: 'Find routes' }).click();
+      await expect(
+        again.getByText(
+          "Our Metrolink timetable has ended, and we don't have the next one yet. We don't have the train timetable for that day yet. We don't have a TfL timetable for that day. Another date won't help.",
+        ),
+      ).toBeVisible();
+      await fits(again);
+      day = 1;
+      await again.getByRole('button', { name: 'Find routes' }).click();
+      const originalPath = new URL(page.url()).pathname;
+      const saving = page.waitForRequest('**/api/Journeys/itinerary');
+      await again.getByRole('button', { name: /^Save this journey, the 07:14 / }).click();
+      expect((await saving).headers()['idempotency-key']).toBeTruthy();
+      await page.waitForURL((url) => url.pathname.startsWith('/journeys/j_') && url.pathname !== originalPath);
+      repeatedId = new URL(page.url()).pathname.split('/').pop() ?? '';
+      expect(await ridesOf(request, repeatedId)).toEqual(tram);
+      await expect(page.getByRole('heading', { level: 1, name: 'E2E tram only' })).toBeVisible();
     } finally {
       await deleteJourney(request, base, journeyId);
       if (repeatedId) await deleteJourney(request, base, repeatedId);

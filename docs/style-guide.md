@@ -1152,6 +1152,17 @@ regular journey"."
   every leg, so when the journey is changed elsewhere with the dialog open, a
   yellow alert takes the trains' place: "This journey has changed since we
   found these trains. Find trains again before you move it."
+  A journey of only Tube, DLR or tram rides has both too, and is said to have
+  routes, not trains ("Find routes", "since we found these routes"), and to be
+  saved: "Save this journey again", not "Track". None of its
+  ways says that it has no train, unless one beside it does have one.
+  A day with no timetable says which is missing and whether another date may do
+  (`pendingText`). It says what we have, not what is published: "We don't have
+  the Metrolink timetable for that day yet. Try an earlier date.", "Our TfL
+  timetable has ended, and we don't have the next one yet. Another date won't
+  help.", or "We don't have all of that day's timetable. Try
+  another date." when the api can't tell.
+  A polite status line says each answer once: that text, or "3 trains found."
   A journey's Tube, DLR and tram rides are planned with its trains. When one is
   saved without its timetable, a green notice in the dialog, "Journey tracked",
   "Journey saved" or "Journey moved", names the ride as the plan page does,

@@ -73,6 +73,26 @@ describe('TrackJourneyAgainButton', () => {
     expect(await screen.findByRole('dialog', { name: 'Track this journey again' })).toBeInTheDocument();
   });
 
+  it.each([
+    ['tram', 'metrolink', '9400ZZMAPIC', '9400ZZMAECC'],
+    ['dlr', 'tfl', '940GZZDLBNK', '940GZZDLCAN'],
+  ] as const)('saves a journey of only a %s ride again, speaking of routes', async (transitMode, network, from, to) => {
+    const ride = leg({
+      kind: 'untracked',
+      transitMode,
+      originCrs: null,
+      destinationCrs: null,
+      transitNetwork: network,
+      originStopId: from,
+      destinationStopId: to,
+    });
+    renderWithMantine(<TrackJourneyAgainButton journey={journey([ride])} />);
+    expect(screen.queryByRole('button', { name: 'Track this journey again' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save this journey again' }));
+    expect(await screen.findByRole('dialog', { name: 'Save this journey again' })).toBeInTheDocument();
+    expect(await screen.findByText('Finding routes')).toBeInTheDocument();
+  });
+
   it('keeps the pick-mode /track link through a share link', () => {
     renderWithMantine(<TrackJourneyAgainButton journey={journey([leg()], false)} viaShareLink />);
     fireEvent.click(screen.getByRole('button', { name: 'Track this journey again' }));
@@ -80,7 +100,7 @@ describe('TrackJourneyAgainButton', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('keeps a window-mode /track link for an Irish train or a transit ride', () => {
+  it('keeps a window-mode /track link for an Irish train', () => {
     const irish = leg({
       departAfter: '08:00:00',
       matchMode: 'unmatched',
