@@ -933,8 +933,14 @@ control inside is nested in it), `onClick` or `role="button"` on a `Card`,
 
 `/plan` with "Fastest", from one place to another, lists the next five
 departures (`lib/planSearch.ts` asks for them) in departure order, a slower
-direct train among them even when a faster one overtakes it. Each is a
-`DepartureOption`, a selectable `ClickableCard`:
+direct train among them even when a faster one overtakes it. It asks for the
+api's `results=departures`, and for the older five-departure search instead
+when that is busy, switched off or refused, and always with a cap on changes or
+"Prefer these" operators: a route over the cap is shown and says so, where the
+departures search would leave it out. The person isn't told: both say
+where the next page starts and mean the same by it, so one list can hold pages
+of both (`lib/tripPlanPaging.ts`). Each is a `DepartureOption`, a selectable
+`ClickableCard`:
 
 - **Closed, it compares.** "09:17 to 10:59" (600), "1 h 42 min", then badges:
   "Direct" (green) or "1 change" (gray), the worst thing live data says
@@ -963,6 +969,22 @@ direct train among them even when a faster one overtakes it. Each is a
   them). A card starts open when it is the only one, and opens when chosen.
   Nothing closes by itself. The button's hidden words name the card ("of the
   09:17 to 10:59, Avanti West Coast"), as two can share their times.
+- **A page can have fewer than five**, as it covers four hours. The line above
+  the button then says how far it got, "Showing trains that leave up to 13:00."
+  or, arriving by, "Showing trains that arrive from 14:12.", with the day when
+  it isn't the one searched. Say so only where it holds for every train: not
+  before noon arriving by, as the day before's sleepers are still coming in, and
+  not once a page in that direction listed a single best route. There, and for a
+  search that stopped early, it is "There may be more trains."; never say it ran
+  out of time. A full page says nothing, nor does a page from the older search.
+- **"Other routes"** is a heading (`h3`, under the route's `h2`) below "Later
+  routes" with up to two more ways to go, by departure, each with a "Via Crewe" badge. They come with
+  the first page alone, and are chosen and saved like the rest. One that a later
+  page lists as a departure moves up into the list and stays chosen.
+- The end is "No later journeys in the timetable for 24 Oct 2026.": the
+  timetable, since the next day's first trains can leave the same night. A list
+  that can have missed one, with a page from the older search or going back from
+  a time to leave at, says "Found no later journeys." instead.
 - "Earlier routes" and "Later routes" each add up to five more, above and
   below; earlier ones bring the slower direct trains among them too. A click
   that finds none says how far it looked ("Looked on to 14:35 and found no
@@ -996,8 +1018,8 @@ hours the api remembers the key (`lib/saveAttempt.ts`). The options for how to
 start a journey are disabled during a save, as switching would lose it, and say
 so to screen readers.
 
-The api lists no departures for a time before 03:00 or with no time: one
-route then, in the same card. Compare options, and a trip with stops to call
+With no time there is one route, in the same card, as there is before 03:00 from
+the older search. Compare options, and a trip with stops to call
 at, use `ItineraryOption`, which shows its legs from the start.
 
 ## Regular journeys

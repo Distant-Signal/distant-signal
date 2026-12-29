@@ -12,6 +12,7 @@ import { useNeedsLogin } from './useNeedsLogin';
 import { LoginPromptModal } from './LoginPromptModal';
 import {
   collectTripPlanStationCodes,
+  optionLabelText,
   tripPlanStopNames,
   isTooLargeSearchError,
   noResultHint,
@@ -21,8 +22,9 @@ import {
   type TripPlanQuery,
 } from '@/lib/tripPlan';
 import { planPageSearch, type PlanFormInitial } from '@/lib/tripPlanUrl';
-import { loadMore, RequestBudget, searchPlan } from '@/lib/planSearch';
-import { isDone, listPlan, startList, type PageDirection, type PlanList } from '@/lib/tripPlanPaging';
+import { listsDepartures, loadMore, PlanSession, searchPlan } from '@/lib/planSearch';
+import { isDone, listPlan, shownEntries, startList, type PageDirection, type PlanList } from '@/lib/tripPlanPaging';
+import { formatDate } from '@/lib/dateFormat';
 import { calendarAt, timingMode, timingSummary } from '@/lib/tripPlanTiming';
 import { captureScrollAnchor, restoreScrollAnchor, type ScrollAnchor } from '@/lib/scrollAnchor';
 import { getStationNames } from '@/lib/suggestions';
@@ -63,7 +65,8 @@ import { trackFeature } from '@/lib/usageAnalytics';
 
 /** Whether a "Compare options" result is an option other than the fastest
  * (labelled, but not "Fastest"), for the usage counts (DS-190). */
-function isOtherOption(itinerary: TripPlanItinerary): boolean {
+function isOtherOption(itinerary: TripPlanItinerary, query: TripPlanQuery | null): boolean {
+  if (query?.results !== 'options') return false;
   const labels = itinerary.labels ?? [];
   return labels.length > 0 && !labels.some((label) => label.kind === 'fastest');
 }
@@ -206,7 +209,7 @@ export function PlanTripFlow({
   // The search the shown plan answers, for its summary line.
   const [answeredQuery, setAnsweredQuery] = useState<TripPlanQuery | null>(null);
   // "Earlier routes" / "Later routes" in flight, and its failure.
-  const [requestBudget] = useState(() => new RequestBudget());
+  const [session] = useState(() => new PlanSession());
   const [paging, setPaging] = useState<PageDirection | null>(null);
   const [pagingError, setPagingError] = useState<{ direction: PageDirection; message: string } | null>(null);
   // The direction whose last click used up its requests and added nothing.
@@ -293,7 +296,11 @@ export function PlanTripFlow({
       );
     }
     try {
-      const { plan: result, serviceDate } = await searchPlan(query, requestBudget);
+      const { plan: result, serviceDate } = await searchPlan(
+        query,
+        session,
+        () => searchRequestId.current === requestId,
+      );
       if (searchRequestId.current !== requestId) return; // superseded by a newer search
       trackFeature(
         'plan',
@@ -304,7 +311,12 @@ export function PlanTripFlow({
       setAnnouncement(
         started && stillLooking(started)
           ? noRoutesYet(searchDirection(started), started)
-          : routesFoundAnnouncement(started ? listPlan(started) : result),
+          : [
+              routesFoundAnnouncement(result, started),
+              started ? shortPageNote(searchDirection(started), started) : null,
+            ]
+              .filter(Boolean)
+              .join(' '),
       );
       setList(started);
       setAnsweredQuery(query);
@@ -341,7 +353,7 @@ export function PlanTripFlow({
     if (selections[segmentIndex]?.itinerary !== itinerary) {
       setSaveFailure((failure) => (failure?.late && failure.routeId !== routeId ? failure : null));
     }
-    if (isOtherOption(itinerary) && selections[segmentIndex]?.itinerary !== itinerary) {
+    if (isOtherOption(itinerary, answeredQuery) && selections[segmentIndex]?.itinerary !== itinerary) {
       trackFeature('compare_options', 'alternative_selected');
       if (itinerary.labels?.some((label) => label.kind === 'operatorOnly')) {
         trackFeature('compare_options', 'operator_option_selected');
@@ -490,7 +502,8 @@ export function PlanTripFlow({
         return;
       }
       trackFeature('plan', 'saved_journey');
-      if (chosen.some(isOtherOption)) trackFeature('compare_options', 'alternative_saved');
+      if (chosen.some((itinerary) => isOtherOption(itinerary, answeredQuery)))
+        trackFeature('compare_options', 'alternative_saved');
       onCreated(result, attempt.legs);
     } catch {
       if (!refused) attempt.mayBeSaved = true;
@@ -550,7 +563,7 @@ export function PlanTripFlow({
     setNothingYet(null);
     setAnnouncement('');
     const isCurrent = () => searchRequestId.current === requestId;
-    const more = await loadMore(list, direction, requestBudget, isCurrent);
+    const more = await loadMore(list, direction, session, isCurrent);
     if (!isCurrent()) return;
     const { added, plans, error } = more;
     // Hold the card on screen still while others go in above it: earlier ones,
@@ -573,7 +586,9 @@ export function PlanTripFlow({
       setAnnouncement(noRoutesYet(direction, more.list));
     } else {
       // The last page can bring routes and be the end as well.
-      const end = isDone(more.list, direction) ? noMoreRoutes(direction) : '';
+      const end = isDone(more.list, direction)
+        ? noMoreRoutes(direction, more.list)
+        : (shortPageNote(direction, more.list) ?? '');
       setAnnouncement(`${addedText} ${end}`.trim());
     }
     void Promise.all(plans.map((page) => getStationNames(collectTripPlanStationCodes(page)))).then((found) => {
@@ -638,7 +653,7 @@ export function PlanTripFlow({
   // A plain search from one place to another lists departures, to compare
   // at a glance. "Compare options", and the parts of a trip with stops to
   // call at, keep the card that opens on its legs.
-  const listsDepartures = answeredQuery?.results === 'fastest' && plan?.segments.length === 1;
+  const showsDepartures = answeredQuery !== null && listsDepartures(answeredQuery) && plan?.segments.length === 1;
 
   function renderOption(segmentIndex: number, itinerary: TripPlanItinerary, index: number) {
     const journey = plan?.journeys[index];
@@ -653,8 +668,8 @@ export function PlanTripFlow({
       stopAccess: plan?.access,
       operatorName: operatorCatalogue ? nameOfOperator : undefined,
     };
-    const entry = list?.entries[index];
-    if (!listsDepartures) {
+    const entry = list ? shownEntries(list)[index] : undefined;
+    if (!showsDepartures) {
       // The save sends every part of the journey, so it is judged whole.
       const parts = plan?.segments.flatMap((segment) => segment.itineraries[index] ?? []) ?? [];
       return (
@@ -665,14 +680,30 @@ export function PlanTripFlow({
         />
       );
     }
+    const isOtherRoute = list !== null && index >= list.entries.length;
+    const alternative = isOtherRoute ? journey?.labels?.find((label) => label.kind === 'alternative') : undefined;
     return (
       <DepartureOption
         {...props}
-        setOff={entry && { minutes: entry.departure, serviceDate: list.serviceDate }}
+        setOff={entry && { minutes: entry.departure, serviceDate: list?.serviceDate ?? answeredQuery.date }}
         extraChangeMinutes={plan.appliedExtraChangeMinutes}
-        initiallyOpen={plan.segments[segmentIndex]?.itineraries.length === 1}
+        // Also one chosen among the other routes that a later page moved.
+        initiallyOpen={props.selected || plan.segments[segmentIndex]?.itineraries.length === 1}
+        via={alternative ? optionLabelText(alternative, (code) => stationNames.get(code) ?? code) : undefined}
       />
     );
+  }
+
+  function renderOptions(segmentIndex: number, itineraries: readonly TripPlanItinerary[], from: number) {
+    return itineraries.map((itinerary, i) => {
+      const index = from + i;
+      const key = (list ? shownEntries(list)[index]?.key : undefined) ?? index;
+      return (
+        <div key={key} {...{ [ENTRY_ATTRIBUTE]: `${segmentIndex}:${key}` }}>
+          {renderOption(segmentIndex, itinerary, index)}
+        </div>
+      );
+    });
   }
 
   const operatorOnly = (operators: string[]) => operatorOnlyLabel(operators, nameOfOperator, preferEntries);
@@ -753,7 +784,8 @@ export function PlanTripFlow({
       {list && (
         <PageControl
           direction="earlier"
-          done={isDone(list, 'earlier')}
+          done={isDone(list, 'earlier') ? noMoreRoutes('earlier', list) : null}
+          short={shortPageNote('earlier', list)}
           error={pagingError?.direction === 'earlier' ? pagingError.message : null}
           nothingYet={
             nothingYet === 'earlier' || (stillLooking(list) && searchDirection(list) === 'earlier')
@@ -783,7 +815,9 @@ export function PlanTripFlow({
             );
             return (
               <Stack key={segmentIndex} gap="xs">
-                <Text fw={600}>{segmentLabel}</Text>
+                <Text component="h2" fw={600}>
+                  {segmentLabel}
+                </Text>
                 {segment.itineraries.length === 0 && !(list && stillLooking(list)) && (
                   <Alert color="yellow">
                     No route found for {segmentLabel}.
@@ -807,16 +841,7 @@ export function PlanTripFlow({
                     A faster route exists with more train changes than shown below.
                   </Text>
                 )}
-                {segment.itineraries.map((itinerary, itineraryIndex) => (
-                  <div
-                    key={list?.entries[itineraryIndex]?.key ?? itineraryIndex}
-                    {...{
-                      [ENTRY_ATTRIBUTE]: `${segmentIndex}:${list?.entries[itineraryIndex]?.key ?? itineraryIndex}`,
-                    }}
-                  >
-                    {renderOption(segmentIndex, itinerary, itineraryIndex)}
-                  </div>
-                ))}
+                {renderOptions(segmentIndex, segment.itineraries.slice(0, list?.entries.length), 0)}
               </Stack>
             );
           })}
@@ -825,7 +850,8 @@ export function PlanTripFlow({
       {list && (
         <PageControl
           direction="later"
-          done={isDone(list, 'later')}
+          done={isDone(list, 'later') ? noMoreRoutes('later', list) : null}
+          short={shortPageNote('later', list)}
           error={pagingError?.direction === 'later' ? pagingError.message : null}
           nothingYet={
             nothingYet === 'later' || (stillLooking(list) && searchDirection(list) === 'later')
@@ -836,6 +862,14 @@ export function PlanTripFlow({
           otherLoading={paging !== null}
           onLoad={() => void loadPage('later')}
         />
+      )}
+      {list && list.others.length > 0 && (
+        <Stack gap="xs" className="ds-no-scroll-anchor" data-other-routes>
+          <Text component="h3" fw={600}>
+            Other routes
+          </Text>
+          {renderOptions(0, plan?.segments[0]?.itineraries.slice(list.entries.length) ?? [], list.entries.length)}
+        </Stack>
       )}
       {saveFailure &&
         (saveFailure.late && saveFailure.routeId !== routeId ? (
@@ -909,17 +943,35 @@ function LateSaveFailure({
   );
 }
 
-function noMoreRoutes(direction: PageDirection): string {
-  return direction === 'earlier' ? 'No earlier journeys on this day.' : 'No later journeys on this day.';
+/** Names the timetable, not the day: after its last train, or before its
+ * first, the next or the day before's can still run past midnight. A search
+ * that can miss one only says that it found none. */
+function noMoreRoutes(direction: PageDirection, list: PlanList): string {
+  const { timetable, proven } = direction === 'later' ? list.laterPage : list.earlierPage;
+  if (!proven) return `Found no ${direction} journeys.`;
+  return `No ${direction} journeys in the timetable for ${formatDate(`${timetable}T12:00:00Z`)}.`;
+}
+
+/** Why the last page in `direction` has fewer trains than it could, when more
+ * may follow. `null` for a full one. */
+function shortPageNote(direction: PageDirection, list: PlanList): string | null {
+  const later = direction === 'later';
+  const { short } = later ? list.laterPage : list.earlierPage;
+  if (short === null || list.entries.length === 0) return null;
+  if (short === 'cut') return 'There may be more trains.';
+  const { date, time } = calendarAt(list.serviceDate, later ? list.laterFrom : list.earlierBefore);
+  const day = date === list.query.date ? '' : ` on ${formatDate(`${date}T12:00:00Z`)}`;
+  return later ? `Showing trains that leave up to ${time}${day}.` : `Showing trains that arrive from ${time}${day}.`;
 }
 
 /** With how far it got, so that pressing again is seen to do something. */
 function noRoutesYet(direction: PageDirection, list: PlanList): string {
   const later = direction === 'later';
   // Only once that search has begun: until then, how far the pages got.
-  if (!later && list.sweep && list.sweep.next > list.sweep.from) {
+  const sweep = later ? undefined : list.sweep?.[0];
+  if (sweep && sweep.next > sweep.from) {
     const at = (minutes: number) => calendarAt(list.serviceDate, minutes).time;
-    return `Looked for slower trains between ${at(list.sweep.from)} and ${at(list.sweep.next)} and found none. Try again to keep looking.`;
+    return `Looked for slower trains between ${at(sweep.from)} and ${at(sweep.next)} and found none. Try again to keep looking.`;
   }
   const { time } = calendarAt(list.serviceDate, later ? list.laterFrom + 1 : list.earlierBefore - 1);
   return `Looked ${later ? 'on' : 'back'} to ${time} and found no ${direction} routes. Try again to keep looking.`;
@@ -942,6 +994,7 @@ function stillLooking(list: PlanList): boolean {
 function PageControl({
   direction,
   done,
+  short,
   error,
   nothingYet,
   loading,
@@ -949,7 +1002,10 @@ function PageControl({
   onLoad,
 }: {
   direction: PageDirection;
-  done: boolean;
+  /** The line for when there is nothing more. */
+  done: string | null;
+  /** [`shortPageNote`]. */
+  short: string | null;
   error: string | null;
   /** What a click that added nothing says. */
   nothingYet: string | null;
@@ -963,14 +1019,14 @@ function PageControl({
   useLayoutEffect(() => {
     // Focus is on the body only when the button took it away with it: not
     // when the person has moved on to something else.
-    if (done && pressed.current && document.activeElement === document.body) {
+    if (done !== null && pressed.current && document.activeElement === document.body) {
       doneRef.current?.focus({ preventScroll: true });
     }
   }, [done]);
-  if (done) {
+  if (done !== null) {
     return (
       <Text size="sm" c="dimmed" ref={doneRef} tabIndex={-1}>
-        {noMoreRoutes(direction)}
+        {done}
       </Text>
     );
   }
@@ -981,9 +1037,9 @@ function PageControl({
           {error}
         </Alert>
       )}
-      {nothingYet && (
+      {(nothingYet ?? short) && (
         <Text size="sm" c="dimmed">
-          {nothingYet}
+          {nothingYet ?? short}
         </Text>
       )}
       <GatedButton
@@ -1002,8 +1058,12 @@ function PageControl({
 }
 
 /** The search's outcome for the live region: how many routes it found. */
-function routesFoundAnnouncement(plan: TripPlanResponse): string {
-  const routes = plan.segments.reduce((total, segment) => total + segment.itineraries.length, 0);
-  if (routes === 0) return 'No routes found.';
-  return routes === 1 ? '1 route found.' : `${routes} routes found.`;
+function routesFoundAnnouncement(plan: TripPlanResponse, list: PlanList | null): string {
+  const others = list?.others.length ?? 0;
+  const shown = list ? listPlan(list) : plan;
+  const routes = shown.segments.reduce((total, segment) => total + segment.itineraries.length, 0) - others;
+  if (routes + others === 0) return 'No routes found.';
+  const found = routes === 1 ? '1 route found' : `${routes} routes found`;
+  if (others === 0) return `${found}.`;
+  return `${found}, and ${others === 1 ? '1 other route' : `${others} other routes`}.`;
 }
