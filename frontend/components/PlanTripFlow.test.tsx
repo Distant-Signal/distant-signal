@@ -1,4 +1,4 @@
-import { act, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { renderWithMantine } from '@/test/render';
 import { PlanTripFlow } from './PlanTripFlow';
@@ -833,7 +833,7 @@ describe('PlanTripFlow', () => {
     expect(await screen.findByText("Couldn't save this journey. Try again.")).toBeInTheDocument();
   });
 
-  it("drops a failed save's error and key when another route is chosen", async () => {
+  it("drops a failed save's error when another route is chosen, which has its own key", async () => {
     const train = singleSegmentPlan.segments[0]!.itineraries[0]!;
     const plan = { ...tubePlan, segments: [{ ...tubePlan.segments[0]!, itineraries: [TUBE_ONLY, train] }] };
     const failure = { ok: false, status: 500, text: () => Promise.resolve('') };
@@ -852,20 +852,204 @@ describe('PlanTripFlow', () => {
     expect(new Set(keys).size).toBe(2);
   });
 
-  it("doesn't show a failure for a route no longer chosen", async () => {
+  describe('a save that fails after another route is chosen', () => {
     const train = singleSegmentPlan.segments[0]!.itineraries[0]!;
-    const plan = { ...tubePlan, segments: [{ ...tubePlan.segments[0]!, itineraries: [TUBE_ONLY, train] }] };
-    const { fetchMock } = await pickOnlyRoute(plan);
-    let fail = (_error: Error) => {};
-    fetchMock.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
-    fireEvent.click(screen.getByRole('button', { name: 'Save this journey' }));
-    fireEvent.click(document.querySelectorAll('[data-plan-entry] input[type="radio"]')[1]!);
-    const button = screen.getByRole('button', { name: /Track this journey/ });
-    expect(button).toHaveAttribute('aria-disabled', 'true');
-    fail(new TypeError('Failed to fetch'));
-    // The save is over, and says nothing about the route chosen since.
-    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled', 'true'));
-    expect(screen.queryByText(/Couldn't (save|track) this journey/)).not.toBeInTheDocument();
+    const twoRoutes = { ...tubePlan, segments: [{ ...tubePlan.segments[0]!, itineraries: [TUBE_ONLY, train] }] };
+    const TUBE_NAME = `Couldn't save the route you chose before, the 08:14 from ${TUBE_ONLY.legs[0]!.kind === 'transit' ? TUBE_ONLY.legs[0]!.originStop.name : ''}, arriving 08:22`;
+    const choose = (index: number) =>
+      fireEvent.click(document.querySelectorAll('[data-plan-entry] input[type="radio"]')[index]!);
+    const saveButton = () => screen.getByRole('button', { name: /(Save|Track) this journey/ });
+
+    /** Saves the Tube route, chooses the train, and leaves the save to answer. */
+    async function saveThenLeave() {
+      const { fetchMock, onCreated } = await pickOnlyRoute(twoRoutes);
+      let answer = (_response: Response | 'lost') => {};
+      fetchMock.mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          answer = (response) => (response === 'lost' ? reject(new TypeError('Failed to fetch')) : resolve(response));
+        }),
+      );
+      fireEvent.click(saveButton());
+      choose(1);
+      expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+      const keys = () =>
+        fetchMock.mock.calls
+          .filter(([url]) => url === '/api/Journeys/itinerary')
+          .map((call) => ((call[1] as RequestInit).headers as Record<string, string>)['Idempotency-Key']);
+      return { fetchMock, onCreated, answer, keys };
+    }
+
+    it('names that route and how to retry, without taking focus', async () => {
+      const { answer } = await saveThenLeave();
+      const radio = document.querySelectorAll<HTMLInputElement>('[data-plan-entry] input[type="radio"]')[1]!;
+      radio.focus();
+      answer(new Response('', { status: 422 }));
+      const alert = await screen.findByRole('alert', { name: TUBE_NAME });
+      expect(alert).toHaveTextContent('Choose it again to retry.');
+      expect(alert).not.toHaveTextContent('may have been saved');
+      expect(radio).toHaveFocus();
+      expect(screen.queryByText(/this journey\. /)).not.toBeInTheDocument();
+      expect(saveButton()).not.toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it("gives the api's own reason", async () => {
+      const { answer } = await saveThenLeave();
+      answer(new Response("You've reached the maximum.", { status: 400 }));
+      expect(await screen.findByRole('alert', { name: TUBE_NAME })).toHaveTextContent(
+        "You've reached the maximum. Choose it again to retry.",
+      );
+    });
+
+    it('asks for a wait after a 429', async () => {
+      const { answer } = await saveThenLeave();
+      answer(new Response('', { status: 429 }));
+      expect(await screen.findByRole('alert', { name: TUBE_NAME })).toHaveTextContent(
+        'Too many requests. Wait a minute, then choose it again to retry.',
+      );
+    });
+
+    it.each([408, 409, 500, 503, 'lost'] as const)('after %s, points to the journeys first', async (status) => {
+      const { answer } = await saveThenLeave();
+      answer(status === 'lost' ? status : new Response('A code for this.', { status }));
+      const alert = await screen.findByRole('alert', { name: TUBE_NAME });
+      expect(alert).toHaveTextContent(/^\S.*It may have been saved anyway\. Check your journeys/);
+      expect(alert).toHaveTextContent("first. If it isn't there, choose it again to retry.");
+      expect(alert).not.toHaveTextContent('A code for this');
+      // In a new tab: these results and this choice are still here to go back to.
+      const link = within(alert).getByRole('link', { name: /^your journeys/ });
+      expect(link).toHaveAttribute('href', '/journeys');
+      expect(link).toHaveAttribute('target', '_blank');
+    });
+
+    it('shows the ordinary error when that route is chosen again by then', async () => {
+      const { answer } = await saveThenLeave();
+      choose(0);
+      answer('lost');
+      expect(await screen.findByText("Couldn't save this journey. Try again.")).toBeInTheDocument();
+      expect(screen.queryByText(/you chose before/)).not.toBeInTheDocument();
+    });
+
+    it('retries with the key it had, so a lost save is not made twice', async () => {
+      const { fetchMock, onCreated, answer, keys } = await saveThenLeave();
+      answer('lost');
+      await screen.findByRole('alert', { name: TUBE_NAME });
+      // Chosen again, it is the ordinary error; the other route clears that.
+      choose(0);
+      expect(screen.getByText("Couldn't save this journey. Try again.")).toBeInTheDocument();
+      choose(1);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      choose(0);
+      fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ journeyId: 42, legs: [] }) });
+      fireEvent.click(saveButton());
+      await waitFor(() => expect(onCreated).toHaveBeenCalled());
+      expect(keys()).toHaveLength(2);
+      expect(new Set(keys()).size).toBe(1);
+    });
+
+    it('keeps the key for the same route found by another search', async () => {
+      const { fetchMock, answer, keys } = await saveThenLeave();
+      answer('lost');
+      await screen.findByRole('alert', { name: TUBE_NAME });
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(JSON.parse(JSON.stringify(twoRoutes)) as TripPlanResponse),
+      });
+      fireEvent.click(screen.getByText('Find routes'));
+      // A new search clears it.
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await waitFor(() => expect(document.querySelectorAll('[data-plan-entry]')).toHaveLength(2));
+      choose(0);
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      fireEvent.click(saveButton());
+      await screen.findByText("Couldn't save this journey. Try again.");
+      expect(keys()).toHaveLength(2);
+      expect(new Set(keys()).size).toBe(1);
+    });
+
+    it('still says so after another search, which may not find the route', async () => {
+      const { fetchMock, answer } = await saveThenLeave();
+      fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(singleSegmentPlan) });
+      fireEvent.click(screen.getByText('Find routes'));
+      await waitFor(() => expect(document.querySelectorAll('[data-plan-entry]')).toHaveLength(1));
+      answer('lost');
+      expect(await screen.findByRole('alert', { name: TUBE_NAME })).toHaveTextContent(
+        "If it isn't there, search for it again to retry.",
+      );
+    });
+
+    it('goes when the route chosen since is saved', async () => {
+      const { fetchMock, answer } = await saveThenLeave();
+      answer('lost');
+      await screen.findByRole('alert', { name: TUBE_NAME });
+      fetchMock.mockReturnValueOnce(new Promise(() => {}));
+      fireEvent.click(saveButton());
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('still asks for a login after a 401', async () => {
+      const { answer } = await saveThenLeave();
+      answer(new Response('', { status: 401 }));
+      expect(await screen.findByText(new RegExp(`^${TUBE_NAME.replace("Couldn't", 'Log in to')}`))).toBeInTheDocument();
+      expect(screen.queryByText(/^Log in to track this journey/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Couldn't/)).not.toBeInTheDocument();
+    });
+
+    it("gives a later refusal's reason as well as the doubt an earlier try left", async () => {
+      const { fetchMock, answer } = await saveThenLeave();
+      choose(0);
+      answer('lost');
+      await screen.findByText("Couldn't save this journey. Try again.");
+      let refuse = (_response: Response) => {};
+      fetchMock.mockReturnValueOnce(new Promise((resolve) => (refuse = resolve)));
+      fireEvent.click(saveButton());
+      choose(1);
+      refuse(new Response("You've reached the maximum.", { status: 400 }));
+      const alert = await screen.findByRole('alert', { name: TUBE_NAME });
+      expect(alert).toHaveTextContent(
+        "You've reached the maximum. An earlier try may have saved it. Check your journeys",
+      );
+    });
+  });
+
+  describe('a retry answered with a journey deleted since', () => {
+    /** A save whose answer is lost, then a retry that succeeds, whose journey
+     * answers `lookup`. */
+    async function retryAfterLost(lookup: Response | Error) {
+      const { fetchMock, onCreated } = await pickOnlyRoute(tubePlan);
+      const saved = { ok: true, json: () => Promise.resolve({ journeyPublicId: 'j_1', legs: [] }) };
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(saved);
+      if (lookup instanceof Error) fetchMock.mockRejectedValueOnce(lookup);
+      else fetchMock.mockResolvedValueOnce(lookup);
+      fireEvent.click(screen.getByRole('button', { name: 'Save this journey' }));
+      await screen.findByText("Couldn't save this journey. Try again.");
+      fireEvent.click(screen.getByRole('button', { name: 'Save this journey' }));
+      await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith('/api/Journeys/j_1'));
+      return { fetchMock, onCreated, saved };
+    }
+
+    it('says so, and saves it again with a new key', async () => {
+      const { fetchMock, onCreated, saved } = await retryAfterLost(new Response('', { status: 404 }));
+      expect(await screen.findByRole('alert', { name: "Couldn't save this journey" })).toHaveTextContent(
+        'It was saved earlier, and that journey has been deleted since. Press "Save this journey" to save it again.',
+      );
+      expect(onCreated).not.toHaveBeenCalled();
+      fetchMock.mockResolvedValueOnce(saved);
+      fireEvent.click(screen.getByRole('button', { name: 'Save this journey' }));
+      await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+      const keys = fetchMock.mock.calls
+        .filter(([url]) => url === '/api/Journeys/itinerary')
+        .map((call) => ((call[1] as RequestInit).headers as Record<string, string>)['Idempotency-Key']);
+      expect(keys[1]).toBe(keys[0]);
+      expect(keys[2]).not.toBe(keys[0]);
+    });
+
+    it.each([
+      ['is there', new Response('{}', { status: 200 })],
+      ["can't be looked up", new TypeError('Failed to fetch')],
+    ])('takes it as saved when the journey %s', async (_name, lookup) => {
+      const { onCreated } = await retryAfterLost(lookup);
+      await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+    });
   });
 
   /** The keys of the saves sent when each press gets the next of `answers`. */

@@ -162,6 +162,81 @@ describe('RepeatJourneyDialog', () => {
     });
   });
 
+  describe('a save that is tried again', () => {
+    const press = async () =>
+      fireEvent.click(await screen.findByRole('button', { name: /^Track this journey, the 07:30/ }));
+    const keys = () =>
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(([url]) => url === '/api/Journeys/itinerary')
+        .map(([, init]) => (init?.headers as Record<string, string>)['Idempotency-Key']);
+    const created = () => respond(201, { journeyId: 42, journeyPublicId: testPublicId(42) });
+
+    it('keeps its key after a lost answer, so it is not saved twice', async () => {
+      vi.mocked(fetch)
+        .mockReturnValueOnce(respond(200, repeat()))
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockReturnValueOnce(created())
+        .mockReturnValueOnce(respond(200, {}));
+      open();
+      await press();
+      await screen.findByText("Couldn't track this journey. Try again.");
+      await press();
+      await waitFor(() => expect(pushMock).toHaveBeenCalledWith(`/journeys/${testPublicId(42)}`));
+      expect(keys()[0]).toMatch(/\S{8,}/);
+      expect(keys()[1]).toBe(keys()[0]);
+    });
+
+    it("can't look for other trains until the save ends", async () => {
+      let end = (_response: Response) => {};
+      vi.mocked(fetch)
+        .mockReturnValueOnce(respond(200, repeat()))
+        .mockReturnValueOnce(new Promise((resolve) => (end = resolve)));
+      open();
+      await press();
+      const controls = () => [
+        screen.getByLabelText('Date'),
+        screen.getByLabelText('Time'),
+        screen.getByRole('button', { name: 'Find trains' }),
+      ];
+      for (const control of controls()) expect(control).toBeDisabled();
+      end(await respond(400, 'Too many trains.'));
+      await screen.findByText('Too many trains.');
+      for (const control of controls()) expect(control).toBeEnabled();
+    });
+
+    it('has a new key after a refusal', async () => {
+      vi.mocked(fetch)
+        .mockReturnValueOnce(respond(200, repeat()))
+        .mockReturnValueOnce(respond(400, 'Too many trains.'))
+        .mockReturnValueOnce(created());
+      open();
+      await press();
+      await screen.findByText('Too many trains.');
+      await press();
+      await waitFor(() => expect(pushMock).toHaveBeenCalledOnce());
+      expect(keys()[1]).not.toBe(keys()[0]);
+    });
+
+    it('says when the journey it made has been deleted, and can make a new one', async () => {
+      vi.mocked(fetch)
+        .mockReturnValueOnce(respond(200, repeat()))
+        .mockReturnValueOnce(respond(503, ''))
+        .mockReturnValueOnce(created())
+        .mockReturnValueOnce(respond(404, 'no journey with that id'))
+        .mockReturnValueOnce(created());
+      open();
+      await press();
+      await screen.findByText("Couldn't track this journey. Try again.");
+      await press();
+      await screen.findByText(/^It was saved earlier, and that journey has been deleted since\./);
+      expect(pushMock).not.toHaveBeenCalled();
+      await press();
+      await waitFor(() => expect(pushMock).toHaveBeenCalledOnce());
+      expect(keys()[2]).not.toBe(keys()[0]);
+    });
+  });
+
   it('moves this journey, previewing the plan as it stands', async () => {
     vi.mocked(fetch)
       .mockReturnValueOnce(respond(200, repeat()))

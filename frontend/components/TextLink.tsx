@@ -38,7 +38,8 @@ import { ExternalLinkIcon } from './ExternalLinkIcon';
  *
  * `tone="inherit"` is for credit and licence links sitting inside dimmed
  * or otherwise coloured text (the in-place data credits, `/attribution`'s
- * licence statements): the link takes its parent's colour and font instead
+ * licence statements), and for a link in a coloured alert, where the grape
+ * has too little contrast: the link takes its parent's colour and font instead
  * of the anchor grape, and relies on `underline="always"` alone as its cue.
  * Everywhere else, leave the default `'anchor'`. docs/style-guide.md
  * ("TextLink") records the rule.

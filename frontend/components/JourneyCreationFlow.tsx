@@ -161,6 +161,10 @@ export function JourneyCreationFlow({
   const [journeyLoadError, setJourneyLoadError] = useState(false);
   const [entryMode, setEntryMode] = useState<JourneyEntryMode>(untrackedOrigin ? 'untracked' : initialEntryMode);
   const entryModeLabelId = useId();
+  const entryModeBusyId = useId();
+  // A form that is saving stays: switching away would lose its failure, and
+  // with it the news that nothing (or perhaps something) was saved.
+  const [saving, setSaving] = useState(false);
 
   // Usage counts (DS-190): which way in is shown, on arrival and on each
   // switch, until the journey's first leg exists.
@@ -234,8 +238,10 @@ export function JourneyCreationFlow({
           className="ds-entry-mode-control"
           maw={FORM_CONTENT_WIDTH}
           aria-labelledby={entryModeLabelId}
+          aria-describedby={saving ? entryModeBusyId : undefined}
           value={entryMode}
           onChange={(value) => changeEntryMode(value)}
+          disabled={saving}
           withItemsBorders={false}
           data={[
             // The default first (`DEFAULT_JOURNEY_ENTRY_MODE`).
@@ -246,6 +252,7 @@ export function JourneyCreationFlow({
             { label: 'Tube, bus or walk', value: 'untracked' },
           ]}
         />
+        {saving && <VisuallyHidden id={entryModeBusyId}>You can switch once the save has finished.</VisuallyHidden>}
         {/* Same `VisuallyHidden`/`aria-live="polite"` swap announcement as
             `TrackTrainForm.tsx`'s own mode toggle -- sighted users see the
             whole form change, screen-reader users otherwise get nothing
@@ -260,6 +267,7 @@ export function JourneyCreationFlow({
         {entryMode === 'known' && (
           <TrackTrainForm
             onCreated={(result) => handleCreated(result, FIRST_LEG_NOTICE)}
+            onSavingChange={setSaving}
             routeShortcuts={routeShortcuts}
             {...(knownRouteMode === undefined ? {} : { initialMode: knownRouteMode })}
           />
@@ -267,6 +275,7 @@ export function JourneyCreationFlow({
         {entryMode === 'plan' && (
           <PlanTripFlow
             onCreated={(result, sent) => handleCreated(result, plannedNotice(result, sent))}
+            onSavingChange={setSaving}
             initialOriginCrs={planOrigin}
             initialQuery={planQuery}
             searchDates={planSearchDates}
@@ -278,6 +287,7 @@ export function JourneyCreationFlow({
         {entryMode === 'untracked' && (
           <UntrackedLegStartForm
             onCreated={(result) => handleCreated(result, UNTRACKED_LEG_NOTICE)}
+            onSavingChange={setSaving}
             origin={untrackedOrigin}
           />
         )}

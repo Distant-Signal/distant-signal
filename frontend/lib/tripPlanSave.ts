@@ -1,4 +1,5 @@
 import type { Dayjs } from 'dayjs';
+import { departureTimes } from './departureSummary';
 import { timetableInstant } from './londonWallClock';
 import { isCrossStationTransfer, transferLegMode, transferLineName, withStationWalks } from './displayLabels';
 import { isTiplocCode } from './stationLabel';
@@ -239,6 +240,26 @@ export function saveRefusal(itineraries: TripPlanItinerary[]): string | null {
   return untimedRide
     ? 'This route has no set times, so it can\'t be saved from a plan. Add it under "Tube, bus or walk" instead.'
     : 'This route has no train, Tube, DLR or tram, so it can\'t be saved from a plan. Add it under "Tube, bus or walk" instead.';
+}
+
+/** A chosen route by its first ride with a time, whatever comes before it (a
+ * walk, a Tube link) and whichever part of the trip it is in, and when the
+ * whole trip arrives, as two routes can start on the same train: "the 10:15
+ * from London Euston, arriving 12:05". A station with no known name is left
+ * out. Every route that can be saved has such a ride ([`saveRefusal`]). */
+export function chosenRouteName(
+  itineraries: TripPlanItinerary[],
+  nameFor: (code: string) => string | undefined,
+): string {
+  const [part] = itineraries;
+  const legs = itineraries.flatMap((itinerary) => itinerary.legs);
+  const first = legs.find((leg) => leg.kind !== 'transfer');
+  if (!part || !first) return 'the route';
+  const time = (first.kind === 'train' && first.publicDeparture) || first.scheduledDeparture;
+  const from =
+    first.kind === 'transit' ? first.originStop.name : first.originCrs ? nameFor(first.originCrs) : undefined;
+  const { arrives } = departureTimes({ ...part, legs });
+  return `the ${time.slice(0, 5)}${from ? ` from ${from}` : ''}${arrives ? `, arriving ${arrives}` : ''}`;
 }
 
 /** A ride by its line and where it starts: "Victoria line from King's Cross

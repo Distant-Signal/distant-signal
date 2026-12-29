@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, Button, Group, Loader, Modal, Stack, Text, Title } from '@mantine/core';
 import { TimeInput } from '@mantine/dates';
@@ -12,6 +12,7 @@ import { PICKER_DATE_FORMAT } from '@/lib/dateFormat';
 import { describeFailure, failureFromResponse } from '@/lib/failure';
 import { repeatPath, repeatReasonText, unsupportedText, type RepeatMode } from '@/lib/journeyRepeat';
 import { londonToday } from '@/lib/londonWallClock';
+import { DELETED_SINCE, journeyIsGone, newSaveKey, savedNothing, type SaveKey } from '@/lib/saveAttempt';
 import { planOptionLegBodies, summarisePlanOption } from '@/lib/regularPlan';
 import type { ItineraryRequest, JourneyRepeat, MoveJourneyRequest, RegularPlanOption } from '@/lib/types';
 
@@ -76,6 +77,8 @@ export function RepeatJourneyDialog({
   const [saving, setSaving] = useState<number | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveLogin, setSaveLogin] = useState(false);
+  // Tracking again: each save's key, by the body it sends.
+  const saveKeys = useRef(new Map<string, SaveKey>());
 
   const plan = useCallback(
     async (askDate: string | null, askTime: string | null) => {
@@ -113,19 +116,26 @@ export function RepeatJourneyDialog({
     setSaveError(null);
     setSaveLogin(false);
     const legs = planOptionLegBodies(option);
+    const body = JSON.stringify((customName ? { customName, legs } : { legs }) satisfies ItineraryRequest);
+    const attempt = saveKeys.current.get(body) ?? newSaveKey();
+    saveKeys.current.set(body, attempt);
+    const retried = attempt.mayBeSaved;
+    // Until an answer says otherwise.
+    attempt.mayBeSaved = true;
     try {
       const response =
         mode === 'repeat'
           ? await fetch('/api/Journeys/itinerary', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify((customName ? { customName, legs } : { legs }) satisfies ItineraryRequest),
+              headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.key },
+              body,
             })
           : await fetch(`/api/Journeys/${journeyId}/move`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ legs } satisfies MoveJourneyRequest),
             });
+      if (!retried && savedNothing(response.status)) saveKeys.current.delete(body);
       if (response.status === 401) {
         setSaveLogin(true);
         setSaving(null);
@@ -137,8 +147,14 @@ export function RepeatJourneyDialog({
         return;
       }
       if (mode === 'repeat') {
-        const body = (await response.json()) as { journeyPublicId: string };
-        router.push(`/journeys/${body.journeyPublicId}`);
+        const saved = (await response.json()) as { journeyPublicId: string };
+        saveKeys.current.delete(body);
+        if (retried && (await journeyIsGone(saved.journeyPublicId))) {
+          setSaveError(`${DELETED_SINCE} Press "${copy.action}" to save it again.`);
+          setSaving(null);
+          return;
+        }
+        router.push(`/journeys/${saved.journeyPublicId}`);
       } else {
         setSaving(null);
         onClose();
@@ -151,6 +167,8 @@ export function RepeatJourneyDialog({
   }
 
   const loadedPlan = loaded.state === 'loaded' ? loaded.plan : null;
+  // Nor during a save: its error would show beside trains it isn't about.
+  const searchDisabled = loaded.state === 'loading' || saving !== null;
   const options = loadedPlan?.choice ? [loadedPlan.choice, ...loadedPlan.alternatives] : [];
 
   return (
@@ -165,15 +183,15 @@ export function RepeatJourneyDialog({
                 value={date}
                 onChange={setDate}
                 minDate={londonToday()}
-                disabled={loaded.state === 'loading'}
+                disabled={searchDisabled}
               />
               <TimeInput
                 label="Time"
                 value={time}
                 onChange={(event) => setTime(event.currentTarget.value)}
-                disabled={loaded.state === 'loading'}
+                disabled={searchDisabled}
               />
-              <Button variant="default" onClick={() => void plan(date, time)} disabled={loaded.state === 'loading'}>
+              <Button variant="default" onClick={() => void plan(date, time)} disabled={searchDisabled}>
                 Find trains
               </Button>
             </Group>

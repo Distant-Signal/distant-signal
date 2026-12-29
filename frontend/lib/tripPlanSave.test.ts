@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { itineraryLegsForSaving, saveRefusal, timetableNotSavedNote, transferAsUntracked } from './tripPlanSave';
+import {
+  chosenRouteName,
+  itineraryLegsForSaving,
+  saveRefusal,
+  timetableNotSavedNote,
+  transferAsUntracked,
+} from './tripPlanSave';
 import { trainLegsForTracking } from './tripPlan';
 import type { ItineraryLegBody } from './tripPlanSave';
 import type { ItineraryResponse, TripPlanItinerary, TripPlanLeg } from './types';
@@ -866,6 +872,47 @@ describe('saveRefusal', () => {
 
   it('takes the parts of a trip together', () => {
     expect(saveRefusal([itinerary([transfer('WALK', 'EUS', 'KGX', 12)]), TUBE_ONLY])).toBeNull();
+  });
+});
+
+describe('chosenRouteName', () => {
+  const names = (code: string) => ({ EUS: 'London Euston', MKC: 'Milton Keynes Central' })[code];
+  const toMkc = train('T1', 'EUS', 'MKC', '10:15:00', '10:45:00');
+  const walk = transfer('WALK', 'KGX', 'EUS', 12);
+
+  it.each([
+    ['a train', [[toMkc]], 'the 10:15 from London Euston, arriving 10:45'],
+    ['a walk first', [[walk, toMkc]], 'the 10:15 from London Euston, arriving 10:45'],
+    ['a walk last', [[toMkc, transfer('WALK', 'MKC', 'WOK', 12)]], 'the 10:15 from London Euston, arriving 10:57'],
+    [
+      'a stop to call at, its first part only a walk',
+      [[walk], [toMkc]],
+      'the 10:15 from London Euston, arriving 10:45',
+    ],
+    ['a Tube trip', [[WALK_TO_TUBE, TUBE_LEG]], `the 08:14 from ${TUBE_LEG.originStop.name}, arriving 08:22`],
+    ['a station with no name yet', [[train('T1', 'WOK', 'EUS', '10:15:00', '10:45:00')]], 'the 10:15, arriving 10:45'],
+  ])('names %s', (_name, parts, expected) => {
+    expect(
+      chosenRouteName(
+        parts.map((legs) => itinerary(legs)),
+        names,
+      ),
+    ).toBe(expected);
+  });
+
+  it('uses the public time, as the cards do', () => {
+    const working = {
+      trainUid: 'T1',
+      serviceDate: '2026-10-21',
+      originCrs: 'EUS',
+      destinationCrs: 'MKC',
+      scheduledDeparture: '10:15:30',
+      scheduledArrival: '10:45:00',
+      publicDeparture: '10:14:00',
+    };
+    expect(chosenRouteName([itinerary([plannedTrainLeg(working)])], names)).toBe(
+      'the 10:14 from London Euston, arriving 10:45',
+    );
   });
 });
 

@@ -2,7 +2,7 @@
 
 import { RouteShortcutPicker } from './RouteShortcutPicker';
 import { NO_ROUTE_SHORTCUTS, type RouteShortcuts } from '@/lib/routeShortcuts';
-import { useId, useState, type SubmitEvent } from 'react';
+import { useEffect, useId, useState, type SubmitEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, Button, Group, SegmentedControl, SimpleGrid, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { DateTimePicker, DatePickerInput } from '@/components/LazyDateFields';
@@ -81,6 +81,7 @@ export function TrackTrainForm({
   initialArriveAfter = '',
   initialArriveBefore = '',
   onCreated,
+  onSavingChange,
   routeShortcuts = NO_ROUTE_SHORTCUTS,
 }: {
   initialOrigin?: string | undefined;
@@ -127,6 +128,9 @@ export function TrackTrainForm({
    * behaviour -- the redirect fires unconditionally, same as before this
    * prop existed. */
   onCreated?: (result: CreateJourneyResponse) => void;
+  /** A save started or ended. Unmounted during one, this would lose its
+   * failure. */
+  onSavingChange?: ((saving: boolean) => void) | undefined;
   /** The visitor's saved and recent routes: picking one fills Origin and
    * Destination. */
   routeShortcuts?: RouteShortcuts | undefined;
@@ -168,6 +172,10 @@ export function TrackTrainForm({
   const [platform, setPlatform] = useState<string | null>(null);
   const [plannedPlatform, setPlannedPlatform] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  useEffect(() => {
+    onSavingChange?.(submitting);
+    return () => onSavingChange?.(false);
+  }, [submitting, onSavingChange]);
   const needsLoginState = useNeedsLogin();
   const [fieldError, setFieldError] = useState<string | null>(null);
   const { groups } = useGroupSummaries();
