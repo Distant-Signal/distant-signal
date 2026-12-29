@@ -61,7 +61,7 @@ describe('PlanTripForm advanced options', () => {
     for (const label of ['Pass through (in order)', 'Avoid completely', "Don't stop at", "Don't change at"]) {
       expect(screen.getByRole('combobox', { name: label })).toBeInTheDocument();
     }
-    expect(screen.getByLabelText(/Most changes/)).toHaveValue('');
+    expect(screen.getByLabelText(/Most changes between trains/)).toHaveValue('');
     expect(screen.getByText(/whether or not the train stops there/)).toBeInTheDocument();
     expect(screen.queryByText(/Stations only/)).not.toBeInTheDocument();
   });
@@ -72,7 +72,7 @@ describe('PlanTripForm advanced options', () => {
     );
     expect(screen.getByRole('button', { name: 'Advanced options (3 set)' })).toHaveAttribute('aria-expanded', 'false');
     // Restored codes get their names looked up.
-    expect(await screen.findByText('Pass through Crewe · Avoid BHM · Max 1 change')).toBeInTheDocument();
+    expect(await screen.findByText('Pass through Crewe · Avoid BHM · Max 1 train change')).toBeInTheDocument();
   });
 
   it('adds, reorders and removes vias, with labelled buttons', async () => {
@@ -146,7 +146,7 @@ describe('PlanTripForm advanced options', () => {
     addTyped('Avoid completely', 'BHM');
     addTyped("Don't stop at", 'CRE');
     addTyped("Don't change at", 'WVH');
-    fireEvent.change(screen.getByLabelText(/Most changes/), { target: { value: '0' } });
+    fireEvent.change(screen.getByLabelText(/Most changes between trains/), { target: { value: '0' } });
     fireEvent.click(screen.getByRole('button', { name: 'Find routes' }));
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -164,11 +164,11 @@ describe('PlanTripForm advanced options', () => {
     renderWithMantine(<PlanTripForm onSubmit={onSubmit} />);
     fillEnds();
     await openAdvanced();
-    const control = screen.getByLabelText(/Most changes/);
+    const control = screen.getByLabelText(/Most changes between trains/);
     const options = within(control).getAllByRole('option');
     expect(options.map((option) => option.textContent)).toEqual([
       'Default (4)',
-      '0 (direct trains only)',
+      '0 (no train changes)',
       ...Array.from({ length: 12 }, (_, n) => String(n + 1)),
     ]);
     fireEvent.change(control, { target: { value: '12' } });
@@ -180,7 +180,7 @@ describe('PlanTripForm advanced options', () => {
     renderWithMantine(<PlanTripForm onSubmit={vi.fn()} />);
     await openAdvanced();
     const labels = () =>
-      within(screen.getByLabelText(/Most changes/))
+      within(screen.getByLabelText(/Most changes between trains/))
         .getAllByRole('option')
         .map((option) => option.textContent);
     // Fastest never limits changes: the default is only the warning threshold.

@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { planDayPhrase, planOptionLegBodies, showsSuggestion } from './regularPlan';
+import {
+  planDayPhrase,
+  planOptionDetail,
+  planOptionLegBodies,
+  showsSuggestion,
+  summarisePlanOption,
+} from './regularPlan';
 
 describe('planDayPhrase', () => {
   it('says today, tomorrow or the date', () => {
@@ -59,5 +65,38 @@ describe('planOptionLegBodies', () => {
     expect(body({ originCrs: 'WOK', destinationCrs: null })).toEqual([
       { trainUid: 'W00001', serviceDate: '2026-11-10', originCrs: 'WOK' },
     ]);
+  });
+});
+
+describe('planOptionDetail', () => {
+  it('counts a Tube ride the api leaves out, but no walk', () => {
+    const times = { departure: '2026-11-10T08:00:00Z', arrival: '2026-11-10T09:00:00Z' };
+    const train = {
+      kind: 'train' as const,
+      ...times,
+      trainUid: 'W00001',
+      serviceDate: '2026-11-10',
+      originCrs: 'WOK',
+      originName: 'Woking',
+      destinationCrs: 'WAT',
+      destinationName: 'London Waterloo',
+      operator: null,
+      operatorName: null,
+    };
+    const onward = (transitMode: 'tube' | 'walk') => ({
+      kind: 'untracked' as const,
+      transitMode,
+      originName: 'London Waterloo',
+      destinationName: 'London Bridge',
+      lineName: null,
+      originStopId: null,
+      destinationStopId: null,
+      plannedDeparture: times.arrival,
+      plannedArrival: times.arrival,
+    });
+    const detail = (transitMode: 'tube' | 'walk') =>
+      planOptionDetail(summarisePlanOption({ ...times, changeCount: 0, legs: [train, onward(transitMode)] }));
+    expect(detail('tube')).toBe('Arrives 09:00, 1 change');
+    expect(detail('walk')).toBe('Arrives 09:00');
   });
 });

@@ -12,6 +12,7 @@ import {
   liveArrivalNote,
   isTooLargeSearchError,
   noResultHint,
+  noResultMessage,
   trainLegsForTracking,
   tripPlanStopNames,
   TripPlanError,
@@ -273,7 +274,7 @@ describe('Compare options labels (DS-196)', () => {
   it('says what each label is', () => {
     expect(optionLabelText({ kind: 'fastest' }, nameOf)).toBe('Fastest');
     expect(optionLabelText({ kind: 'leavesLatest' }, nameOf)).toBe('Leaves latest');
-    expect(optionLabelText({ kind: 'fewestChanges' }, nameOf)).toBe('Fewest changes');
+    expect(optionLabelText({ kind: 'fewestChanges' }, nameOf)).toBe('Fewest train changes');
     expect(optionLabelText({ kind: 'alternative', viaCrs: 'MYB' }, nameOf)).toBe('Via London Marylebone');
     expect(optionLabelText({ kind: 'alternative', viaCrs: null }, nameOf)).toBe('Other route');
   });
@@ -561,7 +562,9 @@ describe('advanced options', () => {
     expect(noResultHint({ constraint: 'via', values: ['STA'], message: '' }, name)).toContain(
       'Try removing Stafford from "Pass through"',
     );
-    expect(noResultHint({ constraint: 'maxChanges', values: [], message: '' }, name)).toContain('Allow more changes');
+    expect(noResultHint({ constraint: 'maxChanges', values: [], message: '' }, name)).toContain(
+      'Allow more train changes',
+    );
     expect(noResultHint({ constraint: 'avoidStop', values: ['STA'], message: '' }, name)).toBe(
       `Try removing Stafford from "Don't stop at".`,
     );
@@ -846,5 +849,21 @@ describe('liveArrivalNote', () => {
     expect(liveArrivalNote(leg({ live: { ...live, delayMinutes: null, arrivalDelayMinutes: 0 } }))).toBeNull();
     expect(liveArrivalNote(leg({ live: { ...live, cancelled: true, status: 'Cancelled' } }))).toBeNull();
     expect(liveArrivalNote(leg({ live: { ...live, arrivalDelayMinutes: null } }))).toBeNull();
+  });
+});
+
+describe('noResultMessage', () => {
+  const capped = { constraint: 'maxChanges' as const, values: [], message: 'From the api.' };
+
+  it.each([
+    [0, 'Every route found for this time needs a train change.'],
+    [1, 'Every route found for this time needs more than 1 train change.'],
+    [2, 'Every route found for this time needs more than 2 train changes.'],
+  ])('words a cap of %i', (cap, sentence) => {
+    expect(noResultMessage(capped, cap)).toBe(sentence);
+  });
+
+  it("keeps the api's message for the rest", () => {
+    expect(noResultMessage({ ...capped, constraint: 'noRoute' }, 0)).toBe('From the api.');
   });
 });

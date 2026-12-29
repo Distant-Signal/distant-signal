@@ -29,10 +29,10 @@ import {
   accessChangeClause,
   accessLegNote,
   accessStopsNote,
-  changesBadge,
   transferLegLabel,
   withStationWalks,
 } from '@/lib/displayLabels';
+import { changesBadge } from '@/lib/departureSummary';
 import { transitServiceModeLabel } from '@/lib/serviceMode';
 import { SCHEDULED_CAPTION } from '@/lib/transitStops';
 import { StateBadge } from './StateBadge';
@@ -346,14 +346,14 @@ export function ItineraryOption({
             </Group>
           )}
           <Text size="sm">{itinerary.totalDurationMinutes} min</Text>
-          {/* Every change, a TfL ride's included (DS-205): "1 change", with
-              "1 Tube change" in its tooltip and for screen readers. */}
+          {/* Every change of vehicle, with what they are ("1 train, 1 Tube
+              train") in its tooltip and for screen readers. */}
           <StateBadge
-            tone={changes.total === 0 ? 'good' : 'neutral'}
-            {...(changes.breakdown !== undefined && { title: changes.breakdown })}
+            tone={changes.single ? 'good' : 'neutral'}
+            {...(changes.vehicles !== undefined && { title: changes.vehicles })}
           >
             {changes.label}
-            {changes.breakdown !== undefined && <VisuallyHidden> ({changes.breakdown})</VisuallyHidden>}
+            {changes.vehicles !== undefined && <VisuallyHidden> ({changes.vehicles})</VisuallyHidden>}
           </StateBadge>
           {itinerary.liveFeasible === false && (
             <Text size="xs" c="red">
@@ -362,7 +362,7 @@ export function ItineraryOption({
           )}
           {itinerary.exceedsRecommendedChanges && (
             <Text size="xs" c="orange">
-              More changes than usually recommended
+              More train changes than usually recommended
             </Text>
           )}
         </Stack>

@@ -38,6 +38,11 @@ function option(uid: string, departs: string, arrives: string): RegularPlanOptio
 }
 
 const usual = option('W00002', '08:12', '08:45');
+const twoTrains = {
+  ...option('W00004', '08:40', '09:10'),
+  changeCount: 1,
+  legs: [...option('W00004', '08:40', '08:50').legs, ...option('W00005', '08:55', '09:10').legs],
+};
 
 function plan(overrides: Partial<RegularPlan> = {}): RegularPlan & { choice: RegularPlanOption } {
   return {
@@ -45,7 +50,7 @@ function plan(overrides: Partial<RegularPlan> = {}): RegularPlan & { choice: Reg
     plannedAt: '2026-11-09T18:00:00Z',
     reason: 'usual',
     choice: usual,
-    alternatives: [option('W00001', '07:50', '08:30'), { ...option('W00004', '08:40', '09:10'), changeCount: 1 }],
+    alternatives: [option('W00001', '07:50', '08:30'), twoTrains],
     acceptedIndex: null,
     ...overrides,
   } as RegularPlan & { choice: RegularPlanOption };

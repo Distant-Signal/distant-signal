@@ -15,6 +15,7 @@ import {
   tripPlanStopNames,
   isTooLargeSearchError,
   noResultHint,
+  noResultMessage,
   trainLegsForTracking,
   TripPlanError,
   type TripPlanQuery,
@@ -590,7 +591,7 @@ export function PlanTripFlow({
           <List size="sm" mt={4}>
             <ListItem>Switch Results to Fastest, which has no such limit.</ListItem>
             <ListItem>Remove some stops to call at, or some &quot;Pass through&quot; stations.</ListItem>
-            <ListItem>Lower &quot;Most changes&quot; in Advanced options.</ListItem>
+            <ListItem>Lower &quot;Most changes between trains&quot; in Advanced options.</ListItem>
           </List>
         </Alert>
       )}
@@ -665,7 +666,9 @@ export function PlanTripFlow({
                 {segment.itineraries.length === 0 && !(list && stillLooking(list)) && (
                   <Alert color="yellow">
                     No route found for {segmentLabel}.
-                    {segment.noResultReason && <Text size="sm">{segment.noResultReason.message}</Text>}
+                    {segment.noResultReason && (
+                      <Text size="sm">{noResultMessage(segment.noResultReason, plan.maxChanges)}</Text>
+                    )}
                     {segment.noResultReason && hintFor(segment.noResultReason) && (
                       <Text size="sm" mt={4}>
                         {hintFor(segment.noResultReason)}
@@ -680,7 +683,7 @@ export function PlanTripFlow({
                 )}
                 {segment.cappedByMaxChanges && (
                   <Text size="xs" c="orange">
-                    A faster route exists with more changes than shown below.
+                    A faster route exists with more train changes than shown below.
                   </Text>
                 )}
                 {segment.itineraries.map((itinerary, itineraryIndex) => (

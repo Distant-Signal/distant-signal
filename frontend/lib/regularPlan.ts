@@ -1,3 +1,4 @@
+import { changesLabel, countLegChanges } from './changeCount';
 import { addCalendarDays, londonToday } from './londonWallClock';
 import { formatDate, formatTime } from './dateFormat';
 import type { ItineraryLegBody } from './tripPlanSave';
@@ -28,7 +29,7 @@ export function summarisePlanOption(option: RegularPlanOption): PlanOptionSummar
     arrives: formatTime(option.arrival),
     from: from ?? 'your station',
     to: to ?? 'your destination',
-    changes: option.changeCount,
+    changes: countLegChanges(option.legs).changes,
   };
 }
 
@@ -39,7 +40,7 @@ export function planOptionTitle(summary: PlanOptionSummary): string {
 
 /** "Arrives 08:45", then ", 1 change" when it has any. */
 export function planOptionDetail(summary: PlanOptionSummary): string {
-  const changes = summary.changes === 0 ? '' : `, ${summary.changes} change${summary.changes === 1 ? '' : 's'}`;
+  const changes = summary.changes === 0 ? '' : `, ${changesLabel(summary.changes)}`;
   return `Arrives ${summary.arrives}${changes}`;
 }
 

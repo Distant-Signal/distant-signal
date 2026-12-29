@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  changesLabel,
   sharedJourneyPreviewCard,
   sharedJourneyPreviewImage,
   sharedJourneySummary,
@@ -50,7 +49,7 @@ describe('sharedJourneySummary', () => {
       // 15:00Z in September is 16:00 in London.
       departure: '16:00',
       legs: '1 leg',
-      changes: 'Direct',
+      changes: 'direct',
       operators: ['LNER'],
     });
   });
@@ -135,13 +134,24 @@ describe('sharedJourneySummary', () => {
   });
 });
 
-describe('changesLabel', () => {
+describe('the changes', () => {
   it.each([
-    [1, 'Direct'],
-    [2, '1 change'],
-    [4, '3 changes'],
-  ])('%i legs is %s', (legs, label) => {
-    expect(changesLabel(legs)).toBe(label);
+    ['walk', '1 change'],
+    ['tube', '2 changes'],
+  ] as const)('between two trains by %s: %s', (transitMode, changes) => {
+    const between = {
+      ...JOURNEY_LEG_DEFAULTS,
+      kind: 'untracked' as const,
+      id: 2,
+      transitMode,
+      originCrs: null,
+      originName: 'York',
+      destinationCrs: null,
+      destinationName: 'York',
+      serviceDate: '2026-09-22',
+      trackedTrainState: null,
+    };
+    expect(sharedJourneySummary([trainLeg(), between, trainLeg({ id: 3 })])).toMatchObject({ legs: '3 legs', changes });
   });
 });
 

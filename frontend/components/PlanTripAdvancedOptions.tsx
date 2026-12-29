@@ -90,7 +90,7 @@ export function advancedOptionErrors(
 }
 
 /** One line saying which advanced options are set, for the collapsed
- * section: e.g. "Pass through STA · Max 1 change · Only Avanti West Coast".
+ * section: e.g. "Pass through STA · Max 1 train change · Only Avanti West Coast".
  * `operatorName` names an operator entry (`lib/plannerOperators.ts`). */
 export function advancedOptionsSummary(
   options: TripPlanAdvancedOptions,
@@ -104,7 +104,7 @@ export function advancedOptionsSummary(
   if (options.avoidStopCrs?.length) parts.push(`Don't stop at ${list(options.avoidStopCrs)}`);
   if (options.avoidChangeCrs?.length) parts.push(`Don't change at ${list(options.avoidChangeCrs)}`);
   if (options.maxChanges !== undefined) {
-    parts.push(`Max ${options.maxChanges} ${options.maxChanges === 1 ? 'change' : 'changes'}`);
+    parts.push(`Max ${options.maxChanges} train ${options.maxChanges === 1 ? 'change' : 'changes'}`);
   }
   const operators = operatorFilterSummary(options.operatorMode, options.operators, operatorName);
   if (operators) parts.push(operators);
@@ -238,7 +238,7 @@ const searchVias = withGroupSuggestions(searchPlannerLocations);
 
 const MAX_CHANGES_VALUES = Array.from({ length: MAX_CHANGES_LIMIT + 1 }, (_, n) => ({
   value: String(n),
-  label: n === 0 ? '0 (direct trains only)' : String(n),
+  label: n === 0 ? '0 (no train changes)' : String(n),
 }));
 
 /** The cap's choices: the API's default for `results` first. */
@@ -351,12 +351,12 @@ export function PlanTripAdvancedOptions({
           results={results}
         />
         <NativeSelect
-          label="Most changes"
-          description={
+          label="Most changes between trains"
+          description={`${
             results === 'options'
               ? 'Compare options never shows a route with more changes than this.'
               : 'Fastest always shows the fastest route, and says if it needs more changes than this. Compare options never exceeds it.'
-          }
+          } Walks and Tube, DLR, tram or metro links between stations don't count. Timetabled trams, buses and ferries do.`}
           data={maxChangesOptions(results)}
           value={options.maxChanges === undefined ? '' : String(options.maxChanges)}
           onChange={(event) => {
