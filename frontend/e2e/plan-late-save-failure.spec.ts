@@ -57,7 +57,7 @@ for (const [width, percent] of [
     const cards = page.locator('[data-plan-entry]');
     // The card's stretched label covers its radio (a clickable card).
     await cards.nth(0).getByRole('radio').check({ force: true });
-    await expect(cards.nth(0).locator('[data-departure-details]')).toContainText('Eastmere Junction');
+    await expect(page.getByText('Eastmere Junction', { exact: false }).first()).toBeVisible();
     await page.getByRole('button', { name: 'Track this journey' }).click();
     const second = cards.nth(1).getByRole('radio');
     await second.check({ force: true });

@@ -2,17 +2,20 @@ import { changesLabel, countChanges } from './changeCount';
 import { isCrossStationTransfer, transferLegMode } from './displayLabels';
 import { isTimetableOnly, serviceModeLabel, transitServiceModeLabel } from './serviceMode';
 import { severityRank } from './severity';
+import { liveArrivalNote } from './tripPlan';
 import type { TripPlanItinerary, TripPlanLeg } from './types';
 
 /* What a departure card says before it is opened: when the whole journey
  * leaves and arrives, how long it takes, where it changes, what it walks or
  * rides besides trains, who runs it and the worst thing known about it. */
 
-type TimedLeg = Exclude<TripPlanLeg, { kind: 'transfer' }>;
+export type TimedLeg = Exclude<TripPlanLeg, { kind: 'transfer' }>;
+type TrainLeg = Extract<TripPlanLeg, { kind: 'train' }>;
+type TrainLive = NonNullable<TrainLeg['live']>;
 
 const MINUTES_PER_DAY = 1440;
 
-function isTimedLeg(leg: TripPlanLeg): leg is TimedLeg {
+export function isTimedLeg(leg: TripPlanLeg): leg is TimedLeg {
   return leg.kind !== 'transfer';
 }
 
@@ -21,7 +24,8 @@ function clockMinutes(time: string): number {
   return hours * 60 + minutes;
 }
 
-function clock(minutes: number): string {
+/** Minutes from a midnight as `HH:MM`, whatever the day. */
+export function clock(minutes: number): string {
   const rest = ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
   return `${String(Math.floor(rest / 60)).padStart(2, '0')}:${String(rest % 60).padStart(2, '0')}`;
 }
@@ -32,7 +36,7 @@ function daysBetween(from: string, to: string): number {
 
 /** A leg's timetabled time, the public one where there is one, in minutes
  * from `date`'s midnight. */
-function timetabled(leg: TimedLeg, end: 'departure' | 'arrival', date: string): number {
+export function timetabled(leg: TimedLeg, end: 'departure' | 'arrival', date: string): number {
   const days = daysBetween(date, leg.serviceDate);
   const publicTime = leg.kind === 'train' ? (end === 'departure' ? leg.publicDeparture : leg.publicArrival) : null;
   const [time, offset] =
@@ -133,20 +137,77 @@ export function durationLabel(minutes: number): string {
 export type JourneyState =
   { kind: 'cancelled' } | { kind: 'broken' } | { kind: 'delayed' } | { kind: 'delay'; minutes: number };
 
+/** Whether a train is late by an unknown time. Its delay is then the last one
+ * reported, from an earlier station, unless it has arrived. */
+function delayNotKnown(live: TrainLive): boolean {
+  return live.status === 'Delayed' && live.arrivalIsActual !== true;
+}
+
+/** Whether live data says that the journey may no longer work: the api does,
+ * or a change comes out as broken ([`changeTimes`]), as the api judges no
+ * train that is hours away. */
+export function mayNotWork(itinerary: TripPlanItinerary, extraChangeMinutes = 0): boolean {
+  return (
+    itinerary.liveFeasible === false ||
+    changeTimes(itinerary, extraChangeMinutes).some(({ time }) => time.kind === 'broken')
+  );
+}
+
 /** The worst thing live data says about the journey's trains, or `null`
  * when it says nothing: a cancelled train, then a change that no longer
- * works, then the most minutes late at any station boarded or left at, then
- * late by an unknown time. "On time" (0) only when every train is known to be. */
-export function journeyState(itinerary: TripPlanItinerary): JourneyState | null {
+ * works, then late by an unknown time, then the most minutes late at any
+ * station boarded or left at. "On time" (0) only when every train is known to
+ * be. */
+export function journeyState(itinerary: TripPlanItinerary, extraChangeMinutes = 0): JourneyState | null {
   const trains = itinerary.legs.flatMap((leg) => (leg.kind === 'train' ? [leg.live ?? null] : []));
   if (trains.some((live) => live?.cancelled)) return { kind: 'cancelled' };
-  if (itinerary.liveFeasible === false) return { kind: 'broken' };
-  const delays = trains.flatMap((live) => [live?.delayMinutes ?? null, live?.arrivalDelayMinutes ?? null]);
-  const worst = Math.max(0, ...delays.map((delay) => delay ?? 0));
+  if (mayNotWork(itinerary, extraChangeMinutes)) return { kind: 'broken' };
+  if (trains.some((live) => live && delayNotKnown(live))) return { kind: 'delayed' };
+  const delays = trains.flatMap((live) => [live?.delayMinutes ?? 0, live?.arrivalDelayMinutes ?? 0]);
+  const worst = Math.max(0, ...delays);
   if (worst > 0) return { kind: 'delay', minutes: worst };
   if (trains.some((live) => live?.status === 'Delayed')) return { kind: 'delayed' };
   const known = trains.length > 0 && trains.every((live) => live !== null && live.delayMinutes !== null);
   return known ? { kind: 'delay', minutes: 0 } : null;
+}
+
+/** When a train leaves by live data: "Expected 11:22, 2 min late", "Left
+ * 11:20, on time" or, late by an unknown time, "Delayed". `null` when nothing
+ * is known, or the train is cancelled. */
+export function liveDepartureNote(leg: TrainLeg): string | null {
+  const live = leg.live;
+  if (!live || live.cancelled) return null;
+  if (live.status === 'Delayed') return 'Delayed';
+  const delay = live.delayMinutes;
+  if (delay === null) return null;
+  const time = clock(timetabled(leg, 'departure', leg.serviceDate) + delay);
+  const lateness = delay > 0 ? `${delay} min late` : delay < 0 ? `${-delay} min early` : 'on time';
+  return `${live.status === 'Departed' ? 'Left' : 'Expected'} ${time}, ${lateness}`;
+}
+
+/** `liveArrivalNote`, but nothing for a train late by an unknown time. */
+export function arrivalNote(leg: TrainLeg): string | null {
+  return leg.live && delayNotKnown(leg.live) ? null : liveArrivalNote(leg);
+}
+
+/** What the card of one train says of when it leaves and arrives, away from
+ * the times: "Expected departure 11:22, 2 min late", "Expected arrival 12:11,
+ * 9 min late". The badge has only the worst delay, so a train that leaves on
+ * time but arrives late says both. */
+export function directTrainNotes(itinerary: TripPlanItinerary, leg: TrainLeg): string[] {
+  const live = leg.live;
+  if (!live || live.cancelled) return [];
+  const arrival = arrivalNote(leg)?.replace(/^Expected /, 'Expected arrival ');
+  const running = live.status === 'Delayed' || Boolean(live.delayMinutes) || Boolean(live.arrivalDelayMinutes);
+  // "May no longer work" takes the delay badge's place.
+  if (!running && !mayNotWork(itinerary)) return [];
+  const departure = liveDepartureNote(leg);
+  const leaves =
+    departure === 'Delayed'
+      ? 'Departure delayed, new time not known'
+      : (departure?.replace(/^Expected /, 'Expected departure ') ??
+        `Booked departure ${clock(timetabled(leg, 'departure', leg.serviceDate))}`);
+  return [leaves, ...(arrival ? [arrival] : [])];
 }
 
 /** The worst disruption reported on a tram or Tube line the journey rides
@@ -161,7 +222,7 @@ export function worstLineSeverity(itinerary: TripPlanItinerary): number | null {
   );
 }
 
-type TransferLeg = Extract<TripPlanLeg, { kind: 'transfer' }>;
+export type TransferLeg = Extract<TripPlanLeg, { kind: 'transfer' }>;
 
 /** A transfer's mode in a word. The feed's `METRO` is whichever of these runs
  * it, and the open legs name the line. */
@@ -184,7 +245,7 @@ function transferWord(leg: TransferLeg): string {
 }
 
 /** A change within one station, which takes the traveller nowhere. */
-function staysPut(leg: TransferLeg): boolean {
+export function staysPut(leg: TransferLeg): boolean {
   if (leg.originCrs !== null && leg.originCrs === leg.destinationCrs) return true;
   return leg.mode.toUpperCase() === 'TRANSFER' && !isCrossStationTransfer(leg);
 }
@@ -196,6 +257,131 @@ function transferPhrase(leg: TransferLeg, end: 'to' | 'from', nameOf: (code: str
   const walkStop = walk && (walk.network === 'tfl' ? walk.stop.name : `${walk.stop.name} tram stop`);
   const place = code ? nameOf(code) : (stop?.name ?? walkStop);
   return place ? `${transferWord(leg)} ${end} ${place}` : transferWord(leg);
+}
+
+/** How long a walk, Tube ride or other transfer takes. The api's `minutes`
+ * for a walk to or from a tram stop hold the time to change trams too. */
+export function moveMinutes(leg: TransferLeg): number {
+  return leg.transitWalk?.walkMinutes ?? leg.minutes;
+}
+
+/** The time between getting off one train or tram and the next one leaving. */
+export type ChangeTime =
+  /** `was` is the timetable's, when a late train has cut it. */
+  | { kind: 'time'; minutes: number; was: number | null }
+  /** Only there because the next train is late too. */
+  | { kind: 'ifNextLate'; minutes: number }
+  /** Live data says there is too little or none. */
+  | { kind: 'broken' }
+  /** The train before is late by an unknown time. */
+  | { kind: 'unknown' }
+  /** Not worth giving: one of the two trains is cancelled, the journey
+   * doesn't get this far as planned, or the two times don't add up. */
+  | { kind: 'none' };
+
+/** How long there is to change from `from` to `to`, by way of `moves`.
+ *
+ * It is never more than live data allows: a late arrival takes its minutes
+ * off. What could still go away isn't counted, so neither an early arrival
+ * nor a late departure adds any, and a change that works only because the
+ * next train is late (`reliesOnLateDeparture`) says so.
+ *
+ * `unexplained` is the api's `liveFeasible: false` for a route on which it
+ * doesn't say what is off. It names a change only on a next train that it has
+ * live data for, so one onto any other, or onto a tram, is off when a late
+ * train has cut its time. Not when plenty is left, whatever the station and
+ * the traveller's `extraChangeMinutes` ask for: the api also answers `false`
+ * for arriving after the time asked for, which breaks no change. */
+export function changeTime(
+  from: TimedLeg,
+  to: TimedLeg,
+  moves: readonly TransferLeg[],
+  unexplained = false,
+  extraChangeMinutes = 0,
+): ChangeTime {
+  const arriving = from.kind === 'train' ? from.live : null;
+  const leaving = to.kind === 'train' ? to.live : null;
+  if (arriving?.cancelled || leaving?.cancelled) return { kind: 'none' };
+  const judged = leaving?.interchangeFeasible ?? null;
+  if (judged === false) return { kind: 'broken' };
+  const planned = timetabled(to, 'departure', from.serviceDate) - timetabled(from, 'arrival', from.serviceDate);
+  const delay = Math.max(0, arriving?.arrivalDelayMinutes ?? arriving?.delayMinutes ?? 0);
+  // The night the clocks go back can have the next train leave "before" this
+  // one arrives.
+  if (planned < 0) return { kind: 'none' };
+  const minutes = planned - delay;
+  const reliance = leaving?.reliesOnLateDeparture;
+  const needed = moves.reduce((sum, leg) => sum + (staysPut(leg) ? 0 : moveMinutes(leg)), 0);
+  const broken = reliance ? minutes + reliance.delayMinutes < 0 : minutes < 0 || (delay > 0 && minutes < needed);
+  if (broken) return { kind: 'broken' };
+  const byRoadOrWater = [from, to].filter((leg) => leg.kind === 'train' && isTimetableOnly(leg)).length;
+  const most = needed + LONGEST_CHANGE + extraChangeMinutes + byRoadOrWater * ROAD_OR_WATER_CHANGE;
+  if (unexplained && judged === null && delay > 0 && minutes <= most) return { kind: 'broken' };
+  if (arriving && delayNotKnown(arriving)) return { kind: 'unknown' };
+  if (reliance) return { kind: 'ifNextLate', minutes: minutes + reliance.delayMinutes };
+  return { kind: 'time', minutes, was: delay > 0 ? planned : null };
+}
+
+/** Each change of the journey, from one timed leg to the next, with the
+ * transfers between them. After a broken change or a cancelled train the
+ * traveller isn't on the trains planned, so a later one has no time.
+ * `extraChangeMinutes` is the answer's `appliedExtraChangeMinutes`. */
+export function changeTimes(
+  itinerary: TripPlanItinerary,
+  extraChangeMinutes = 0,
+): { time: ChangeTime; moves: TransferLeg[] }[] {
+  const { legs } = itinerary;
+  const explained = legs.some(
+    (leg) => leg.kind === 'train' && (leg.live?.cancelled === true || leg.live?.interchangeFeasible === false),
+  );
+  const unexplained = itinerary.liveFeasible === false && !explained;
+  const rides = legs.flatMap((leg, index) => (isTimedLeg(leg) ? [{ leg, index }] : []));
+  let off = false;
+  return rides.slice(0, -1).flatMap(({ leg, index }, ride) => {
+    const next = rides[ride + 1];
+    if (!next) return [];
+    const moves = legs.slice(index + 1, next.index).filter((move): move is TransferLeg => !isTimedLeg(move));
+    const time = changeTime(leg, next.leg, moves, unexplained, extraChangeMinutes);
+    const given: ChangeTime = off && time.kind !== 'broken' ? { kind: 'none' } : time;
+    off ||= time.kind === 'broken' || time.kind === 'none';
+    return [{ time: given, moves }];
+  });
+}
+
+/** A change's time after its place on the closed card: ", 13 min". Nothing
+ * when it isn't known or the change is off: a badge says what is wrong. */
+function changeTimeNote(time: ChangeTime): string {
+  switch (time.kind) {
+    case 'time':
+      return `, ${durationLabel(time.minutes)}`;
+    case 'ifNextLate':
+      return `, ${durationLabel(time.minutes)} if the next train stays late`;
+    case 'broken':
+    case 'unknown':
+    case 'none':
+      return '';
+  }
+}
+
+/** A change's time in the open legs, with what fills it: "43 min to change,
+ * Tube about 17 min". */
+export function changeTimeLabel(time: ChangeTime, moves: readonly TransferLeg[]): string {
+  const ways = moves
+    .filter((leg) => !staysPut(leg))
+    .map((leg) => `, ${transferWord(leg)} about ${durationLabel(moveMinutes(leg))}`)
+    .join('');
+  switch (time.kind) {
+    case 'time':
+      return `${durationLabel(time.minutes)} to change${time.was === null ? '' : ` (was ${durationLabel(time.was)})`}${ways}`;
+    case 'ifNextLate':
+      return `${durationLabel(time.minutes)} to change if the next train stays late${ways}`;
+    case 'broken':
+      return `This change may no longer work${ways}`;
+    case 'none':
+      return `Change here${ways}`;
+    case 'unknown':
+      return `Time to change not known, as the train before is delayed${ways}`;
+  }
 }
 
 /** Whether two names are of one place, one of them maybe without its town:
@@ -284,9 +470,10 @@ export interface RouteNotes {
   /** "Tube to London Euston": how to reach the first train or tram, or the
    * whole route when it has neither. */
   start: string | null;
-  /** "Change at Crewe, London Euston (Tube to London Kings Cross)": where the
-   * traveller leaves one train or tram for the next, and how they get to it
-   * when it goes from somewhere else. */
+  /** "Change at Crewe, 8 min, then London Euston (Tube to London Kings
+   * Cross), 43 min": where the traveller leaves one train or tram for the
+   * next, how they get to it when it goes from somewhere else, and how long
+   * they have ([`changeTimes`]). */
   changes: string | null;
   /** "Tube from London Marylebone": what is left after the last one. */
   end: string | null;
@@ -294,24 +481,33 @@ export interface RouteNotes {
 
 /** Where the journey changes and every walk, Tube ride and other transfer
  * between two places, in a few words. */
-export function routeNotes(itinerary: TripPlanItinerary, nameOf: (code: string) => string): RouteNotes {
+export function routeNotes(
+  itinerary: TripPlanItinerary,
+  nameOf: (code: string) => string,
+  extraChangeMinutes = 0,
+): RouteNotes {
   const { legs } = itinerary;
   const moves = (from: number, to?: number) =>
     legs.slice(from, to).filter((leg): leg is TransferLeg => leg.kind === 'transfer' && !staysPut(leg));
   const rides = legs.flatMap((leg, index) => (isTimedLeg(leg) ? [{ leg, index }] : []));
   const last = rides.at(-1);
+  const times = changeTimes(itinerary, extraChangeMinutes);
   const changes = rides.slice(0, -1).flatMap(({ leg, index }, ride) => {
-    const transfers = moves(index + 1, rides[ride + 1]?.index);
+    const next = rides[ride + 1];
+    if (!next) return [];
+    const transfers = moves(index + 1, next.index);
+    const change = times[ride];
+    const time = change ? changeTimeNote(change.time) : '';
     // A train with no station code ends where the transfer after it starts.
     const code = leg.destinationCrs ?? transfers[0]?.originCrs;
     const place = leg.kind === 'transit' ? leg.destinationStop.name : code && nameOf(code);
-    if (transfers.length === 0) return place ? [place] : [];
+    if (transfers.length === 0) return place ? [`${place}${time}`] : [];
     const ways = transfers.map((transfer) => changePhrase(transfer, nameOf));
-    return [`${place || 'another station'} (${ways.join(', ')})`];
+    return [`${place || 'another station'} (${ways.join(', ')})${time}`];
   });
   return {
     start: sentence(moves(0, rides[0]?.index).map((leg) => transferPhrase(leg, 'to', nameOf))),
-    changes: changes.length > 0 ? `Change at ${changes.join(', ')}` : null,
+    changes: changes.length > 0 ? `Change at ${changes.join(', then ')}` : null,
     end: last ? sentence(moves(last.index + 1).map((leg) => transferPhrase(leg, 'from', nameOf))) : null,
   };
 }

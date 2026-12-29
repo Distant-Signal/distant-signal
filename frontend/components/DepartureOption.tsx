@@ -3,9 +3,11 @@ import { Box, Button, Group, Radio, Text, VisuallyHidden } from '@mantine/core';
 import {
   changesBadge,
   departureTimes,
+  directTrainNotes,
   durationLabel,
   journeyOperators,
   journeyState,
+  mayNotWork,
   otherModes,
   routeNotes,
   worstLineSeverity,
@@ -17,7 +19,9 @@ import { saveRefusal } from '@/lib/tripPlanSave';
 import type { TripPlanItinerary } from '@/lib/types';
 import { ClickableCard, selectableCardRadioProps, StaticCard } from './ClickableCard';
 import { DelayBadge } from './DelayBadge';
-import { ItineraryLegs, type ItineraryLegsProps } from './ItineraryOption';
+import type { ItineraryLegsProps } from './ItineraryOption';
+import { LegPlatform } from './LegPlatform';
+import { ReasonNote, RouteLegs, ViaPasses } from './RouteLegs';
 import { StateBadge } from './StateBadge';
 import { ServiceModeBadge } from './ServiceModeBadge';
 import { StatusBadge } from './StatusBadge';
@@ -66,10 +70,11 @@ function ChangesBadge({ itinerary }: { itinerary: TripPlanItinerary }) {
 }
 
 /** One departure of a plain search on /plan: a summary to compare (times,
- * duration, changes, anything wrong), which is the radio's label, and the
- * legs behind "Details". Choosing a card opens it, so the visitor sees what
- * they are about to track; nothing closes on its own, which would move the
- * cards under the pointer. */
+ * duration, changes, anything wrong), which is the radio's label. One train
+ * from end to end says the rest under it. Any other route has its legs behind
+ * "Details": choosing the card opens them, so the visitor sees what they are
+ * about to track; nothing closes on its own, which would move the cards under
+ * the pointer. */
 export function DepartureOption({
   selected,
   onSelect,
@@ -92,13 +97,18 @@ export function DepartureOption({
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const detailsId = useId();
+  const factsId = useId();
   const { itinerary, stationNames, operatorName } = legs;
+  const only = itinerary.legs.length === 1 ? itinerary.legs[0] : undefined;
+  const train = only?.kind === 'train' ? only : undefined;
+  const trainNotes = train ? directTrainNotes(itinerary, train) : [];
+  const hasFacts = Boolean(train && (trainNotes.length > 0 || train.live?.reason?.trim() || legs.viaPasses?.length));
   const refusal = saveRefusal([itinerary]);
   const canChoose = refusal === null;
   const times = departureTimes(itinerary, setOff, extraChangeMinutes);
-  const state = journeyState(itinerary);
+  const state = journeyState(itinerary, extraChangeMinutes);
   const lineSeverity = worstLineSeverity(itinerary);
-  const route = routeNotes(itinerary, (code) => stationNames?.get(code) ?? code);
+  const route = routeNotes(itinerary, (code) => stationNames?.get(code) ?? code, extraChangeMinutes);
   const operators = operatorName ? journeyOperators(itinerary, operatorName) : [];
   // In the order they happen.
   const notes = [
@@ -136,6 +146,7 @@ export function DepartureOption({
           onSelect();
         }}
         disabled={!canChoose}
+        {...(hasFacts && { 'aria-describedby': factsId })}
         label={
           <Box className={classes.summary} data-departure-summary>
             <Text fw={600} className={classes.times}>
@@ -151,10 +162,15 @@ export function DepartureOption({
               {state && <JourneyStateBadge state={state} />}
               {lineSeverity !== null && <StatusBadge severity={lineSeverity} />}
             </Group>
-            {notes.length > 0 && (
-              <Text size="sm" c="dimmed" className={classes.notes}>
-                {notes.join(' · ')}
-              </Text>
+            {(notes.length > 0 || train) && (
+              <Group gap="2px var(--mantine-spacing-xs)" className={`${classes.notes} ds-wrap-badges`}>
+                {notes.length > 0 && (
+                  <Text size="sm" c="dimmed" component="span">
+                    {notes.join(' · ')}
+                  </Text>
+                )}
+                {train && <LegPlatform leg={train} end="departure" />}
+              </Group>
             )}
           </Box>
         }
@@ -170,43 +186,59 @@ export function DepartureOption({
             {refusal}
           </Text>
         )}
-        <Button
-          variant="subtle"
-          size="compact-sm"
-          mt={4}
-          className={`collapsedLegs__toggle ${classes.toggle}`}
-          aria-expanded={open}
-          aria-controls={detailsId}
-          onClick={() => setOpen(!open)}
-          leftSection={
-            <svg
-              className="collapsedLegs__chevron"
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-              focusable="false"
+        {train ? (
+          hasFacts && (
+            <Box id={factsId} mt={4} data-departure-facts>
+              {trainNotes.map((note) => (
+                <Text key={note} size="xs" c="dimmed">
+                  {note}
+                </Text>
+              ))}
+              <ReasonNote reason={train.live?.reason} />
+              <ViaPasses {...legs} />
+            </Box>
+          )
+        ) : (
+          <>
+            <Button
+              variant="subtle"
+              size="compact-sm"
+              mt={4}
+              className={`collapsedLegs__toggle ${classes.toggle}`}
+              aria-expanded={open}
+              aria-controls={detailsId}
+              onClick={() => setOpen(!open)}
+              leftSection={
+                <svg
+                  className="collapsedLegs__chevron"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M4 6l4 4 4-4" />
+                </svg>
+              }
             >
-              <path d="M4 6l4 4 4-4" />
-            </svg>
-          }
-        >
-          Details
-          <VisuallyHidden> of {detailsOf}</VisuallyHidden>
-        </Button>
-        <Box id={detailsId} hidden={!open} mt="xs" data-departure-details>
-          {itinerary.liveFeasible === false && (
-            <Text size="xs" c="red" mb={4}>
-              Live data says this route may no longer work
-            </Text>
-          )}
-          <ItineraryLegs {...legs} />
-        </Box>
+              Details
+              <VisuallyHidden> of {detailsOf}</VisuallyHidden>
+            </Button>
+            <Box id={detailsId} hidden={!open} mt="xs" data-departure-details>
+              {mayNotWork(itinerary, extraChangeMinutes) && (
+                <Text size="xs" c="var(--mantine-color-red-light-color)" mb="xs">
+                  Live data says this route may no longer work
+                </Text>
+              )}
+              <RouteLegs {...legs} extraChangeMinutes={extraChangeMinutes} />
+            </Box>
+          </>
+        )}
       </Box>
     </>
   );

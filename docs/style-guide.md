@@ -944,15 +944,15 @@ of both (`lib/tripPlanPaging.ts`). Each is a `DepartureOption`, a selectable
 
 - **Closed, it compares.** "09:17 to 10:59" (600), "1 h 42 min", then badges:
   "Direct" (green) or "1 change" (gray), the worst thing live data says
-  ("Cancelled", "May no longer work", "12 min late", "Delayed", "On time";
+  ("Cancelled", "May no longer work", "Delayed", "12 min late", "On time";
   nothing when nothing is known), and a tram or Tube line's `StatusBadge`.
   A bus, ferry, tram or Tube ride has its `ServiceModeBadge` here too, so a
   rail replacement bus never passes for a train.
-  Under them, dimmed, in the order they happen: "Change at Crewe · Avanti West
-  Coast". Every walk, Tube ride or other transfer between two places is named
+  Under them, dimmed, in the order they happen: "Change at Crewe, 8 min ·
+  Avanti West Coast". Every walk, Tube ride or other transfer between two places is named
   there, by its mode and place: "Walk to London Kings Cross · Board at 08:14"
   at the start (the time on the card is then when to set off), "Change at London
-  Euston (Tube to London Kings Cross)" between trains, "Tube from London
+  Euston (Tube to London Kings Cross), 43 min" between trains, "Tube from London
   Marylebone" at the end. Between a station and a tram stop of the same name it
   is "(walk)" alone. The line and minutes are in the legs. The badge
   counts every change from one vehicle to another, a Tube or DLR ride's
@@ -966,10 +966,39 @@ of both (`lib/tripPlanPaging.ts`). Each is a `DepartureOption`, a selectable
   the timetable's and the badge says the delay, as on a leg. From `sm` up
   the times, durations and badges are columns, so they line up down the list.
   Compare options writes its durations the same way (`durationLabel`).
-- **"Details" opens the legs** (`ItineraryLegs`, as Compare options shows
-  them). A card starts open when it is the only one, and opens when chosen.
-  Nothing closes by itself. The button's hidden words name the card ("of the
-  09:17 to 10:59, Avanti West Coast"), as two can share their times.
+- **One train from end to end has no "Details"**: its card says it all. Its
+  platform (`LegPlatform`, a `PlatformBadge`) follows its operator, and under
+  that, dimmed, are "Expected departure 07:31, 2 min late" and "Expected arrival
+  08:38, 9 min late", the reason and any "Pass through" station. The badge has
+  only the worst delay, so when the train leaves is always said beside it, on time
+  too. Those describe the radio (`aria-describedby`) and
+  stay out of its name. A lone Tube, tram or walk keeps its "Details".
+- **"Details" opens the legs** (`RouteLegs`, an ordered list; Compare options
+  keeps `ItineraryLegs`). Each ride has its two ends with their platforms, and
+  between them its length and operator ("42 min, Northern"), or a tram's line
+  and where it goes. Between rides is how long there is to change. A time after
+  midnight has the board's "+1". A card starts open when it is the only one, and
+  opens when chosen. Nothing closes by itself. The button's hidden words name
+  the card ("of the 09:17 to 10:59, Change at Crewe, 8 min, Avanti West Coast"),
+  as two can share their times.
+- **The time to change** is on the closed card too: "Change at Crewe, 8 min,
+  then Stafford, 12 min". It never promises more than live data allows
+  (`changeTime`, `lib/departureSummary.ts`). A late arrival takes its minutes
+  off, "7 min to change (was 13 min)"; an early arrival or a late next train adds
+  none, since either can go away. A change that works only because the next train
+  is late is "4 min to change if the next train stays late". Where the api says
+  it no longer works, a train is cancelled or a delay has no length ("Delayed",
+  whatever was last reported), the closed card gives no time and the open one says
+  why. Changes after a broken one or a cancelled train have no time either. The
+  api judges no change onto a train it has no live data for, or a tram, so any
+  change found broken gives the card its "May no longer work" (`mayNotWork`). When
+  the api says only that the route is off, a change that a late train cut is taken as
+  the reason, unless a cancelled train or another change explains it or more time is
+  left than any station asks for. A walk or Tube ride within it is
+  named: "43 min to change, Tube about 17 min".
+- **A cancelled train has no platform**, booked or live. The api says "cancelled"
+  of a train that still calls here but not at the traveller's stop too, so its
+  platform can't be struck through as one that nothing calls at.
 - **A page can have fewer than five**, as it covers four hours. The line above
   the button then says how far it got, "Showing trains that leave up to 13:00."
   or, arriving by, "Showing trains that arrive from 14:12.", with the day when

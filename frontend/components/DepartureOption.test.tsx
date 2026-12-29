@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
 import { DepartureOption } from './DepartureOption';
-import type { TripPlanItinerary } from '@/lib/types';
+import type { TripPlanItinerary, TripPlanLegLive } from '@/lib/types';
 import { ITINERARY_DEFAULTS, plannedTrainLeg } from '@/test/apiDefaults';
 import { TUBE_ONLY } from '@/test/transitPlanFixtures';
 
@@ -23,7 +23,51 @@ const direct: TripPlanItinerary = {
   totalDurationMinutes: 102,
 };
 
-const LEG = '09:17 EUS to MKC 10:59';
+/** Two trains, with 13 minutes to change at Crewe. */
+const changing: TripPlanItinerary = {
+  ...direct,
+  legs: [
+    plannedTrainLeg({
+      trainUid: 'A1',
+      serviceDate: '2026-10-24',
+      originCrs: 'EUS',
+      destinationCrs: 'CRE',
+      scheduledDeparture: '09:17:00',
+      scheduledArrival: '10:20:00',
+      operator: 'VT',
+    }),
+    plannedTrainLeg({
+      trainUid: 'A2',
+      serviceDate: '2026-10-24',
+      originCrs: 'CRE',
+      destinationCrs: 'MKC',
+      scheduledDeparture: '10:33:00',
+      scheduledArrival: '10:59:00',
+      operator: 'NT',
+    }),
+  ],
+  changeCount: 1,
+};
+const TO_CHANGE = '13 min to change';
+
+const live = (fields: Partial<TripPlanLegLive>): TripPlanLegLive => ({
+  status: 'OnTime',
+  cancelled: false,
+  delayMinutes: 0,
+  arrivalDelayMinutes: 0,
+  reason: null,
+  reasonSource: null,
+  platform: null,
+  observedAt: null,
+  interchangeFeasible: null,
+  ...fields,
+});
+
+/** `direct`, with these fields on its train. */
+const directWith = (fields: object): TripPlanItinerary => ({
+  ...direct,
+  legs: direct.legs.map((leg) => ({ ...leg, ...fields })),
+});
 
 function show(props: Partial<Parameters<typeof DepartureOption>[0]> = {}) {
   const onSelect = vi.fn();
@@ -32,33 +76,158 @@ function show(props: Partial<Parameters<typeof DepartureOption>[0]> = {}) {
 }
 
 describe('DepartureOption', () => {
-  it('names the choice by its times, duration, changes and operator, with the legs closed', () => {
+  it('names the choice by its times, duration, changes and operator', () => {
     show({ operatorName: () => 'Avanti West Coast' });
     const radio = screen.getByRole('radio', { name: /09:17 to 10:59.*1 h 42 min.*Direct.*Avanti West Coast/ });
     expect(radio).not.toBeChecked();
-    expect(screen.getByRole('button', { name: 'Details of the 09:17 to 10:59, Avanti West Coast' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
+  });
+
+  it('has no details for one train, whose card says it all', () => {
+    show();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio'));
+    expect(document.querySelector('[data-departure-details]')).toBeNull();
+  });
+
+  it.each([
+    ['the booked platform', { bookedDeparturePlatform: '3' }, /Platform 3 \(booked, not confirmed\)$/],
+    [
+      'a changed platform',
+      { bookedDeparturePlatform: '3', live: live({ platform: '5' }) },
+      /Platform 5 \(changed from 3\)$/,
+    ],
+    ['a live platform', { bookedDeparturePlatform: '3', live: live({ platform: '3' }) }, /Platform 3$/],
+  ])('says %s of one train', (_name, fields, spoken) => {
+    show({ itinerary: directWith(fields) });
+    expect(screen.getByRole('radio', { name: spoken })).toBeInTheDocument();
+  });
+
+  it('sends nobody to the booked platform of a cancelled train', () => {
+    show({ itinerary: directWith({ bookedDeparturePlatform: '3', live: live({ cancelled: true }) }) });
+    expect(screen.queryByText(/Platform/)).not.toBeInTheDocument();
+  });
+
+  it('describes a late train, its reason and where it passes without putting them in its name', () => {
+    show({
+      itinerary: directWith({
+        live: live({ status: 'Late', delayMinutes: 9, arrivalDelayMinutes: 9, reason: 'a points failure' }),
+      }),
+      viaPasses: [{ crs: 'WFJ', matchedCrs: 'WFJ', segment: 0, leg: 0, how: 'pass' }],
+    });
+    const radio = screen.getByRole('radio');
+    expect(radio).toHaveAccessibleDescription(
+      'Expected departure 09:26, 9 min late Expected arrival 11:08, 9 min late A points failure Passes through WFJ without stopping',
     );
-    expect(screen.getByText(LEG)).not.toBeVisible();
+    expect(radio).not.toHaveAccessibleName(/points failure|Expected/);
+  });
+
+  it.each<[string, Partial<TripPlanLegLive>, string]>([
+    [
+      'a little late',
+      { status: 'Late', delayMinutes: 2, arrivalDelayMinutes: 9 },
+      'Expected departure 09:19, 2 min late Expected arrival 11:08, 9 min late',
+    ],
+    [
+      'on time',
+      { delayMinutes: 0, arrivalDelayMinutes: 9 },
+      'Expected departure 09:17, on time Expected arrival 11:08, 9 min late',
+    ],
+    [
+      'having left on time',
+      { status: 'Departed', arrivalDelayMinutes: 9 },
+      'Left 09:17, on time Expected arrival 11:08, 9 min late',
+    ],
+    [
+      'with nothing known of that',
+      { status: 'Scheduled', delayMinutes: null, arrivalDelayMinutes: 9 },
+      'Booked departure 09:17 Expected arrival 11:08, 9 min late',
+    ],
+    [
+      'at a time not known, whatever was last reported',
+      { status: 'Delayed', delayMinutes: 2, arrivalDelayMinutes: 2 },
+      'Departure delayed, new time not known',
+    ],
+  ])('says when one train leaves as well as arrives: %s', (_name, fields, description) => {
+    show({ itinerary: directWith({ live: live(fields) }) });
+    expect(screen.getByRole('radio')).toHaveAccessibleDescription(description);
+  });
+
+  it.each<[Partial<TripPlanLegLive>, string]>([
+    [
+      { delayMinutes: 9, arrivalDelayMinutes: 9 },
+      'Expected departure 09:26, 9 min late Expected arrival 11:08, 9 min late',
+    ],
+    [{ delayMinutes: 0, arrivalDelayMinutes: 0 }, 'Expected departure 09:17, on time'],
+  ])('keeps the departure when the train may no longer do (%o)', (fields, description) => {
+    show({ itinerary: { ...directWith({ live: live(fields) }), liveFeasible: false } });
+    const radio = screen.getByRole('radio', { name: /May no longer work/ });
+    expect(radio).toHaveAccessibleDescription(description);
+  });
+
+  it('says that a change may no longer work when the api has not judged it', () => {
+    const [first, second] = changing.legs;
+    show({
+      itinerary: {
+        ...changing,
+        legs: [
+          { ...first, live: live({ status: 'Late', arrivalDelayMinutes: 14 }) },
+          second,
+        ] as TripPlanItinerary['legs'],
+      },
+      initiallyOpen: true,
+    });
+    expect(screen.getByRole('radio', { name: /May no longer work.*Change at CRE$/ })).toBeInTheDocument();
+    expect(screen.getByText('Live data says this route may no longer work')).toBeVisible();
+    expect(screen.getByText('This change may no longer work')).toBeVisible();
+  });
+
+  it("allows for the traveller's extra time to change, closed and open", () => {
+    const [first, second] = changing.legs;
+    const legs = [
+      { ...first, scheduledArrival: '10:10:00', live: live({ status: 'Late', arrivalDelayMinutes: 1 }) },
+      second,
+    ] as TripPlanItinerary['legs'];
+    const itinerary = { ...changing, legs, liveFeasible: false };
+    show({ itinerary, extraChangeMinutes: 10, initiallyOpen: true });
+    expect(screen.getByRole('radio', { name: /Change at CRE$/ })).toBeInTheDocument();
+    expect(screen.getByText('This change may no longer work')).toBeVisible();
+  });
+
+  it('says a delayed train before a known delay on another', () => {
+    const [first, second] = changing.legs;
+    const legs = [
+      { ...first, live: live({ status: 'Delayed', delayMinutes: null, arrivalDelayMinutes: null }) },
+      { ...second, live: live({ status: 'Late', delayMinutes: 3, arrivalDelayMinutes: 3 }) },
+    ] as TripPlanItinerary['legs'];
+    show({ itinerary: { ...changing, legs } });
+    expect(screen.getByRole('radio', { name: /Delayed.*Change at CRE$/ })).toBeInTheDocument();
+  });
+
+  it('says how long there is to change with the legs closed', () => {
+    show({ itinerary: changing, operatorName: () => 'Avanti West Coast' });
+    expect(screen.getByRole('radio', { name: /Change at CRE, 13 min · Avanti West Coast$/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Details of the 09:17 to 10:59, Change at CRE, 13 min, Avanti West Coast' }),
+    ).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText(TO_CHANGE)).not.toBeVisible();
   });
 
   it('opens and closes without choosing the route', () => {
-    const onSelect = show();
+    const onSelect = show({ itinerary: changing });
     const toggle = screen.getByRole('button', { name: /^Details/ });
     fireEvent.click(toggle);
-    expect(screen.getByText(LEG)).toBeVisible();
+    expect(screen.getByText(TO_CHANGE)).toBeVisible();
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(toggle);
-    expect(screen.getByText(LEG)).not.toBeVisible();
+    expect(screen.getByText(TO_CHANGE)).not.toBeVisible();
     expect(onSelect).not.toHaveBeenCalled();
   });
 
   it('opens when chosen', () => {
-    const onSelect = show();
+    const onSelect = show({ itinerary: changing });
     fireEvent.click(screen.getByRole('radio'));
     expect(onSelect).toHaveBeenCalledOnce();
-    expect(screen.getByText(LEG)).toBeVisible();
+    expect(screen.getByText(TO_CHANGE)).toBeVisible();
   });
 
   it('says on the closed card that the train is cancelled', () => {
@@ -88,15 +257,13 @@ describe('DepartureOption', () => {
     const legs = direct.legs.map((leg) => ({ ...leg, serviceMode })) as TripPlanItinerary['legs'];
     show({ itinerary: { ...direct, legs } });
     expect(screen.getByRole('radio', { name: new RegExp(label) })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `Details of the 09:17 to 10:59, ${label}` })).toBeInTheDocument();
-    expect(screen.getByText(LEG)).not.toBeVisible();
     const summary = document.querySelector('[data-departure-summary]')!;
     expect(summary).toHaveTextContent(label);
   });
 
   it('says which train is which when two share their times', () => {
-    show({ operatorName: () => 'Avanti West Coast' });
-    show({ operatorName: () => 'London Northwestern Railway' });
+    show({ itinerary: changing, operatorName: () => 'Avanti West Coast' });
+    show({ itinerary: changing, operatorName: () => 'London Northwestern Railway' });
     const names = screen.getAllByRole('button', { name: /^Details/ }).map((button) => button.textContent);
     expect(new Set(names).size).toBe(2);
   });
@@ -131,11 +298,11 @@ describe('DepartureOption', () => {
     });
     expect(radio).toBeInTheDocument();
     expect(document.querySelector('[data-departure-summary]')).toHaveTextContent(
-      'Change at Oxford · Tube from London Marylebone',
+      'Change at Oxford, 24 min · Tube from London Marylebone',
     );
     expect(
       screen.getByRole('button', {
-        name: 'Details of the 09:16 to 11:23, Change at Oxford, Tube from London Marylebone',
+        name: 'Details of the 09:16 to 11:23, Change at Oxford, 24 min, Tube from London Marylebone',
       }),
     ).toBeInTheDocument();
   });
@@ -164,6 +331,7 @@ describe('DepartureOption', () => {
 
   it('can choose a Tube ride with no train', () => {
     const onSelect = show({ itinerary: TUBE_ONLY });
+    expect(screen.getByRole('button', { name: /^Details/ })).toBeInTheDocument();
     const radio = screen.getByRole('radio', { name: /08:14 to 08:22/ });
     expect(radio).toBeEnabled();
     fireEvent.click(radio);

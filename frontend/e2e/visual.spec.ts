@@ -596,7 +596,15 @@ function departuresPlan(): TripPlanResponse {
     interchangeFeasible: null,
     ...fields,
   });
-  const train = (from: string, to: string, dep: string, arr: string, operator: string, state?: Api.LegLive) => ({
+  const train = (
+    from: string,
+    to: string,
+    dep: string,
+    arr: string,
+    operator: string,
+    state?: Api.LegLive,
+    platforms: [departs: string, arrives: string] | null = null,
+  ) => ({
     ...(tramPlan('tram').segments[0]!.itineraries[0]!.legs[0] as Extract<TripPlanLeg, { kind: 'train' }>),
     trainUid: `V${dep.replace(':', '')}${from}`,
     originCrs: from,
@@ -606,20 +614,30 @@ function departuresPlan(): TripPlanResponse {
     publicDeparture: `${dep}:00`,
     publicArrival: `${arr}:00`,
     operator,
+    bookedDeparturePlatform: platforms?.[0] ?? null,
+    bookedArrivalPlatform: platforms?.[1] ?? null,
     ...(state && { live: state }),
   });
   const walk = { kind: 'transfer' as const, mode: 'WALK', originCrs: 'SPT', destinationCrs: 'MAN', minutes: 14 };
   const options: [departs: string, arrives: string, minutes: number, changes: number, legs: TripPlanLeg[]][] = [
-    ['07:05', '08:52', 107, 0, [train('SPT', 'LDS', '07:05', '08:52', 'NT', live({}))]],
-    ['07:12', '08:29', 77, 0, [train('SPT', 'LDS', '07:12', '08:29', 'TP', live({}))]],
+    ['07:05', '08:52', 107, 0, [train('SPT', 'LDS', '07:05', '08:52', 'NT', live({}), ['3', '9'])]],
+    ['07:12', '08:29', 77, 0, [train('SPT', 'LDS', '07:12', '08:29', 'TP', live({ platform: '4' }), ['2', '16'])]],
     [
       '07:36',
       '08:54',
       78,
       1,
       [
-        train('SPT', 'MAN', '07:30', '07:41', 'NT', live({ status: 'Late', delayMinutes: 6, arrivalDelayMinutes: 6 })),
-        train('MAN', 'LDS', '07:55', '08:54', 'TP', live({})),
+        train(
+          'SPT',
+          'MAN',
+          '07:30',
+          '07:41',
+          'NT',
+          live({ status: 'Late', delayMinutes: 6, arrivalDelayMinutes: 6, reason: 'a points failure' }),
+          ['2', '5'],
+        ),
+        train('MAN', 'LDS', '07:55', '08:54', 'TP', live({}), ['14', '16']),
       ],
     ],
     [
@@ -634,7 +652,13 @@ function departuresPlan(): TripPlanResponse {
           '07:42',
           '08:59',
           'TP',
-          live({ status: 'Cancelled', cancelled: true, delayMinutes: null, arrivalDelayMinutes: null }),
+          live({
+            status: 'Cancelled',
+            cancelled: true,
+            delayMinutes: null,
+            arrivalDelayMinutes: null,
+            reason: 'a shortage of train crew',
+          }),
         ),
       ],
     ],
@@ -876,7 +900,7 @@ for (const scheme of SCHEMES) {
           await page.getByRole('button', { name: 'Find routes' }).click();
           const card = page.locator('[data-plan-entry]').first();
           await expect(card.getByText('Scheduled times, not live')).toBeVisible();
-          await expect(card.getByText('MAN · Manchester Piccadilly', { exact: false }).first()).toBeVisible();
+          await expect(card.getByText('Manchester Piccadilly', { exact: true }).first()).toBeVisible();
           await page.mouse.move(0, 0);
 
           await expect(card).toHaveScreenshot(`${shot}-${scheme}-${width}.png`, {

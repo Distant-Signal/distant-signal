@@ -1,0 +1,210 @@
+import { describe, expect, it } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import { renderWithMantine } from '@/test/render';
+import { ITINERARY_DEFAULTS, plannedTrainLeg } from '@/test/apiDefaults';
+import { RAIL_TRAM_RAIL, REPLACEMENT_BUS_LEG, TRAIN_FROM_MCV, TRAIN_INTO_MAN } from '@/test/transitPlanFixtures';
+import type { TripPlanItinerary, TripPlanLeg, TripPlanLegLive } from '@/lib/types';
+import { RouteLegs } from './RouteLegs';
+
+const NAMES = new Map([
+  ['SPT', 'Stockport'],
+  ['SHF', 'Sheffield'],
+  ['LDS', 'Leeds'],
+  ['EUS', 'London Euston'],
+  ['KGX', 'London Kings Cross'],
+  ['MAN', 'Manchester Piccadilly'],
+  ['MCV', 'Manchester Victoria'],
+]);
+
+const live = (fields: Partial<TripPlanLegLive>): TripPlanLegLive => ({
+  status: 'OnTime',
+  cancelled: false,
+  delayMinutes: 0,
+  arrivalDelayMinutes: 0,
+  reason: null,
+  reasonSource: null,
+  platform: null,
+  observedAt: null,
+  interchangeFeasible: null,
+  ...fields,
+});
+
+const train = (from: string, to: string, departs: string, arrives: string, fields: object = {}) =>
+  plannedTrainLeg({
+    trainUid: `${from}${to}`,
+    serviceDate: '2026-10-24',
+    originCrs: from,
+    destinationCrs: to,
+    scheduledDeparture: `${departs}:00`,
+    scheduledArrival: `${arrives}:00`,
+    ...fields,
+  });
+
+/** The words of each leg in the list. */
+function show(legs: TripPlanLeg[], fields: Partial<TripPlanItinerary> = {}): (string | null)[] {
+  const { unmount } = renderWithMantine(
+    <RouteLegs
+      itinerary={{ ...ITINERARY_DEFAULTS, legs, changeCount: 1, totalDurationMinutes: 114, ...fields }}
+      stationNames={NAMES}
+      operatorName={(code) => (code === 'EM' ? 'East Midlands Railway' : 'Northern')}
+    />,
+  );
+  const items = within(screen.getByRole('list', { name: 'Legs' })).getAllByRole('listitem');
+  const words = items.map((item) => item.textContent);
+  unmount();
+  return words;
+}
+
+describe('RouteLegs', () => {
+  it('lists each train with its platforms and length, and the time to change between them', () => {
+    expect(
+      show([
+        train('SPT', 'SHF', '11:20', '12:02', {
+          operator: 'EM',
+          bookedDeparturePlatform: '2',
+          bookedArrivalPlatform: '5',
+        }),
+        train('SHF', 'LDS', '12:15', '13:14', { operator: 'NT', bookedDeparturePlatform: '1' }),
+      ]),
+    ).toEqual([
+      '11:20StockportPlatform 2 (booked) (booked, not confirmed)42 min, East Midlands Railway' +
+        '12:02SheffieldPlatform 5 (booked) (booked, not confirmed)',
+      '13 min to change',
+      '12:15SheffieldPlatform 1 (booked) (booked, not confirmed)59 min, Northern13:14Leeds',
+    ]);
+  });
+
+  it('says when a late train is expected, why, and what is left to change', () => {
+    const [first, change] = show([
+      train('SPT', 'SHF', '11:20', '12:02', {
+        live: live({ status: 'Departed', delayMinutes: 6, arrivalDelayMinutes: 5, reason: 'a points failure' }),
+      }),
+      train('SHF', 'LDS', '12:15', '13:14'),
+    ]);
+    expect(first).toBe(
+      '11:20StockportLeft 11:26, 6 min late42 minA points failure12:02SheffieldExpected 12:07, 5 min late',
+    );
+    expect(change).toBe('8 min to change (was 13 min)');
+  });
+
+  it('says once that a change relies on the next train being late', () => {
+    const [, change, next] = show([
+      train('SPT', 'SHF', '11:20', '12:02', { live: live({ delayMinutes: 15, arrivalDelayMinutes: 15 }) }),
+      train('SHF', 'LDS', '12:15', '13:14', {
+        live: live({
+          status: 'Late',
+          delayMinutes: 12,
+          arrivalDelayMinutes: 12,
+          reliesOnLateDeparture: {
+            scheduledDeparture: '12:15:00',
+            expectedDeparture: '12:27:00',
+            delayMinutes: 12,
+            slackIfOnTimeMinutes: -7,
+          },
+        }),
+      }),
+    ]);
+    expect(change).toBe('10 min to change if the next train stays late');
+    expect(next).toContain("12:15SheffieldRelies on this train running late. It's due to leave at 12:27");
+    expect(next).not.toContain('Expected 12:27');
+  });
+
+  it('gives a cancelled train no booked platform and no time to change', () => {
+    const [first, change] = show([
+      train('SPT', 'SHF', '11:20', '12:02', { bookedDeparturePlatform: '2', live: live({ cancelled: true }) }),
+      train('SHF', 'LDS', '12:15', '13:14'),
+    ]);
+    expect(first).toBe('11:20Stockport42 minCancelled12:02Sheffield');
+    expect(change).toBe('Change here');
+  });
+
+  // It may still call here: the api's `cancelled` is also for a train that no
+  // longer calls where the traveller gets off.
+  it("doesn't say that a cancelled train has left its live platform", () => {
+    const [first] = show([
+      train('SPT', 'SHF', '11:20', '12:02', { live: live({ cancelled: true, platform: '2' }) }),
+      train('SHF', 'LDS', '12:15', '13:14'),
+    ]);
+    expect(first).toBe('11:20Stockport42 minCancelled12:02Sheffield');
+  });
+
+  it("doesn't give a delayed train's last report as when it is expected", () => {
+    const [first, change] = show([
+      train('SPT', 'SHF', '11:20', '12:02', {
+        live: live({ status: 'Delayed', delayMinutes: 0, arrivalDelayMinutes: 2 }),
+      }),
+      train('SHF', 'LDS', '12:15', '13:14'),
+    ]);
+    expect(first).toBe('11:20StockportDelayed42 min12:02Sheffield');
+    expect(change).toBe('Time to change not known, as the train before is delayed');
+  });
+
+  it('says when a train leaves early', () => {
+    const [first] = show([train('SPT', 'SHF', '11:20', '12:02', { live: live({ delayMinutes: -3 }) })]);
+    expect(first).toContain('Expected 11:17, 3 min early');
+  });
+
+  it('names a replacement bus', () => {
+    const [first] = show([train('SPT', 'SHF', '11:20', '12:02', { serviceMode: 'replacementBus' })]);
+    expect(first).toContain('42 minRail replacement bus');
+  });
+
+  it('marks the times after midnight', () => {
+    const [first, change, second] = show([
+      train('SPT', 'SHF', '23:20', '00:02', { arrivalDayOffset: 1 }),
+      train('SHF', 'LDS', '00:15', '01:14', { serviceDate: '2026-10-25' }),
+    ]);
+    expect(first).toBe('23:20Stockport42 min00:02+1 (next day)Sheffield');
+    expect(change).toBe('13 min to change');
+    expect(second).toBe('00:15+1 (next day)Sheffield59 min01:14+1 (next day)Leeds');
+  });
+
+  it('says what a change by Tube is made of', () => {
+    const stop = (name: string) => ({ id: name, name, modes: ['tube'], lines: [] });
+    const [, change] = show([
+      train('SPT', 'EUS', '10:00', '12:02'),
+      {
+        kind: 'transfer',
+        mode: 'TUBE',
+        line: 'Victoria',
+        originCrs: 'EUS',
+        destinationCrs: 'KGX',
+        minutes: 17,
+        originStop: stop('Euston'),
+        destinationStop: stop("King's Cross St. Pancras"),
+        stationWalks: { originMinutes: 4, destinationMinutes: 5 },
+      },
+      train('KGX', 'LDS', '12:45', '15:00'),
+    ]);
+    expect(change).toBe(
+      '43 min to change, Tube about 17 min' +
+        'Walk to Euston (Tube), about 4 min' +
+        "Tube (Victoria line) to King's Cross St. Pancras (Tube), about 8 min" +
+        'Walk to London Kings Cross, about 5 min',
+    );
+  });
+
+  it('lists a tram with its line and where it goes, and the walks either side', () => {
+    expect(show(RAIL_TRAM_RAIL.legs)).toEqual([
+      '07:45Stockport15 min08:00Manchester Piccadilly',
+      '14 min to change, walk about 4 minWalk to Piccadilly tram stop',
+      '08:14Piccadilly8 minTramBlue Line towards BuryAbout every 6 min08:22Victoria',
+      '18 min to change, walk about 3 minWalk to Manchester Victoria',
+      '08:40Manchester Victoria50 min09:30Leeds',
+    ]);
+    const [, bus] = show([TRAIN_INTO_MAN, REPLACEMENT_BUS_LEG, TRAIN_FROM_MCV]).filter((words) =>
+      /\d\d:\d\d/.test(words ?? ''),
+    );
+    expect(bus).toContain('Replacement busTowards Victoria');
+  });
+
+  it('lists the walk to the first train and the ride after the last', () => {
+    const [first, , last] = show([
+      { kind: 'transfer', mode: 'WALK', originCrs: 'SPT', destinationCrs: 'MAN', minutes: 14 },
+      train('MAN', 'EUS', '08:14', '10:20'),
+      { kind: 'transfer', mode: 'TUBE', line: 'Victoria', originCrs: 'EUS', destinationCrs: 'KGX', minutes: 17 },
+    ]);
+    expect(first).toBe('Walk to Manchester Piccadilly, about 14 min');
+    expect(last).toBe('Tube (Victoria line) to London Kings Cross, about 17 min');
+  });
+});

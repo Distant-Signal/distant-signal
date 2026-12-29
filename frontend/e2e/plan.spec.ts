@@ -218,18 +218,12 @@ test('a plain search lists the next departures, a slower direct train among them
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(0).getByRole('radio', { name: /08:00 to 09:00.*1 h.*Direct/ })).toBeVisible();
   await expect(cards.nth(1).getByRole('radio', { name: /08:05 to 09:20.*1 h 15 min.*Direct/ })).toBeVisible();
+  // One train says it all on the card.
+  await expect(cards.getByRole('button', { name: /^Details/ })).toHaveCount(0);
 
-  const details = cards.nth(1).getByRole('button', { name: /^Details/ });
-  const leg = cards.nth(1).getByText(/^08:05 ZOA.*09:20$/);
-  await expect(leg).toBeHidden();
-  await details.click();
-  await expect(leg).toBeVisible();
-  await expect(cards.nth(1).getByRole('radio')).not.toBeChecked();
-
-  // A click anywhere else on a card chooses it, and opens it.
+  // A click anywhere on a card chooses it.
   await cards.nth(0).click({ position: { x: 4, y: 4 } });
   await expect(cards.nth(0).getByRole('radio')).toBeChecked();
-  await expect(cards.nth(0).getByText(/^08:00 ZOA.*09:00$/)).toBeVisible();
 });
 
 /** Answers `/Trips/plan` from a made-up timetable, as the api would: ZOA to
@@ -265,7 +259,24 @@ async function mockTimetable(
       ? [
           { ...leg, destinationCrs: 'ZOS', scheduledArrival: leg.scheduledDeparture, publicArrival: null },
           ride('ZOS', 'ZOC'),
-          { ...leg, originCrs: 'ZOC', trainUid: `${leg.trainUid}B` },
+          {
+            ...leg,
+            originCrs: 'ZOC',
+            trainUid: `${leg.trainUid}B`,
+            bookedDeparturePlatform: '12A',
+            bookedArrivalPlatform: '14B',
+            live: {
+              status: 'Late',
+              cancelled: false,
+              delayMinutes: 3,
+              arrivalDelayMinutes: 3,
+              reason: 'This train has been delayed by a points failure',
+              reasonSource: 'darwin',
+              platform: '11A',
+              observedAt: null,
+              interchangeFeasible: true,
+            },
+          },
           {
             ...TRAM_LEG,
             serviceDate: leg.serviceDate,
@@ -643,7 +654,7 @@ test('an operator filter from the URL avoids an operator, and says so', async ({
   const cards = page.locator('[data-plan-entry]');
   await expect(cards).toHaveCount(1);
   await expect(cards.nth(0).getByText('08:05 to 09:20', { exact: true })).toBeVisible();
-  await expect(cards.nth(0).locator('[data-leg-operator]')).toHaveText('GR');
+  await expect(cards.nth(0).getByText('GR', { exact: true })).toBeVisible();
 
   // "Change" opens Advanced options at the operator field.
   await page.getByRole('button', { name: 'Change' }).click();
@@ -783,18 +794,13 @@ test('plans a route with a tram in the middle, and saves the tram as an untracke
   expect(new URL(response.url()).searchParams.get('transit')).toBe('true');
 
   const card = page.locator('[data-plan-entry]').first();
-  await expect(card.getByText('07:02 Tram (Blue Line) Piccadilly to Eccles 07:27')).toBeVisible();
   await expect(card.locator('[data-departure-summary]').getByText('Tram', { exact: true })).toBeVisible();
-  await expect(card.locator('[data-departure-details]').getByText('Tram', { exact: true })).toBeVisible();
-  // The walks are folded into rows of their own until opened (DS-590).
-  const walkRows = card.getByRole('button', { name: /^Walk/ });
-  await expect(walkRows).toHaveCount(2);
-  await expect(walkRows.first()).toHaveAttribute('aria-expanded', 'false');
-  await expect(card.getByText(/^Walk MAN( · .+)? to Piccadilly tram stop, \d+ min$/)).toBeHidden();
-  for (const row of await walkRows.all()) await row.click();
-  await expect(card.getByText(/^Walk MAN( · .+)? to Piccadilly tram stop, \d+ min$/)).toBeVisible();
-  await expect(card.getByText(/^Walk Eccles tram stop to ZTE( · .+)?, \d+ min$/)).toBeVisible();
-  await expect(card.getByText(/^About \d+ min walk, estimated$/).first()).toBeVisible();
+  const legs = card.getByRole('list', { name: 'Legs' }).getByRole('listitem');
+  // Train, change, tram, change, train.
+  await expect(legs).toHaveCount(5);
+  await expect(legs.nth(1)).toHaveText(/^12 min to change, walk about \d+ minWalk to Piccadilly tram stop$/);
+  await expect(legs.nth(2)).toHaveText(/^07:02Piccadilly25 min.*Tram.*Blue Line.*07:27Eccles$/);
+  await expect(legs.nth(3)).toHaveText(/^18 min to change, walk about \d+ minWalk to ZTE/);
   await expect(card.getByText('Scheduled times, not live')).toBeVisible();
   await expect(card).not.toContainText(/on time|expected|late/i);
 
@@ -804,9 +810,9 @@ test('plans a route with a tram in the middle, and saves the tram as an untracke
   await expect(page.getByText('Journey tracked')).toBeVisible();
 
   expect(saved).not.toBeNull();
-  const legs = saved!.legs;
-  expect(legs.map((leg) => leg.transitMode ?? 'train')).toEqual(['train', 'walk', 'tram', 'walk', 'train']);
-  expect(legs[0]).toMatchObject({
+  const savedLegs = saved!.legs;
+  expect(savedLegs.map((leg) => leg.transitMode ?? 'train')).toEqual(['train', 'walk', 'tram', 'walk', 'train']);
+  expect(savedLegs[0]).toMatchObject({
     trainUid: 'E2ETR1',
     serviceDate: '2026-09-17',
     originCrs: 'ZTA',
@@ -815,11 +821,11 @@ test('plans a route with a tram in the middle, and saves the tram as an untracke
   // A walk to a stop is named after it, without its id: the api takes a
   // stop id only on a ride.
   // Each end of a walk between a station and a stop says what it is (DS-239).
-  expect(legs[1]).toMatchObject({ kind: 'untracked', destinationName: 'Piccadilly (Metrolink)' });
-  expect(legs[1]).not.toHaveProperty('destinationStopId');
+  expect(savedLegs[1]).toMatchObject({ kind: 'untracked', destinationName: 'Piccadilly (Metrolink)' });
+  expect(savedLegs[1]).not.toHaveProperty('destinationStopId');
   // The tram's own timetabled times (07:02 to 07:27 BST), its line, stations
   // and network ride.
-  expect(legs[2]).toEqual({
+  expect(savedLegs[2]).toEqual({
     kind: 'untracked',
     transitMode: 'tram',
     originName: 'Piccadilly',
@@ -834,9 +840,9 @@ test('plans a route with a tram in the middle, and saves the tram as an untracke
     transitLineId: 'blue',
     headsign: 'Eccles',
   });
-  expect(legs[3]).toMatchObject({ kind: 'untracked', originName: 'Eccles (Metrolink)' });
-  expect(legs[3]).not.toHaveProperty('originStopId');
-  expect(legs[4]).toMatchObject({ trainUid: 'E2ETR2', originCrs: 'ZTE', destinationCrs: 'ZTB' });
+  expect(savedLegs[3]).toMatchObject({ kind: 'untracked', originName: 'Eccles (Metrolink)' });
+  expect(savedLegs[3]).not.toHaveProperty('originStopId');
+  expect(savedLegs[4]).toMatchObject({ trainUid: 'E2ETR2', originCrs: 'ZTE', destinationCrs: 'ZTB' });
 });
 
 // A timetable TRANSFER link between two different stations (Euston to
@@ -932,9 +938,9 @@ for (const { name, plan, label, saved: expected } of TRANSFER_CASES) {
     await openPlan(page, 'origin=ZEA&destination=ZEC&date=2026-09-17&departAfter=07:30');
     await findRoutes(page);
     const card = page.locator('[data-plan-entry]').first();
-    // A plain transfer folds into a row until it is opened (DS-590); a Tube ride does not.
-    if (label === 'Transfer') await card.getByRole('button', { name: 'Transfer to ZXC, 19 min' }).click();
-    await expect(card.getByText(`${label} ZXB to ZXC, 19 min`, { exact: true })).toBeVisible();
+    const way = label === 'Transfer' ? 'transfer' : label;
+    await expect(card.getByText(`30 min to change, ${way} about 19 min`, { exact: true })).toBeVisible();
+    await expect(card.getByText(`${label} to ZXC`, { exact: true })).toBeVisible();
     await card.getByRole('radio').check({ force: true });
     await page.getByRole('button', { name: 'Track this journey' }).click();
     await expect(page.getByText('Journey tracked')).toBeVisible();
@@ -1063,14 +1069,8 @@ test('saves a plan with walks to and from a Tube station, the stop ids only on t
   await openPlan(page, 'origin=ZEA&destination=ZEC&date=2026-09-17&departAfter=07:30');
   await findRoutes(page);
   const card = page.locator('[data-plan-entry]').first();
-  // The walks are folded into rows of their own until opened (DS-590).
-  const walkRows = card.getByRole('button', { name: /^Walk/ });
-  await expect(walkRows).toHaveCount(2);
-  await expect(walkRows.first()).toHaveAttribute('aria-expanded', 'false');
-  await expect(card.getByText('Walk EUS · London Euston (National Rail) to Euston (Tube), 4 min')).toBeHidden();
-  for (const row of await walkRows.all()) await row.click();
-  await expect(card.getByText('Walk EUS · London Euston (National Rail) to Euston (Tube), 4 min')).toBeVisible();
-  await expect(card.getByText(/^Walk West Test \(Tube\) to ZWT( · .+)?, 4 min$/)).toBeVisible();
+  await expect(card.getByText('Walk to Euston (Tube), about 4 min', { exact: true })).toBeVisible();
+  await expect(card.getByText(/^\d+ min to change, walk about 2 min$/)).toBeVisible();
   await card.getByRole('radio').check({ force: true });
   await page.getByRole('button', { name: 'Track this journey' }).click();
   await expect(page.getByText('Journey tracked')).toBeVisible();
