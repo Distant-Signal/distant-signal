@@ -59,11 +59,12 @@ export default async function IncidentsPage({
     planned?: string | string[];
     state?: string | string[];
     cleared?: string | string[];
+    cause?: string | string[];
     priority_min?: string | string[];
     priority_max?: string | string[];
   }>;
 }) {
-  const { q, operator, line, from, to, period, planned, state, cleared, priority_min, priority_max } =
+  const { q, operator, line, from, to, period, planned, state, cleared, cause, priority_min, priority_max } =
     await searchParams;
   const queryParam = Array.isArray(q) ? q[0] : q;
   const operatorParam = Array.isArray(operator) ? operator[0] : operator;
@@ -74,6 +75,7 @@ export default async function IncidentsPage({
   const plannedParam = Array.isArray(planned) ? planned[0] : planned;
   const stateParam = Array.isArray(state) ? state[0] : state;
   const clearedParam = Array.isArray(cleared) ? cleared[0] : cleared;
+  const causeParam = Array.isArray(cause) ? cause[0] : cause;
   const priorityMinParam = Array.isArray(priority_min) ? priority_min[0] : priority_min;
   const priorityMaxParam = Array.isArray(priority_max) ? priority_max[0] : priority_max;
 
@@ -98,6 +100,7 @@ export default async function IncidentsPage({
         initialPlanned={plannedParam}
         initialState={stateParam}
         initialCleared={clearedParam}
+        initialCause={causeParam}
         initialPriorityMin={priorityMinParam}
         initialPriorityMax={priorityMaxParam}
       />

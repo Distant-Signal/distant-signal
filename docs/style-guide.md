@@ -798,6 +798,19 @@ used, rather than as a literal in a component.
   filtered list says how many rows are left with a way back
   (`ListResultSummary`: "3 lines match. Show all lines"), announced from a
   hidden `role="status"`. Not hide-on-scroll.
+- **An incident's cause** (`lib/incidentCause.ts`): plain dimmed text beside
+  the badges in the archive ("Cause: Signal or communications fault"), a line
+  of its own on the incident's page. Software reads it from National Rail's
+  messages, and the page and the filter both say so. A label is true of
+  everything stored under its cause, so some name two things ("Track fault or
+  inspection", "Staff shortage or illness"). An incident where a person was
+  hit by a train is "Emergency services incident": the message itself says
+  what happened, and a label or a list of such incidents would add only
+  distress. The api folds the two together, so neither the page nor the
+  filter can name it apart. Where the cause isn't known,
+  nothing is shown, never "Unknown". The archive's Cause filter says how many
+  incidents it leaves out for having none ("12 others have no known cause.")
+  and offers "No known cause" to see them.
 - **The Lines list's order** (`AllLinesTable`): "Lines to watch" first,
   worst first by `severityRank`, then "All other lines" A to Z. A line to
   watch is any whose status isn't good, as on the Status page; "No data" is

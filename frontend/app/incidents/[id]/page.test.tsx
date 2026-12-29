@@ -43,6 +43,7 @@ function detail(overrides: Partial<IncidentDetail> = {}): IncidentDetail {
     operators: ['VT'],
     affectedStations: ['WOK', 'WAT'],
     priority: 3,
+    cause: null,
     validityPeriods: [{ fromDate: '2026-08-30T09:00:00Z', toDate: null, isNow: true }],
     isPlanned: false,
     isCleared: false,
@@ -415,5 +416,20 @@ describe('generateMetadata', () => {
     vi.mocked(notFound).mockClear();
     await expect(generateMetadata({ params: Promise.resolve({ id: 'does-not-exist' }) })).rejects.toThrow();
     expect(vi.mocked(notFound)).toHaveBeenCalled();
+  });
+
+  it('gives the cause and where it comes from, and nothing where none is known', async () => {
+    const params = Promise.resolve({ id: '12345' });
+    vi.mocked(api.getIncident).mockResolvedValue(detail({ cause: 'signal_failure' }));
+    const { unmount } = renderWithMantine(await IncidentDetailPage({ params }));
+    expect(screen.getByText('Cause: Signal or communications fault')).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Worked out by software from National Rail's messages about this incident, so/),
+    ).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(api.getIncident).mockResolvedValue(detail());
+    renderWithMantine(await IncidentDetailPage({ params }));
+    expect(screen.queryByText(/^Cause: |^Worked out by/)).not.toBeInTheDocument();
   });
 });

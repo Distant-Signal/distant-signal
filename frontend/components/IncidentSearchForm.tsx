@@ -6,6 +6,7 @@ import { DatePickerInput } from '@/components/LazyDateFields';
 import { PICKER_DATE_FORMAT } from '@/lib/dateFormat';
 import { londonCalendarDay, londonDayEndIso, londonDayStartIso } from '@/lib/londonWallClock';
 import { IncidentResults } from './IncidentResults';
+import { CAUSE_OPTIONS, parseCauses, withoutCauseNote, type CauseFilter } from '@/lib/incidentCause';
 import { noOptionsFound } from './noOptionsFound';
 import { countLabel, ListFilterBar, type ListNoun } from './ListFilterBar';
 import { ListResultSummary } from './ListResultSummary';
@@ -30,6 +31,12 @@ import { useLiveSearch } from '@/lib/useLiveSearch';
 import { paramValue, useInitialSearchParams } from '@/lib/useInitialSearchParams';
 import { useUrlFilterSync } from '@/lib/useUrlFilterSync';
 import { useFilteredDocumentTitle } from '@/lib/useFilteredDocumentTitle';
+
+/** An open list or calendar sits in the filters' panel and scrolls with it.
+ * Mantine would hide it once its field is out of sight, but with large text on a
+ * small phone a list is taller than the panel: it vanished as people
+ * scrolled to its end, and a tap landed on what was behind it. */
+const IN_PANEL = { withinPortal: false, hideDetached: false };
 
 const INCIDENT_NOUN: ListNoun = { one: 'incident', other: 'incidents' };
 
@@ -109,6 +116,7 @@ export function IncidentSearchForm({
   initialPlanned: initialPlannedProp,
   initialState: initialStateProp,
   initialCleared: initialClearedProp,
+  initialCause: initialCauseProp,
   initialPriorityMin: initialPriorityMinProp,
   initialPriorityMax: initialPriorityMaxProp,
 }: {
@@ -129,6 +137,8 @@ export function IncidentSearchForm({
   /** Legacy `?cleared=true|false` (links shared before `state` existed):
    * read only when `initialState` is absent. */
   initialCleared?: string | undefined;
+  /** `?cause=`: comma-separated causes, `none` for no known cause. */
+  initialCause?: string | undefined;
   initialPriorityMin?: string | undefined;
   initialPriorityMax?: string | undefined;
 }) {
@@ -145,6 +155,7 @@ export function IncidentSearchForm({
   const initialPlanned = seed('planned', initialPlannedProp);
   const initialState = seed('state', initialStateProp);
   const initialCleared = seed('cleared', initialClearedProp);
+  const initialCause = seed('cause', initialCauseProp);
   const initialPriorityMin = seed('priority_min', initialPriorityMinProp);
   const initialPriorityMax = seed('priority_max', initialPriorityMaxProp);
   const catalogueLines = useMemo(() => lines.filter((line) => line.source === 'catalogue'), [lines]);
@@ -170,6 +181,7 @@ export function IncidentSearchForm({
     initialPlanned === 'true' ? 'planned' : initialPlanned === 'false' ? 'realtime' : 'all',
   );
   const [stateFilter, setStateFilter] = useState<StateFilter>(initialStateFilter(initialState, initialCleared));
+  const [causes, setCauses] = useState<CauseFilter[]>(() => parseCauses(initialCause));
   const [priorityMin, setPriorityMin] = useState<number | ''>(parsePriorityParam(initialPriorityMin));
   const [priorityMax, setPriorityMax] = useState<number | ''>(parsePriorityParam(initialPriorityMax));
   const [results, setResults] = useState<IncidentResultsState>(null);
@@ -186,6 +198,7 @@ export function IncidentSearchForm({
     preset,
     planned: plannedFilter,
     state: stateFilter,
+    causes,
     priorityMin,
     priorityMax,
   };
@@ -209,6 +222,7 @@ export function IncidentSearchForm({
         query: searched,
         loadMoreFailed: false,
         total: typeof body.total === 'number' ? body.total : null,
+        withoutCause: body.withoutCause ?? null,
       });
     } catch {
       if (!superseded()) setResults('error');
@@ -245,6 +259,7 @@ export function IncidentSearchForm({
     handlePeriodChange('30d');
     setPlannedFilter('all');
     setStateFilter('all');
+    setCauses([]);
     setPriorityMin('');
     setPriorityMax('');
   }
@@ -295,12 +310,14 @@ export function IncidentSearchForm({
   }
 
   const total = results !== null && results !== 'error' ? results.total : null;
-  const summary =
+  const matches =
     total === null
       ? ''
       : total === 0
         ? 'No incidents match.'
         : `${countLabel(total, INCIDENT_NOUN)} ${total === 1 ? 'matches' : 'match'}.`;
+  const withoutCause = results !== null && results !== 'error' ? results.withoutCause : null;
+  const summary = [matches, withoutCauseNote(causes, withoutCause)].filter(Boolean).join(' ');
   // Every `clearable` field below carries an explicit `clearButtonProps`
   // aria-label (Mantine's own clear button has no accessible name, which
   // axe's `button-name` flags).
@@ -324,7 +341,7 @@ export function IncidentSearchForm({
         // over nothing.
         nothingFoundMessage={noOptionsFound('No matching operators')}
         clearButtonProps={{ 'aria-label': 'Clear operator filter' }}
-        comboboxProps={{ withinPortal: false }}
+        comboboxProps={IN_PANEL}
       />
       <Select
         label="Line"
@@ -337,7 +354,20 @@ export function IncidentSearchForm({
         clearable
         nothingFoundMessage={noOptionsFound('No matching lines')}
         clearButtonProps={{ 'aria-label': 'Clear line filter' }}
-        comboboxProps={{ withinPortal: false }}
+        comboboxProps={IN_PANEL}
+      />
+      <MultiSelect
+        label="Cause"
+        placeholder={causes.length === 0 ? 'Any cause' : undefined}
+        description="Worked out by software from National Rail's messages about each incident, so it can be wrong or missing."
+        data={CAUSE_OPTIONS}
+        value={causes}
+        onChange={(next) => setCauses(parseCauses(next))}
+        searchable
+        clearable
+        nothingFoundMessage={noOptionsFound('No matching causes')}
+        clearButtonProps={{ 'aria-label': 'Clear cause filter' }}
+        comboboxProps={IN_PANEL}
       />
       <ChipRow
         label="Period"
@@ -361,7 +391,7 @@ export function IncidentSearchForm({
             onChange={setFromDate}
             clearable
             clearButtonProps={{ 'aria-label': 'Clear the from date' }}
-            popoverProps={{ withinPortal: false }}
+            popoverProps={IN_PANEL}
           />
           <DatePickerInput
             valueFormat={PICKER_DATE_FORMAT}
@@ -371,7 +401,7 @@ export function IncidentSearchForm({
             onChange={setToDate}
             clearable
             clearButtonProps={{ 'aria-label': 'Clear the to date' }}
-            popoverProps={{ withinPortal: false }}
+            popoverProps={IN_PANEL}
           />
         </Group>
       )}
