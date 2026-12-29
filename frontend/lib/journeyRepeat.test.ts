@@ -52,6 +52,7 @@ describe('repeatPath', () => {
 describe('unsupportedText', () => {
   it('says why in plain words', () => {
     expect(unsupportedText('irish')).toBe("We can't plan trains in Ireland again yet.");
+    expect(unsupportedText('transit')).toBe("We can't plan this journey's Tube, DLR or tram rides again.");
     expect(unsupportedText('incomplete')).toBe("We can't plan this journey again.");
   });
 });

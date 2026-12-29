@@ -1066,6 +1066,15 @@ regular journey"."
   This is the closest." ("tomorrow", or "on 9 Nov 2026"). The other trains
   follow under an h3 "Other trains" (`<Title order={3} size="sm">`), each a
   `PlanOptionRow` with its own "Track this train".
+- **Track again and Move this journey** (`RepeatJourneyDialog`): each way
+  there is a `PlanOptionRow`. One that leaves on another day than the one
+  planned says which: "Leaves Thu 31 Dec, arrives 06:25", and its button's
+  name ends "on Thu 31 Dec". One with no train says "It has no train, so we
+  can't track it live." and its button is "Save this journey", or "Move to
+  this route"; the h3 is then "Routes", not "Trains". When nothing leaves
+  soon enough, the later ways are offered under "Leaving later" ("Nothing
+  suitable leaves soon enough after 23:30. These leave later."). "There's no
+  way to make this journey that day" is only for an empty list.
 - **Ticket details on a leg** (`LegTicketDetails`, `lib/legTicket.ts`): a
   ticket is no longer a thing of its own but a few optional details on
   each of the owner's train legs, beside its Delay Repay estimate

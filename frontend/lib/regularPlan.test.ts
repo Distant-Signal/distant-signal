@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   planDayPhrase,
+  planOptionDay,
   planOptionDetail,
   planOptionLegBodies,
   showsSuggestion,
@@ -65,6 +66,16 @@ describe('planOptionLegBodies', () => {
     expect(body({ originCrs: 'WOK', destinationCrs: null })).toEqual([
       { trainUid: 'W00001', serviceDate: '2026-11-10', originCrs: 'WOK' },
     ]);
+  });
+});
+
+describe('planOptionDay', () => {
+  const leaving = (departure: string) => ({ departure, arrival: departure, changeCount: 0, legs: [] });
+
+  it("gives the London day when it isn't the day planned", () => {
+    expect(planOptionDay(leaving('2026-08-05T22:59:00Z'), '2026-08-05')).toBeNull();
+    expect(planOptionDay(leaving('2026-08-05T23:00:00Z'), '2026-08-05')).toBe('Thu 6 Aug');
+    expect(planOptionDay(leaving('2026-12-31T06:10:00Z'), '2026-12-30')).toBe('Thu 31 Dec');
   });
 });
 

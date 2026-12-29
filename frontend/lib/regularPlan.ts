@@ -1,6 +1,6 @@
 import { changesLabel, countLegChanges } from './changeCount';
 import { addCalendarDays, londonToday } from './londonWallClock';
-import { formatDate, formatTime } from './dateFormat';
+import { formatDate, formatTime, formatWeekdayShortDate, londonDayKey } from './dateFormat';
 import type { ItineraryLegBody } from './tripPlanSave';
 import type { RegularPlan, RegularPlanOption } from './types';
 
@@ -38,10 +38,25 @@ export function planOptionTitle(summary: PlanOptionSummary): string {
   return `${summary.departs} ${summary.from} to ${summary.to}`;
 }
 
-/** "Arrives 08:45", then ", 1 change" when it has any. */
-export function planOptionDetail(summary: PlanOptionSummary): string {
+/** "Arrives 08:45", then ", 1 change" when it has any. With `day`
+ * ([`planOptionDay`]), "Leaves Thu 31 Dec, arrives 08:45, 1 change". */
+export function planOptionDetail(summary: PlanOptionSummary, day: string | null = null): string {
   const changes = summary.changes === 0 ? '' : `, ${changesLabel(summary.changes)}`;
-  return `Arrives ${summary.arrives}${changes}`;
+  return `${day === null ? 'Arrives' : `Leaves ${day}, arrives`} ${summary.arrives}${changes}`;
+}
+
+/** Whether an option has a train. One of a journey with a Tube, DLR or tram
+ * ride may not, when that is quicker all the way: it can be saved, but there
+ * is nothing to track. */
+export function planOptionHasTrain(option: RegularPlanOption): boolean {
+  return option.legs.some((leg) => leg.kind === 'train');
+}
+
+/** The London day an option leaves, "Thu 31 Dec", when it isn't `date`, the
+ * day planned (`YYYY-MM-DD`): a plan from late in the evening can leave
+ * after midnight, or the next morning. */
+export function planOptionDay(option: RegularPlanOption, date: string): string | null {
+  return londonDayKey(option.departure) === date ? null : formatWeekdayShortDate(option.departure);
 }
 
 /** "today", "tomorrow" or "on 10 Nov 2026": the journey's date as the card

@@ -5,15 +5,21 @@ import { planOptionDetail, planOptionTitle, type PlanOptionSummary } from '@/lib
  * "Arrives 08:45, 1 change", and its action. Shared by a regular journey's
  * other trains (`RegularPlanCard`) and the trains "Track this journey
  * again" and "Move this journey" offer (`RepeatJourneyDialog`). The
- * button's name says which option it acts on. */
+ * button's name says which option it acts on, with its day when it has one. */
 export function PlanOptionRow({
   summary,
+  day = null,
+  note,
   actionLabel,
   busy,
   disabled,
   onAction,
 }: {
   summary: PlanOptionSummary;
+  /** The day it leaves, when that isn't the day planned (`planOptionDay`). */
+  day?: string | null;
+  /** What else to know before choosing it. */
+  note?: string | undefined;
   /** "Track this train", "Track this journey", "Move to these trains". */
   actionLabel: string;
   busy: boolean;
@@ -28,8 +34,13 @@ export function PlanOptionRow({
           {title}
         </Text>
         <Text size="sm" c="dimmed">
-          {planOptionDetail(summary)}
+          {planOptionDetail(summary, day)}
         </Text>
+        {note && (
+          <Text size="sm" c="dimmed">
+            {note}
+          </Text>
+        )}
       </Stack>
       <Button
         variant="light"
@@ -37,7 +48,7 @@ export function PlanOptionRow({
         onClick={onAction}
         loading={busy}
         disabled={disabled}
-        aria-label={`${actionLabel}, the ${title}`}
+        aria-label={`${actionLabel}, the ${title}${day === null ? '' : ` on ${day}`}`}
       >
         {actionLabel}
       </Button>
