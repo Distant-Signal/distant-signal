@@ -290,6 +290,7 @@ test.describe('untracked legs', () => {
 
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0]).toMatchObject({ mode: 'untracked', transitMode: 'walk', destinationName: 'London Euston' });
+    await expect(page.getByRole('alert').filter({ hasText: 'First leg saved' })).toBeVisible();
     await expect(page.getByText('Leg 1: Walk, To London Euston')).toBeVisible();
     // A next leg can follow it.
     await expect(page.getByRole('button', { name: 'Add a leg' })).toBeVisible();

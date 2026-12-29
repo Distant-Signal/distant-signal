@@ -35,6 +35,7 @@ import {
 import { changesBadge } from '@/lib/departureSummary';
 import { transitServiceModeLabel } from '@/lib/serviceMode';
 import { SCHEDULED_CAPTION } from '@/lib/transitStops';
+import { saveRefusal } from '@/lib/tripPlanSave';
 import { StateBadge } from './StateBadge';
 import { CollapsedLegs } from './CollapsedLegs';
 import { groupCollapsibleLegs, isInertTransfer, transferRunLabel } from '@/lib/legCollapse';
@@ -300,35 +301,48 @@ export function ItineraryLegs({
 
 /** One selectable itinerary card -- design spec §5.3's "route-summary
  * display for both `'fastest'` and `'options'` responses." Disabled with an
- * explanatory message when the itinerary has no train leg at all (there is
- * nothing a `POST /Journeys` call
- * could create for a walk with no train on either side of it). */
+ * explanatory message when the itinerary can't be saved (`saveRefusal`: a
+ * walk or a bus alone), or has no train where one is needed. */
 export function ItineraryOption({
   selected,
   onSelect,
   operatorOnlyLabel,
+  needsTrain = false,
+  tripRefusal,
   ...legs
 }: ItineraryLegsProps & {
   selected: boolean;
   onSelect: () => void;
   /** Words an `operatorOnly` label ("LNER only", 2026-10-31). */
   operatorOnlyLabel?: ((operators: string[]) => string) | undefined;
+  /** Only a route with a train can be chosen: a regular journey's usual
+   * train (`RegularJourneyForm`). */
+  needsTrain?: boolean | undefined;
+  /** Why the whole trip this route is a part of can't be saved, `null` when
+   * it can: with a stop to call at, one part may be only a walk. Without it
+   * the route is judged alone. */
+  tripRefusal?: string | null | undefined;
 }) {
   const { itinerary, stationNames = new Map<string, string>() } = legs;
-  const hasTrainLeg = itinerary.legs.some((leg) => leg.kind === 'train');
+  const refusal =
+    needsTrain && !itinerary.legs.some((leg) => leg.kind === 'train')
+      ? "This route has no train, so it can't be your usual train."
+      : tripRefusal !== undefined
+        ? tripRefusal
+        : saveRefusal([itinerary]);
+  const canChoose = refusal === null;
   const changes = changesBadge(itinerary);
 
-  // A route with a train is a selectable card: its radio is the target and
-  // a click anywhere on the card picks it. One with no train can't be
-  // picked, so it is flat.
+  // A route that can be saved is a selectable card: its radio is the target
+  // and a click anywhere on the card picks it. Any other is flat.
   const content = (
     <>
       <Group justify="space-between" wrap="wrap">
         <Radio
-          {...(hasTrainLeg && selectableCardRadioProps)}
+          {...(canChoose && selectableCardRadioProps)}
           checked={selected}
           onChange={onSelect}
-          disabled={!hasTrainLeg}
+          disabled={!canChoose}
           label={<ItineraryLegs {...legs} />}
         />
         <Stack gap={4} align="flex-end">
@@ -367,18 +381,14 @@ export function ItineraryOption({
           )}
         </Stack>
       </Group>
-      {!hasTrainLeg && (
+      {!canChoose && (
         <Text size="xs" c="dimmed" mt="xs">
-          This route needs no train, so there is nothing to track.
+          {refusal}
         </Text>
       )}
     </>
   );
-  return hasTrainLeg ? (
-    <ClickableCard selected={selected}>{content}</ClickableCard>
-  ) : (
-    <StaticCard>{content}</StaticCard>
-  );
+  return canChoose ? <ClickableCard selected={selected}>{content}</ClickableCard> : <StaticCard>{content}</StaticCard>;
 }
 
 /** Under a tram leg: how often trams run, when there are enough to say,

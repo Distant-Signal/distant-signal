@@ -229,6 +229,7 @@ export type UntrackedLegRequest = Extract<Api.NewJourneyLegRequest, { mode: 'unt
 export type AddJourneyLegResponse = Api.AddJourneyLegResponse;
 export type CreateJourneyResponse = Api.CreateJourneyResponse;
 export type ItineraryRequest = Api.ItineraryRequest;
+export type ItineraryResponse = Api.ItineraryResponse;
 export type TemplateLegRequest = Api.TemplateLegRequest;
 export type CreateJourneyTemplateRequest = Api.CreateJourneyTemplateRequest;
 export type PutJourneyTemplateRequest = Api.PutJourneyTemplateRequest;

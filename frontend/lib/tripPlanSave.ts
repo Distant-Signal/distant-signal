@@ -4,7 +4,7 @@ import { isCrossStationTransfer, transferLegMode, transferLineName, withStationW
 import { isTiplocCode } from './stationLabel';
 import { canHaveStopId } from './untrackedLeg';
 import { labelPlaceEnds, RAIL_PLACE, stopPlaceKind } from './placeKinds';
-import type { TransitMode, TripPlanItinerary, TripPlanLeg, TripPlanTransitLeg } from './types';
+import type { ItineraryResponse, TransitMode, TripPlanItinerary, TripPlanLeg, TripPlanTransitLeg } from './types';
 
 type TrainLeg = Extract<TripPlanLeg, { kind: 'train' }>;
 type TransferLeg = Extract<TripPlanLeg, { kind: 'transfer' }>;
@@ -216,6 +216,59 @@ function timetabledRide(
     transitLineId: leg.line.id.slice(prefix.length),
     ...(leg.headsign ? { headsign: leg.headsign } : {}),
   };
+}
+
+/** The rides that make a route worth saving without a train, as `POST
+ * /Journeys/itinerary` checks it (DS-1195): walks, buses, ferries and the
+ * planner's generic metro alone are a `400`. */
+const RIDE_MODES: readonly TransitMode[] = ['tube', 'dlr', 'tram'];
+
+/** Why the chosen itineraries (one card's, or a whole trip's) can't be
+ * saved, in words for the visitor; `null` when they can. Read from the legs
+ * that would be sent, so a Tube link with nothing to time it by, which
+ * `itineraryLegsForSaving` leaves out, is refused too. Either can still be
+ * added by hand, with its times. */
+export function saveRefusal(itineraries: TripPlanItinerary[]): string | null {
+  const isRide = (mode: TransitMode | undefined) => mode !== undefined && RIDE_MODES.includes(mode);
+  const noNames = () => undefined;
+  const saved = itineraryLegsForSaving(itineraries, noNames);
+  if (saved.some((leg) => 'trainUid' in leg || isRide(leg.transitMode))) return null;
+  const untimedRide = itineraries
+    .flatMap((itinerary) => itinerary.legs)
+    .some((leg) => leg.kind === 'transfer' && isRide(transferAsUntracked(leg, noNames)?.transitMode));
+  return untimedRide
+    ? 'This route has no set times, so it can\'t be saved from a plan. Add it under "Tube, bus or walk" instead.'
+    : 'This route has no train, Tube, DLR or tram, so it can\'t be saved from a plan. Add it under "Tube, bus or walk" instead.';
+}
+
+/** A ride by its line and where it starts: "Victoria line from King's Cross
+ * St. Pancras", or, with `noun`, "Victoria line ride from ...". */
+function rideName(leg: Extract<ItineraryLegBody, { kind: 'untracked' }>, noun = ''): string {
+  const line = transferLineName(leg.transitMode, leg.lineName) ?? RIDE_WORDS[leg.transitMode] ?? leg.transitMode;
+  return `${line}${noun}${leg.originName ? ` from ${leg.originName}` : ''}`;
+}
+
+const RIDE_WORDS: Partial<Record<TransitMode, string>> = { tube: 'Tube', dlr: 'DLR' };
+
+/** What to say about rides saved without their timetable link
+ * (`timetableNotSaved`), each named from the legs `sent`, whose order the
+ * answer keeps; `null` when there are none. Named, not numbered: the journey
+ * page folds walks away and leaves them out of its numbers. The reason is left
+ * out: whichever it is, that page shows the same. */
+export function timetableNotSavedNote(
+  sent: readonly ItineraryLegBody[],
+  saved: ItineraryResponse['legs'],
+): string | null {
+  const rides = sent.flatMap((leg, index) => ('kind' in leg && saved[index]?.timetableNotSaved ? [leg] : []));
+  const [first] = rides;
+  if (!first) return null;
+  if (rides.length === 1) {
+    return `We couldn't find your ${rideName(first, ' ride')} in the timetable, so we can only show the times you planned for it.`;
+  }
+  const names = rides.map((ride) => rideName(ride));
+  // A comma before "and" as well: a stop's name can have one in it.
+  const list = `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`;
+  return `We couldn't find these rides in the timetable, so we can only show the times you planned for them: ${list}.`;
 }
 
 /** Every leg of the chosen itineraries to save, in order: the train legs

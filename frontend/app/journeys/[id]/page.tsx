@@ -91,7 +91,7 @@ export default async function JourneyDetailPage({
     if (err instanceof ApiUnauthorizedError) {
       return (
         <Stack p="lg" gap="md">
-          <Title order={1}>Log in to see this tracked journey</Title>
+          <Title order={1}>Log in to see this journey</Title>
           <LoginControl underline="always">Log in to view this journey</LoginControl>
         </Stack>
       );

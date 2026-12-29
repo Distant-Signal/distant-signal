@@ -2,7 +2,16 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
 import type { TripPlanItinerary, TripPlanResponse } from '../lib/types';
 import { cutText, largeTextProblems, setTextSize } from './narrow';
-import { ITINERARY_DEFAULTS, SEGMENT_DEFAULTS, TRIP_PLAN_DEFAULTS, plannedTrainLeg } from '../test/apiDefaults';
+import type * as Api from '../lib/api-types';
+import {
+  ITINERARY_DEFAULTS,
+  SEGMENT_DEFAULTS,
+  TRIP_PLAN_DEFAULTS,
+  plannedTrainLeg,
+  testLegId,
+  testPublicId,
+  testTrackingId,
+} from '../test/apiDefaults';
 
 // /plan in arrive-by mode, end to end against the real api and the seed's
 // tiny timetable (frontend/e2e/fixtures/seed.sql, "A tiny timetable for
@@ -21,6 +30,32 @@ async function openPlan(page: Page, query: string) {
   await page.clock.setFixedTime(FIXED_NOW);
   await page.goto(`/plan?${query}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Plan a journey' })).toBeVisible();
+}
+
+/** The answer to `POST /Journeys/itinerary` for these legs. */
+function savedItinerary(id: number, legs: Record<string, unknown>[]): Api.ItineraryResponse {
+  const saved = legs.map((leg, index) => {
+    const train = leg.kind !== 'untracked';
+    return {
+      legId: index + 1,
+      legPublicId: testLegId(index + 1),
+      trackingId: train ? index + 1 : null,
+      trackingPublicId: train ? testTrackingId(index + 1) : null,
+      kind: train ? ('train' as const) : ('untracked' as const),
+    };
+  });
+  const firstTrain = saved.find((leg) => leg.kind === 'train');
+  return {
+    journeyId: id,
+    journeyPublicId: testPublicId(id),
+    legId: 1,
+    legPublicId: testLegId(1),
+    trackingId: firstTrain?.trackingId ?? null,
+    trackingPublicId: firstTrain?.trackingPublicId ?? null,
+    resolutionStatus: null,
+    legs: saved,
+    createdVia: 'web',
+  };
 }
 
 // Asks the real api again when that limit is reached, once it has room. A
@@ -536,9 +571,11 @@ test('plans a route with a tram in the middle, and saves the tram as an untracke
   let saved: { legs: Record<string, unknown>[] } | null = null;
   await page.route('**/api/Journeys/itinerary', async (route) => {
     saved = route.request().postDataJSON() as { legs: Record<string, unknown>[] };
-    await route.fulfill({ json: { journeyId: 990001, legId: 1, trackingId: null, resolutionStatus: null } });
+    await route.fulfill({ json: savedItinerary(990001, saved.legs) });
   });
-  await page.route('**/api/Journeys/990001', (route) => route.fulfill({ status: 404, body: 'Not found' }));
+  await page.route(`**/api/Journeys/${testPublicId(990001)}`, (route) =>
+    route.fulfill({ status: 404, body: 'Not found' }),
+  );
 
   await openPlan(page, 'origin=ZTA&destination=ZTB&date=2026-09-17&departAfter=06:15');
   const response = await findRoutes(page);
@@ -563,7 +600,7 @@ test('plans a route with a tram in the middle, and saves the tram as an untracke
   // The card's stretched label covers its radio (a clickable card).
   await card.getByRole('radio').check({ force: true });
   await page.getByRole('button', { name: 'Track this journey' }).click();
-  await expect(page.getByText('First leg tracked')).toBeVisible();
+  await expect(page.getByText('Journey tracked')).toBeVisible();
 
   expect(saved).not.toBeNull();
   const legs = saved!.legs;
@@ -685,9 +722,11 @@ for (const { name, plan, label, saved: expected } of TRANSFER_CASES) {
     let saved: { legs: Record<string, unknown>[] } | null = null;
     await page.route('**/api/Journeys/itinerary', async (route) => {
       saved = route.request().postDataJSON() as { legs: Record<string, unknown>[] };
-      await route.fulfill({ json: { journeyId: 990002, legId: 1, trackingId: null, resolutionStatus: null } });
+      await route.fulfill({ json: savedItinerary(990002, saved.legs) });
     });
-    await page.route('**/api/Journeys/990002', (route) => route.fulfill({ status: 404, body: 'Not found' }));
+    await page.route(`**/api/Journeys/${testPublicId(990002)}`, (route) =>
+      route.fulfill({ status: 404, body: 'Not found' }),
+    );
 
     await openPlan(page, 'origin=ZEA&destination=ZEC&date=2026-09-17&departAfter=07:30');
     await findRoutes(page);
@@ -697,7 +736,7 @@ for (const { name, plan, label, saved: expected } of TRANSFER_CASES) {
     await expect(card.getByText(`${label} ZXB to ZXC, 19 min`, { exact: true })).toBeVisible();
     await card.getByRole('radio').check({ force: true });
     await page.getByRole('button', { name: 'Track this journey' }).click();
-    await expect(page.getByText('First leg tracked')).toBeVisible();
+    await expect(page.getByText('Journey tracked')).toBeVisible();
 
     expect(saved).not.toBeNull();
     expect(saved!.legs).toEqual([
@@ -814,9 +853,11 @@ test('saves a plan with walks to and from a Tube station, the stop ids only on t
           status: 400,
           json: { error: 'invalid_itinerary', message: 'Only a tube, dlr, tram, metro leg can have a stop id.' },
         })
-      : route.fulfill({ json: { journeyId: 990003, legId: 1, trackingId: null, resolutionStatus: null } }));
+      : route.fulfill({ json: savedItinerary(990003, saved.legs) }));
   });
-  await page.route('**/api/Journeys/990003', (route) => route.fulfill({ status: 404, body: 'Not found' }));
+  await page.route(`**/api/Journeys/${testPublicId(990003)}`, (route) =>
+    route.fulfill({ status: 404, body: 'Not found' }),
+  );
 
   await openPlan(page, 'origin=ZEA&destination=ZEC&date=2026-09-17&departAfter=07:30');
   await findRoutes(page);
@@ -831,7 +872,7 @@ test('saves a plan with walks to and from a Tube station, the stop ids only on t
   await expect(card.getByText(/^Walk West Test \(Tube\) to ZWT( · .+)?, 4 min$/)).toBeVisible();
   await card.getByRole('radio').check({ force: true });
   await page.getByRole('button', { name: 'Track this journey' }).click();
-  await expect(page.getByText('First leg tracked')).toBeVisible();
+  await expect(page.getByText('Journey tracked')).toBeVisible();
   await expect(page.getByText("Couldn't track this journey")).toHaveCount(0);
 
   expect(saved).not.toBeNull();

@@ -26,7 +26,7 @@ import { isDone, listPlan, startList, type PageDirection, type PlanList } from '
 import { calendarAt, timingMode, timingSummary } from '@/lib/tripPlanTiming';
 import { captureScrollAnchor, restoreScrollAnchor, type ScrollAnchor } from '@/lib/scrollAnchor';
 import { getStationNames } from '@/lib/suggestions';
-import { itineraryLegsForSaving } from '@/lib/tripPlanSave';
+import { itineraryLegsForSaving, saveRefusal, type ItineraryLegBody } from '@/lib/tripPlanSave';
 import {
   NEW_REGULAR_JOURNEY_HREF,
   planOptionsFromQuery,
@@ -38,8 +38,8 @@ import { groupLabels, useStationGroups } from '@/lib/stationGroups';
 import { codeRouteLabel, codeStationLabel, isGroupCode } from '@/lib/stationLabel';
 import { ProvisionalTimetableNote } from './ProvisionalTimetableNote';
 import type {
-  CreateJourneyResponse,
   ItineraryRequest,
+  ItineraryResponse,
   PlannerOperatorCatalogue,
   TrainSearchDates,
   TripPlanItinerary,
@@ -69,11 +69,29 @@ function isOtherOption(itinerary: TripPlanItinerary): boolean {
 /** A failure already worded for the visitor (`describeFailure` or the API's own sentence). */
 class JourneyCreationError extends Error {}
 
-/** A fresh `Idempotency-Key` for one "Track this journey" click. */
+/** A fresh `Idempotency-Key` for one choice of route. */
 function idempotencyKey(): string {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** One choice's save, kept as it was first sent until it succeeds, is refused
+ * or the choice changes. The body is kept with the key: names that load between two
+ * presses would change it, and the api refuses a key with another body. */
+interface SaveAttempt {
+  key: string;
+  legs: ItineraryLegBody[];
+  body: string;
+  /** A request went out whose answer never said that nothing was saved. */
+  mayBeSaved: boolean;
+}
+
+/** Whether a failed save's `status` says nothing was saved: the api refused
+ * it. Not a 408, or a 409, which can mean the key's first request is still
+ * running. */
+function savedNothing(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 408 && status !== 409;
 }
 
 interface SegmentSelection {
@@ -89,12 +107,12 @@ const ENTRY_ATTRIBUTE = 'data-plan-entry';
 
 /** "Plan a route for me" (design spec §5.3): the form → results
  * comparison (per segment) → one `POST /Journeys/itinerary` for
- * every train leg of the chosen itineraries → hands off to
- * `JourneyCreationFlow`'s `handleLegOneCreated`-driven view via
+ * every leg of the chosen itineraries → hands off to
+ * `JourneyCreationFlow`'s `handleCreated`-driven view via
  * `onCreated`, called exactly once, after the journey exists.
  *
  * The save is atomic: the journey and all its
- * legs are created in one transaction, so either everything is tracked or
+ * legs are created in one transaction, so either everything is saved or
  * nothing is. This replaced a `POST /Journeys` followed by one
  * `POST /Journeys/{id}/legs` per later leg, whose partial failures needed
  * a "Continue to your journey" hand-off. */
@@ -107,7 +125,8 @@ export function PlanTripFlow({
   operatorCatalogue,
   routeShortcuts,
 }: {
-  onCreated: (result: CreateJourneyResponse) => void;
+  /** `sent` is the legs as they were sent, in the answer's order. */
+  onCreated: (result: ItineraryResponse, sent: ItineraryLegBody[]) => void;
   /** Pre-fills the From field (`/plan?from=CRS`). */
   initialOriginCrs?: string | undefined;
   /** A search restored from `/plan`'s query string (`lib/tripPlanUrl.ts`). */
@@ -169,7 +188,9 @@ export function PlanTripFlow({
   const stationNames = useMemo(() => new Map([...groupLabels(groups), ...resolvedNames]), [groups, resolvedNames]);
   const [selections, setSelections] = useState<SegmentSelection[]>([]);
   const [creating, setCreating] = useState(false);
-  const [creationError, setCreationError] = useState<string | null>(null);
+  // With its title, which says what was tried whatever is chosen since.
+  const [creationError, setCreationError] = useState<{ title: string; message: string } | null>(null);
+  const saveAttempt = useRef<SaveAttempt | null>(null);
   const [searching, setSearching] = useState(false);
   // The search the shown plan answers, for its summary line.
   const [answeredQuery, setAnsweredQuery] = useState<TripPlanQuery | null>(null);
@@ -230,6 +251,7 @@ export function PlanTripFlow({
     setAnnouncement('Searching for routes.');
     setPlanError(null);
     setTooLarge(false);
+    forgetSave();
     if (syncUrl) {
       window.history.replaceState(null, '', `${window.location.pathname}?${planPageSearch(query)}`);
     }
@@ -300,7 +322,15 @@ export function PlanTripFlow({
     }
   }
 
+  /** The choice is changing: a failed save's error and key were the last
+   * one's. */
+  function forgetSave() {
+    saveAttempt.current = null;
+    setCreationError(null);
+  }
+
   function selectItinerary(segmentIndex: number, itinerary: TripPlanItinerary) {
+    if (selections[segmentIndex]?.itinerary !== itinerary) forgetSave();
     if (isOtherOption(itinerary) && selections[segmentIndex]?.itinerary !== itinerary) {
       trackFeature('compare_options', 'alternative_selected');
       if (itinerary.labels?.some((label) => label.kind === 'operatorOnly')) {
@@ -320,10 +350,26 @@ export function PlanTripFlow({
   const allSegmentsSelected =
     selections.length === plan?.segments.length && selections.every((s) => s.itinerary !== null);
 
+  const chosen = selections.flatMap((selection) => (selection.itinerary ? [selection.itinerary] : []));
+  // A Tube, DLR or tram trip is saved, not tracked: only a train is
+  // followed live.
+  const withoutTrain = allSegmentsSelected && chosen.length > 0 && trainLegsForTracking(chosen).length === 0;
+  const saveVerb = withoutTrain ? 'save' : 'track';
+  const saveFailed = `Couldn't ${saveVerb} this journey`;
+
   const chooseRouteReason =
     plan !== null && plan.segments.length > 1
       ? 'Choose a route for every part of the trip first.'
       : 'Choose a route first.';
+
+  function newSaveAttempt(shownPlan: TripPlanResponse): SaveAttempt {
+    const legs = itineraryLegsForSaving(chosen, (code) => stationNames.get(code));
+    // The operator filter the plan applied (its response echo, §6.9 of the
+    // operator filtering spec), so the journey's replans honour it.
+    const operatorFilter = savedOperatorFilter(shownPlan, answeredQuery);
+    const request = (operatorFilter ? { legs, operatorFilter } : { legs }) satisfies ItineraryRequest;
+    return { key: idempotencyKey(), legs, body: JSON.stringify(request), mayBeSaved: false };
+  }
 
   async function handleTrackJourney() {
     if (!allSegmentsSelected) return;
@@ -334,22 +380,23 @@ export function PlanTripFlow({
     // Every leg across every selected segment, in order: each train leg,
     // and each tram ride and Tube, walk, bus or ferry transfer between them
     // as an untracked leg with its planned times (spec 2026-10-20 §2, follow-up;
-    // until then a transfer was dropped). The itinerary still needs a train.
-    const chosen = selections.flatMap((selection) => (selection.itinerary ? [selection.itinerary] : []));
-    const trainLegs = trainLegsForTracking(chosen);
-    const legsToSave = itineraryLegsForSaving(chosen, (code) => stationNames.get(code));
-    const operatorFilter = savedOperatorFilter(plan, answeredQuery);
-
-    if (trainLegs.length === 0) {
-      setCreationError('This route needs no train, so there is nothing to track.');
+    // until then a transfer was dropped). At least one is a train, Tube, DLR
+    // or tram.
+    const refusal = saveRefusal(chosen);
+    if (refusal !== null) {
+      setCreationError({ title: saveFailed, message: refusal });
       setCreating(false);
       return;
     }
+    const attempt = (saveAttempt.current ??= newSaveAttempt(plan));
+    // Refused, with no earlier request that may have been saved: the next
+    // press starts afresh, with any station names that have loaded since.
+    let refused = false;
 
     try {
       // One request for the whole itinerary (`POST /Journeys/itinerary`,
       // decision D-15 of the 2026-10-14 delegated-access spec): the
-      // journey and every train leg are created in one transaction, so a
+      // journey and every leg are created in one transaction, so a
       // failure can no longer leave a journey with only some of its legs.
       //
       // Each train leg's `originCrs`/`destinationCrs` (from `GET /Trips/plan`)
@@ -360,18 +407,16 @@ export function PlanTripFlow({
       // means "no override", so the key is omitted rather than sent as
       // `null`.
       //
-      // The Idempotency-Key makes a retried request (a double click, a
-      // dropped response) return the journey the first one made instead
+      // The Idempotency-Key makes a retried request (a dropped response,
+      // then another press) return the journey the first one made instead
       // of a second copy.
       const response = await fetch('/api/Journeys/itinerary', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey() },
-        // The operator filter the plan applied (its response echo, §6.9 of
-        // the operator filtering spec), so the journey's replans honour it.
-        body: JSON.stringify(
-          (operatorFilter ? { legs: legsToSave, operatorFilter } : { legs: legsToSave }) satisfies ItineraryRequest,
-        ),
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.key },
+        body: attempt.body,
       });
+      refused = !attempt.mayBeSaved && savedNothing(response.status);
+      if (!refused) attempt.mayBeSaved = true;
       // I1: `GET /Trips/plan` is deliberately unauthenticated, so an
       // anonymous visitor can plan a full route with no friction, but
       // saving needs a session, and the plain-text 401 would read badly in
@@ -381,16 +426,23 @@ export function PlanTripFlow({
         return;
       }
       if (!response.ok) {
-        throw new JourneyCreationError(await failureFromResponse('create', 'this journey', response));
+        throw new JourneyCreationError(await failureFromResponse(saveVerb, 'this journey', response));
       }
       trackFeature('plan', 'saved_journey');
       if (chosen.some(isOtherOption)) trackFeature('compare_options', 'alternative_saved');
-      onCreated((await response.json()) as CreateJourneyResponse);
+      const result = (await response.json()) as ItineraryResponse;
+      if (saveAttempt.current === attempt) saveAttempt.current = null;
+      onCreated(result, attempt.legs);
     } catch (error) {
-      setCreationError(
-        error instanceof JourneyCreationError ? error.message : describeFailure('create', 'this journey'),
-      );
+      if (!refused) attempt.mayBeSaved = true;
+      // Another route chosen meanwhile: this failure isn't about it.
+      if (saveAttempt.current !== attempt) return;
+      setCreationError({
+        title: saveFailed,
+        message: error instanceof JourneyCreationError ? error.message : describeFailure(saveVerb, 'this journey'),
+      });
     } finally {
+      if (refused && saveAttempt.current === attempt) saveAttempt.current = null;
       setCreating(false);
     }
   }
@@ -398,21 +450,25 @@ export function PlanTripFlow({
   // "Make this a regular journey" (regular journeys design §4.4): the
   // form at /journeys/regular/new, filled with this search's route, time
   // and options and the chosen route as the usual train. Station to
-  // station only: a regular journey's ends are station codes.
+  // station only: a regular journey's ends are station codes. Nor without a
+  // train, which its usual train and its searches need.
   const canMakeRegular =
+    !withoutTrain &&
     answeredQuery !== null &&
     /^[A-Z]{3}$/i.test(answeredQuery.originCrs) &&
     /^[A-Z]{3}$/i.test(answeredQuery.destinationCrs);
 
   function handleMakeRegular() {
     if (!allSegmentsSelected || !answeredQuery) return;
-    const chosen = selections.flatMap((selection) => (selection.itinerary ? [selection.itinerary] : []));
     const nameFor = (code: string) => stationNames.get(code);
     const usualItinerary = usualItineraryFromPlan(chosen, nameFor);
     const firstTrain = usualItinerary.legs.find((leg) => leg.kind === 'train');
     const time = answeredQuery.arriveBy ?? answeredQuery.departAfter ?? firstTrain?.departs ?? '';
     if (!firstTrain || time === '') {
-      setCreationError('This route needs no train, so there is nothing to repeat.');
+      setCreationError({
+        title: "Couldn't make this a regular journey",
+        message: 'This route has no train, so there is nothing to repeat.',
+      });
       return;
     }
     saveRegularJourneyDraft({
@@ -543,7 +599,17 @@ export function PlanTripFlow({
       operatorName: operatorCatalogue ? nameOfOperator : undefined,
     };
     const entry = list?.entries[index];
-    if (!listsDepartures) return <ItineraryOption {...props} operatorOnlyLabel={operatorOnly} />;
+    if (!listsDepartures) {
+      // The save sends every part of the journey, so it is judged whole.
+      const parts = plan?.segments.flatMap((segment) => segment.itineraries[index] ?? []) ?? [];
+      return (
+        <ItineraryOption
+          {...props}
+          operatorOnlyLabel={operatorOnly}
+          tripRefusal={journey ? saveRefusal(parts) : undefined}
+        />
+      );
+    }
     return (
       <DepartureOption
         {...props}
@@ -717,8 +783,11 @@ export function PlanTripFlow({
         />
       )}
       {creationError && (
-        <Alert color="red" title="Couldn't track this journey">
-          {creationError}
+        <Alert
+          color="red"
+          title={creationError.message.startsWith(creationError.title) ? undefined : creationError.title}
+        >
+          {creationError.message}
         </Alert>
       )}
       {plan && (
@@ -730,7 +799,7 @@ export function PlanTripFlow({
             busy={creating}
             onClick={() => void handleTrackJourney()}
           >
-            Track this journey
+            {withoutTrain ? 'Save this journey' : 'Track this journey'}
           </GatedButton>
           {canMakeRegular && (
             <GatedButton
@@ -745,7 +814,7 @@ export function PlanTripFlow({
         </Group>
       )}
       <LoginPromptModal opened={needsLoginState.needsLogin} onClose={needsLoginState.reset}>
-        Log in to track this journey.
+        Log in to {saveVerb} this journey.
       </LoginPromptModal>
     </Stack>
   );

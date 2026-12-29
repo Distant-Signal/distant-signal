@@ -13,6 +13,7 @@ import {
   type SetOff,
 } from '@/lib/departureSummary';
 import { CANCELLED_LABEL } from '@/lib/serviceStatus';
+import { saveRefusal } from '@/lib/tripPlanSave';
 import type { TripPlanItinerary } from '@/lib/types';
 import { ClickableCard, selectableCardRadioProps, StaticCard } from './ClickableCard';
 import { DelayBadge } from './DelayBadge';
@@ -89,7 +90,8 @@ export function DepartureOption({
   const [open, setOpen] = useState(initiallyOpen);
   const detailsId = useId();
   const { itinerary, stationNames, operatorName } = legs;
-  const hasTrainLeg = itinerary.legs.some((leg) => leg.kind === 'train');
+  const refusal = saveRefusal([itinerary]);
+  const canChoose = refusal === null;
   const times = departureTimes(itinerary, setOff, extraChangeMinutes);
   const state = journeyState(itinerary);
   const lineSeverity = worstLineSeverity(itinerary);
@@ -119,18 +121,18 @@ export function DepartureOption({
   const content = (
     <>
       <Radio
-        {...(hasTrainLeg && selectableCardRadioProps)}
+        {...(canChoose && selectableCardRadioProps)}
         classNames={{
           body: classes.body,
           labelWrapper: classes.labelWrapper,
-          ...(hasTrainLeg && selectableCardRadioProps.classNames),
+          ...(canChoose && selectableCardRadioProps.classNames),
         }}
         checked={selected}
         onChange={() => {
           setOpen(true);
           onSelect();
         }}
-        disabled={!hasTrainLeg}
+        disabled={!canChoose}
         label={
           <Box className={classes.summary} data-departure-summary>
             <Text fw={600} className={classes.times}>
@@ -159,9 +161,9 @@ export function DepartureOption({
             More train changes than usually recommended
           </Text>
         )}
-        {!hasTrainLeg && (
+        {!canChoose && (
           <Text size="xs" c="dimmed">
-            This route needs no train, so there is nothing to track.
+            {refusal}
           </Text>
         )}
         <Button
@@ -204,9 +206,5 @@ export function DepartureOption({
       </Box>
     </>
   );
-  return hasTrainLeg ? (
-    <ClickableCard selected={selected}>{content}</ClickableCard>
-  ) : (
-    <StaticCard>{content}</StaticCard>
-  );
+  return canChoose ? <ClickableCard selected={selected}>{content}</ClickableCard> : <StaticCard>{content}</StaticCard>;
 }

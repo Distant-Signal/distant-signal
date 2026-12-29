@@ -191,6 +191,7 @@ function TrainChoices({
           itinerary={itinerary}
           selected={isUsualOption(itinerary, usual)}
           onSelect={() => onSelect(itinerary)}
+          needsTrain
           stationNames={stationNames}
           stopAccess={plan.access}
         />

@@ -4,6 +4,7 @@ import { renderWithMantine } from '@/test/render';
 import { DepartureOption } from './DepartureOption';
 import type { TripPlanItinerary } from '@/lib/types';
 import { ITINERARY_DEFAULTS, plannedTrainLeg } from '@/test/apiDefaults';
+import { TUBE_ONLY } from '@/test/transitPlanFixtures';
 
 const direct: TripPlanItinerary = {
   ...ITINERARY_DEFAULTS,
@@ -161,7 +162,16 @@ describe('DepartureOption', () => {
     expect(screen.getByRole('radio', { name: /Walk to EUS · Board at 09:17/ })).toBeInTheDocument();
   });
 
-  it('cannot choose a route with no train', () => {
+  it('can choose a Tube ride with no train', () => {
+    const onSelect = show({ itinerary: TUBE_ONLY });
+    const radio = screen.getByRole('radio', { name: /08:14 to 08:22/ });
+    expect(radio).toBeEnabled();
+    fireEvent.click(radio);
+    expect(onSelect).toHaveBeenCalledOnce();
+    expect(screen.queryByText(/can't be saved/)).not.toBeInTheDocument();
+  });
+
+  it('cannot choose a walk on its own', () => {
     show({
       itinerary: {
         ...direct,
@@ -170,6 +180,10 @@ describe('DepartureOption', () => {
       },
     });
     expect(screen.getByRole('radio', { name: /Leave at any time.*12 min.*Walk to KGX/ })).toBeDisabled();
-    expect(screen.getByText('This route needs no train, so there is nothing to track.')).toBeVisible();
+    expect(
+      screen.getByText(
+        'This route has no train, Tube, DLR or tram, so it can\'t be saved from a plan. Add it under "Tube, bus or walk" instead.',
+      ),
+    ).toBeVisible();
   });
 });

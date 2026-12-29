@@ -119,6 +119,9 @@ export const TUBE_LEG: TripPlanTransitLeg = {
   destinationStop: { id: '940GZZLUBXN', name: 'Brixton', platform: null },
 };
 
+/** A trip on the Tube alone. */
+export const TUBE_ONLY: TripPlanItinerary = { ...TRAM_ONLY, legs: [TUBE_LEG] };
+
 /** A walk from a National Rail station to its TfL station. */
 export const WALK_TO_TUBE: TransferLeg = {
   ...WALK_TO_TRAM,

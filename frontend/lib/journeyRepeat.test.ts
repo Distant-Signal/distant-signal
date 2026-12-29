@@ -19,6 +19,12 @@ function leg(overrides: Partial<JourneyLegDetail> = {}): JourneyLegDetail {
 }
 
 describe('canPlanAgain', () => {
+  it("doesn't plan a journey with no train again, even one with no network ride", () => {
+    const tube = leg({ kind: 'untracked', transitMode: 'tube', trackedTrainState: null });
+    expect(canPlanAgain({ legs: [tube] })).toBe(false);
+    expect(canPlanAgain({ legs: [] })).toBe(false);
+  });
+
   it('plans GB trains again, but not an Irish train or a transit ride', () => {
     expect(canPlanAgain({ legs: [leg()] })).toBe(true);
     expect(
