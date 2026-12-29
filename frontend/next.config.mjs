@@ -187,6 +187,15 @@ const nextConfig = {
   // eslint-disable-next-line @typescript-eslint/require-await -- NextConfig types redirects() as returning a Promise
   async redirects() {
     return [
+      // A login cancelled at the login service comes back to the home page
+      // with `login=failed`; the log-in page is the one that says so. Next
+      // passes the query through.
+      {
+        source: '/',
+        has: [{ type: 'query', key: 'login', value: 'failed' }],
+        destination: '/account',
+        permanent: false,
+      },
       {
         source: '/track/mine',
         destination: '/journeys',

@@ -25,7 +25,7 @@ describe('GroupsPage', () => {
     vi.mocked(getMyGroups).mockResolvedValue(null);
     renderWithMantine(await GroupsPage());
     const link = screen.getByRole('link', { name: 'Log in to see your groups' });
-    expect(link).toHaveAttribute('href', '/api/auth/login?return_to=%2Fgroups');
+    expect(link).toHaveAttribute('href', '/account?return_to=%2Fgroups');
   });
 
   // A filled button rather than an underlined text link, so the anonymous

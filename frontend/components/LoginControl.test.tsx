@@ -34,7 +34,7 @@ vi.mock('next/link', () => ({
 }));
 
 describe('LoginControl (link)', () => {
-  it('disables next/link prefetch -- this href is a side-effecting backend redirect (crates/api/src/routes/auth.rs::login), not a real page, so Next must never fire it on mere viewport visibility with no click', () => {
+  it('disables next/link prefetch, so a link on every page costs nothing until it is pressed', () => {
     mockUsePathname.mockReturnValue('/stations');
     mockUseSearchParams.mockReturnValue(new URLSearchParams(''));
     renderWithMantine(<LoginControl>Log in</LoginControl>);
@@ -47,7 +47,7 @@ describe('LoginControl (link)', () => {
     renderWithMantine(<LoginControl>Log in</LoginControl>);
     expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute(
       'href',
-      '/api/auth/login?return_to=%2Flines%2Fsome-line',
+      '/account?return_to=%2Flines%2Fsome-line',
     );
   });
 
@@ -57,8 +57,19 @@ describe('LoginControl (link)', () => {
     renderWithMantine(<LoginControl>Log in</LoginControl>);
     expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute(
       'href',
-      '/api/auth/login?return_to=%2Flines%2Fsome-line%3Ftab%3Dhistory',
+      '/account?return_to=%2Flines%2Fsome-line%3Ftab%3Dhistory',
     );
+  });
+
+  it('is marked as the current page on the log-in page, and only there', () => {
+    mockUsePathname.mockReturnValue('/account');
+    mockUseSearchParams.mockReturnValue(new URLSearchParams(''));
+    const { unmount } = renderWithMantine(<LoginControl>Log in</LoginControl>);
+    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('aria-current', 'page');
+    unmount();
+    mockUsePathname.mockReturnValue('/account/preferences');
+    renderWithMantine(<LoginControl>Log in</LoginControl>);
+    expect(screen.getByRole('link', { name: 'Log in' })).not.toHaveAttribute('aria-current');
   });
 
   it('passes through the underline prop to TextLink', () => {
@@ -81,7 +92,7 @@ describe('LoginControl (link)', () => {
     mockUsePathname.mockReturnValue('/');
     mockUseSearchParams.mockReturnValue(new URLSearchParams(''));
     renderWithMantine(<LoginControl>Log in</LoginControl>);
-    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/api/auth/login?return_to=%2F');
+    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/account?return_to=%2F');
   });
 });
 
@@ -91,7 +102,7 @@ describe('LoginControl (button)', () => {
     mockUseSearchParams.mockReturnValue(new URLSearchParams(''));
     renderWithMantine(<LoginControl variant="button">Log in to join Family</LoginControl>);
     const link = screen.getByRole('link', { name: 'Log in to join Family' });
-    expect(link).toHaveAttribute('href', '/api/auth/login?return_to=%2Fgroups%2Fjoin%2Ftok123');
+    expect(link).toHaveAttribute('href', '/account?return_to=%2Fgroups%2Fjoin%2Ftok123');
     expect(link).toHaveClass('mantine-Button-root');
     expect(link.querySelector('button')).toBeNull();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();

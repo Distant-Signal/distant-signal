@@ -1293,6 +1293,7 @@ describe('PlanTripFlow', () => {
     // uses for its own `POST /Journeys` 401 -- not the raw "no session"
     // body text.
     expect(await screen.findByText('Log in to track this journey.')).toBeInTheDocument();
+    expect(screen.getByText("You'll need to search and choose your route again after you log in.")).toBeInTheDocument();
     expect(screen.queryByText('no session')).not.toBeInTheDocument();
     expect(onCreated).not.toHaveBeenCalled();
   });

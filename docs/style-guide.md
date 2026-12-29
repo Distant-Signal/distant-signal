@@ -301,10 +301,16 @@ used, rather than as a literal in a component.
   components are thin wrappers that pass the request, copy and
   `onSuccess`. Never hand-roll a confirm `Modal`.
 - **LoginControl** (`components/LoginControl.tsx`): the one login link,
-  carrying `return_to` and `prefetch={false}`. `variant="link"` (default)
-  for "Log in to …" under a failed action or in the nav;
+  carrying `return_to` and `prefetch={false}`. It opens `/account`, which
+  logged out is "Log in or sign up" (`LogInPrompt`): the accounts that work,
+  the button on to the login service, then what an account gives you and what
+  works without one. Only that button links to `/api/auth/login`. A failed
+  or cancelled login comes back there and says so (`LoginFailedNotice`).
+  `LoginPromptModal`'s `loses` says what will have to be entered again.
+  `variant="link"` (default) for "Log in to …" under a failed action or in
+  the nav, where `/account` marks it as the current page;
   `variant="button"` for a page whose one anonymous action is logging in
-  (`/groups/join`, `/groups`, `/account`), followed by the LEG-1 consent
+  (`/groups/join`, `/groups`), followed by the LEG-1 consent
   note. The button keeps its natural width in any parent (its wrapper is
   `align="flex-start"`), never a full-column bar.
 - **ClickableCard**: every box the whole of which is clickable. See
@@ -1687,7 +1693,8 @@ Guidance, except where marked *(checked)*.
 list), a station, Trains (empty, searched, arrivals, headcode), a train
 and a part-cancelled one, tracked trains (planned, and not in the
 timetable), Incidents (and its
-filters open), Plan a journey's modes and results, Account, Preferences
+filters open), Plan a journey's modes and results, Account (and logged out, Log in or
+sign up), Preferences
 (logged out, logged in and with a pride flag), notifications, a journey,
 the Journeys page, Regular journeys (the list, the new regular journey
 form and a regular journey's day), a group (and the owner's leave and

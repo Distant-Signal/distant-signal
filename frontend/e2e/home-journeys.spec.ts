@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, type BrowserContext } from '@playwright/test';
-import { scanPage } from './a11y-helpers';
+import { REFRESH_INTERVAL_MS } from '../lib/refresh';
+import { scanPage, sessionState } from './a11y-helpers';
 import { SAME_ORIGIN_HEADERS } from './sameOrigin';
 
 test.use({ extraHTTPHeaders: SAME_ORIGIN_HEADERS });
@@ -140,6 +141,113 @@ test.describe('home page journeys (logged in)', () => {
   }
 });
 
+// Every "Log in" leads to a page that says what logging in gives you and
+// which accounts work, before the login service's own screen.
+test.describe('logging in, explained first', () => {
+  for (const [width, height] of [
+    [390, 844],
+    [1366, 768],
+  ] as const) {
+    test(`from the bar at ${width}px, keeping the page to come back to`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/stations?q=x');
+      await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Log in' }).click();
+
+      await expect(page.getByRole('heading', { level: 1, name: 'Log in or sign up' })).toBeVisible();
+      await expect(page).toHaveTitle(/^Log in or sign up/);
+      const main = page.locator('main');
+      await expect(main.getByText(/Discord, Google or personal Microsoft account/)).toBeVisible();
+      // Not pressed: it leaves the site for the login service.
+      const go = main.getByRole('link', { name: 'Continue to log in' });
+      await expect(go).toBeInViewport();
+      await expect(go).toHaveAttribute(
+        'href',
+        '/api/auth/login?return_to=%2Faccount%3Freturn_to%3D%252Fstations%253Fq%253Dx',
+      );
+      const bar = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Log in' });
+      await expect(bar).toHaveAttribute('aria-current', 'page');
+      await expect(main.getByRole('region', { name: 'With an account' })).toBeVisible();
+      await main.getByRole('region', { name: 'Without one' }).getByRole('link', { name: 'Plan a journey' }).click();
+      await expect(page).toHaveURL(/\/plan$/);
+    });
+  }
+
+  // The api adds `login=failed` to the page it returns to, or to the home
+  // page when the login was cancelled at the login service.
+  for (const [from, to] of [
+    ['/account?return_to=%2Fgroups&login=failed', '/account?return_to=%2Fgroups'],
+    ['/?login=failed', '/account'],
+  ] as const) {
+    test(`says once that a login failed (${from})`, async ({ page }) => {
+      await page.goto(from);
+      const notice = page.getByRole('main').getByRole('alert');
+      await expect(notice).toHaveText("Couldn't log you in. Try again.");
+      await expect(page).toHaveURL(to);
+      expect((await scanPage(page)).violations).toEqual([]);
+
+      await page.reload();
+      await expect(page.getByRole('link', { name: 'Continue to log in' })).toBeVisible();
+      await expect(notice).toHaveCount(0);
+    });
+  }
+
+  // Next keeps its own state in each history entry and its own copy of the
+  // address, so taking `login=failed` out must leave both right.
+  test('Back returns to the log-in page after a failed login', async ({ page }) => {
+    await page.goto('/account?return_to=%2Fgroups&login=failed');
+    await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
+    await expect(page).toHaveURL('/account?return_to=%2Fgroups');
+    await page.getByRole('main').getByRole('link', { name: 'Plan a journey' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Plan a journey' })).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL('/account?return_to=%2Fgroups');
+    await expect(page.getByRole('heading', { level: 1, name: 'Log in or sign up' })).toBeVisible();
+  });
+
+  test('a refresh keeps the failed login on the page and out of the address', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('/account?return_to=%2Fgroups&login=failed');
+    const notice = page.getByRole('main').getByRole('alert');
+    await expect(notice).toBeVisible();
+    await expect(page).toHaveURL('/account?return_to=%2Fgroups');
+
+    // Twice: the second request is sent from what the first one left.
+    for (let refresh = 0; refresh < 2; refresh += 1) {
+      const refreshed = page.waitForResponse(
+        (res) => new URL(res.url()).pathname === '/account' && res.request().headers().rsc === '1',
+      );
+      await page.clock.runFor(REFRESH_INTERVAL_MS + 1000);
+      expect(new URL((await refreshed).url()).searchParams.has('login')).toBe(false);
+    }
+    await expect(page).toHaveURL('/account?return_to=%2Fgroups');
+    await expect(notice).toHaveText("Couldn't log you in. Try again.");
+  });
+
+  test.describe('logged in', () => {
+    test.skip(!SESSION_COOKIE, 'set E2E_SESSION_COOKIE to the seed session');
+    test.use({ storageState: SESSION_COOKIE ? sessionState(SESSION_COOKIE) : undefined });
+
+    test('a second "Confirm it\'s you" does not bring the first one\'s failure back', async ({ page }) => {
+      // Never sent on: the seed account must not be deleted.
+      await page.route('**/api/account', (route) =>
+        route.fulfill({ status: 403, json: { error: 'recent_login_required', message: 'x' } }),
+      );
+      await page.goto('/account?login=failed');
+      await expect(page.getByRole('main').getByRole('alert')).toHaveText("Couldn't log you in. Try again.");
+      await expect(page).toHaveURL('/account');
+
+      await page.getByRole('button', { name: 'Delete my account' }).click();
+      await page.getByLabel(/^Type "delete my account"/).fill('delete my account');
+      await page.getByRole('button', { name: 'Confirm delete my account permanently' }).click();
+      await expect(page.getByRole('link', { name: "Confirm it's you" })).toHaveAttribute(
+        'href',
+        '/api/auth/login?reauth=1&return_to=%2Faccount',
+      );
+    });
+  });
+});
+
 // Logged out, the same section is a teaser: what tracking a journey gives
 // you, the one login flow (which also signs new visitors up) and the
 // planner. On a phone it must leave "Right now" starting above the fold.
@@ -155,7 +263,7 @@ test.describe('home page journeys teaser (logged out)', () => {
       await expect(teaser.getByRole('heading', { level: 2, name: 'Upcoming journeys' })).toBeVisible();
       await expect(teaser.getByRole('link', { name: 'Log in or sign up' })).toHaveAttribute(
         'href',
-        '/api/auth/login?return_to=%2F',
+        '/account?return_to=%2F',
       );
       await expect(teaser.getByRole('link', { name: 'Plan a journey' })).toHaveAttribute('href', '/plan');
 

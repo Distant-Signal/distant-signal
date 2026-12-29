@@ -525,7 +525,7 @@ describe('TrackTrainForm', () => {
     fireEvent.click(screen.getByRole('button', { name: /Track this train/ }));
 
     expect(await screen.findByText('Log in to track this train.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/api/auth/login?return_to=%2Ftrack');
+    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/account?return_to=%2Ftrack');
     // Unlike PinToggle's toggle-and-forget click, the form's own input
     // must survive a 401.
     expect(screen.getByRole('combobox', { name: /Origin station/ })).toHaveValue('WAT');

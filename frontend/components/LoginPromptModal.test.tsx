@@ -63,7 +63,23 @@ describe('LoginPromptModal', () => {
     );
     expect(screen.getByText('Log in required')).toBeInTheDocument();
     expect(screen.getByText('Log in to pin this line.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/api/auth/login?return_to=%2Flines');
+    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/account?return_to=%2Flines');
+  });
+
+  it('warns that a form must be filled in again, only for a form', () => {
+    const { unmount } = renderWithMantine(
+      <LoginPromptModal opened={true} onClose={vi.fn()} loses="form">
+        Log in to create a group.
+      </LoginPromptModal>,
+    );
+    expect(screen.getByText("You'll need to fill in this form again after you log in.")).toBeInTheDocument();
+    unmount();
+    renderWithMantine(
+      <LoginPromptModal opened={true} onClose={vi.fn()}>
+        Log in to pin this line.
+      </LoginPromptModal>,
+    );
+    expect(screen.queryByText(/fill in this form again/)).not.toBeInTheDocument();
   });
 
   it('calls onClose when the close button fires', () => {

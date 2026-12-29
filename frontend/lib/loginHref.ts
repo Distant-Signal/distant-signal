@@ -1,0 +1,42 @@
+/** The two addresses of logging in.
+ *
+ * Every "Log in" control opens `LOGIN_PAGE_PATH` first: logged out, the
+ * account page says what an account gives you, what works without one and
+ * which accounts you can use (`LogInPrompt`). Its one button goes on to
+ * `/api/auth/login`, which starts the login service's own screen. Both
+ * carry `return_to`, the page to come back to. */
+export const LOGIN_PAGE_PATH = '/account';
+
+export function loginPageHref(returnTo: string): string {
+  return `${LOGIN_PAGE_PATH}?return_to=${encodeURIComponent(returnTo)}`;
+}
+
+/** The api validates `return_to` again before it redirects anywhere. */
+export function loginRedirectHref(returnTo: string): string {
+  return `/api/auth/login?return_to=${encodeURIComponent(returnTo)}`;
+}
+
+/** Where the log-in page's own button goes. Its `return_to` is the log-in
+ * page again, which sends a logged-in visitor straight on to `returnTo`: the
+ * api adds `login=failed` to `return_to` when a login fails, and this is the
+ * page that says so. An address too long to wrap like that is passed as it
+ * is, so the way back is kept. */
+export function loginContinueHref(returnTo: string): string {
+  const viaLoginPage = returnTo === LOGIN_PAGE_PATH ? null : safeReturnTo(loginPageHref(returnTo));
+  return loginRedirectHref(viaLoginPage ?? returnTo);
+}
+
+/** The api refuses a longer `return_to` (`validate_return_to`), in bytes. */
+const MAX_RETURN_TO_BYTES = 2048;
+
+/** A `return_to` from a URL, if it is a path on this site; `null` for
+ * anything else: another site, `//host`, a path that resolves to one
+ * (`/.//host`), a backslash or a control character that a browser would
+ * read as one, a repeated parameter, or more than the api takes. */
+export function safeReturnTo(value: string | string[] | undefined | null): string | null {
+  if (typeof value !== 'string') return null;
+  if (!value.startsWith('/') || value.startsWith('//')) return null;
+  if (/[\\\p{Cc}]/u.test(value)) return null;
+  if (new TextEncoder().encode(value).length > MAX_RETURN_TO_BYTES) return null;
+  return new URL(value, 'http://return-to.invalid').pathname.startsWith('//') ? null : value;
+}

@@ -227,10 +227,7 @@ describe('DashboardPage', () => {
     vi.mocked(api.getLineStatusForMode).mockResolvedValue([report()]);
     renderWithMantine(await resolveAsync(await DashboardPage()));
     expect(screen.getByText(/Every line is running a Good Service/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Log in or sign up' })).toHaveAttribute(
-      'href',
-      '/api/auth/login?return_to=%2F',
-    );
+    expect(screen.getByRole('link', { name: 'Log in or sign up' })).toHaveAttribute('href', '/account?return_to=%2F');
   });
 
   // Notifications live in /account/preferences: the home page does not
@@ -1792,7 +1789,7 @@ describe('DashboardPage -- journey sections', () => {
     expect(within(teaser).getByText(/connection warnings for every leg/)).toHaveTextContent(/Delay Repay/);
     expect(within(teaser).getByRole('link', { name: 'Log in or sign up' })).toHaveAttribute(
       'href',
-      '/api/auth/login?return_to=%2F',
+      '/account?return_to=%2F',
     );
     expect(within(teaser).getByRole('link', { name: 'Plan a journey' })).toHaveAttribute('href', '/plan');
     // The planner moved here from the quick links: one link, not two.

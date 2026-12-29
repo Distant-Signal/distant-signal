@@ -5,10 +5,11 @@ import { DeleteAccountButton, DELETE_ACCOUNT_CONFIRMATION } from './DeleteAccoun
 
 const pushMock = vi.fn();
 const refreshMock = vi.fn();
+let search = '';
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock, refresh: refreshMock }),
   usePathname: () => '/account',
-  useSearchParams: () => new URLSearchParams(''),
+  useSearchParams: () => new URLSearchParams(search),
 }));
 
 async function openAndType(text: string) {
@@ -26,6 +27,7 @@ describe('DeleteAccountButton', () => {
     vi.stubGlobal('fetch', vi.fn());
     pushMock.mockClear();
     refreshMock.mockClear();
+    search = '';
     localStorage.clear();
     sessionStorage.clear();
   });
@@ -116,6 +118,23 @@ describe('DeleteAccountButton', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/log in again before deleting your account/);
     expect(screen.queryByText(/Couldn't delete/)).not.toBeInTheDocument();
     expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it('leaves an earlier failed login out of the page to come back to', async () => {
+    search = 'login=failed&x=1';
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(JSON.stringify({ error: 'recent_login_required', message: 'x' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    renderWithMantine(<DeleteAccountButton />);
+    await openAndType(DELETE_ACCOUNT_CONFIRMATION);
+    fireEvent.click(confirmButton());
+    expect(await screen.findByRole('link', { name: "Confirm it's you" })).toHaveAttribute(
+      'href',
+      '/api/auth/login?reauth=1&return_to=%2Faccount%3Fx%3D1',
+    );
   });
 
   it('treats any other 403 as an ordinary failure', async () => {

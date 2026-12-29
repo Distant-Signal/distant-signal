@@ -193,7 +193,7 @@ describe('PinToggle', () => {
   // some visible trace instead of the dead-click silence the comment on
   // `toggle()` describes, so an anonymous visitor can discover *why*
   // nothing happened and how to fix it.
-  it('a 401 from the preferences read shows the login prompt modal, linking to /api/auth/login', async () => {
+  it('a 401 from the preferences read shows the login prompt modal, linking to the log-in page', async () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockImplementation(async () => new Response('no session', { status: 401 }));
 
@@ -203,7 +203,7 @@ describe('PinToggle', () => {
     fireEvent.click(screen.getByLabelText('Pin Test line, currently not pinned'));
 
     expect(await screen.findByText('Log in to pin this line.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/api/auth/login?return_to=%2Flines');
+    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/account?return_to=%2Flines');
   });
 
   // A 401 on the PUT (read succeeded, write didn't) must surface the same

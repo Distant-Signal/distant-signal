@@ -673,6 +673,19 @@ export async function getSessionOrLoggedOut(): Promise<SessionInfo> {
   }
 }
 
+/** The session, or `null` when the check itself failed: for `/account`,
+ * where every login comes back to, and where asking someone who has just
+ * logged in to log in again would be wrong. Once per request, so a page and
+ * its metadata agree. */
+export const getSessionIfKnown = cache(async (): Promise<SessionInfo | null> => {
+  try {
+    return await getSession();
+  } catch (err) {
+    log.error('getSession() failed; saying the login could not be checked', { error: err });
+    return null;
+  }
+});
+
 export async function getAllLines(): Promise<LineSummary[]> {
   const url = `${baseUrl()}/public/lines`;
   return fetchJson<LineSummary[]>(url, {

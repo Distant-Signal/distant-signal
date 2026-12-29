@@ -81,11 +81,11 @@ describe('TrackedTrainByIdPage error handling', () => {
     vi.mocked(api.getTrackedTrainById).mockClear();
   });
 
-  it('shows a login prompt linking to /api/auth/login on ApiUnauthorizedError', async () => {
+  it('shows a login prompt linking to the log-in page on ApiUnauthorizedError', async () => {
     vi.mocked(api.getTrackedTrainById).mockRejectedValue(new ApiUnauthorizedError('unauthorized'));
     await renderPage();
     const link = screen.getByRole('link', { name: 'Log in to view this tracked train' });
-    expect(link).toHaveAttribute('href', '/api/auth/login?return_to=%2Ftrain%2Fby-id%2F42');
+    expect(link).toHaveAttribute('href', '/account?return_to=%2Ftrain%2Fby-id%2F42');
     expect(notFoundMock).not.toHaveBeenCalled();
     // No canonical uid/date URL exists for this outcome -- nothing to
     // redirect to.

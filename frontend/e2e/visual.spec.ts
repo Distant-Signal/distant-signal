@@ -126,6 +126,8 @@ const PAGES: [name: string, path: string][] = [
   // is cut short, with the train form and the other ways to start below.
   ['plan-known', '/plan?mode=known'],
   ['account', '/account'],
+  // Logged out, the same address explains logging in: every "Log in" opens it.
+  ['login', '/account?return_to=%2Fjourneys'],
   // Tracked-train states and an untracked leg (spec
   // 2026-10-20-untracked-legs-and-tracked-train-states-design.md): a train
   // not in the timetable, a planned train, and a journey with a walk.
