@@ -867,7 +867,8 @@ ON CONFLICT DO NOTHING;
 --   E2ETR2  ZTE 07:45 -> ZTB 08:15, after a walk from Eccles's tram stop
 -- Made-up codes (ZTA, ZTB, ZTE) in `stanox_crs` only, and MAN's TIPLOC
 -- (MAN has no `stations` row here, as above), so no page shows them. The
--- Eccles tram stop's link to ZTE is not on any screenshot.
+-- Eccles tram stop's link to ZTE is not on any screenshot. The same trains on
+-- London's tomorrow, for journey-repeat.spec.ts.
 -- ---------------------------------------------------------------------
 INSERT INTO stanox_crs (stanox, crs, tiploc, station_name, source_sequence)
 VALUES
@@ -884,6 +885,13 @@ VALUES
   ('2026-09-17', 'E2ETR1', 1, 'MNCRPIC', 'terminate', '06:50:00', NULL, 0),
   ('2026-09-17', 'E2ETR2', 0, 'E2ETRE', 'origin', NULL, '07:45:00', 0),
   ('2026-09-17', 'E2ETR2', 1, 'E2ETRB', 'terminate', '08:15:00', NULL, 0)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO schedule_calling_points_full
+  (service_date, uid, seq, tiploc, kind, booked_arrival, booked_departure, day_offset)
+SELECT pg_temp.e2e_london_today() + 1, uid, seq, tiploc, kind, booked_arrival, booked_departure, day_offset
+FROM schedule_calling_points_full
+WHERE service_date = '2026-09-17' AND uid IN ('E2ETR1', 'E2ETR2')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO transit_rail_links (network, stop_id, crs, tiploc, kind, note, observed_at)

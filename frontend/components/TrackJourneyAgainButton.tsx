@@ -14,7 +14,7 @@ import type { JourneyDetail } from '@/lib/types';
  * day and time they choose, preferring the same trains, and shows the
  * trains before saving a new journey (`RepeatJourneyDialog`). A visitor
  * through a share link has no account to save to, and a journey we can't
- * plan again (an Irish train, a tram or metro ride) keeps the older link:
+ * plan again (an Irish train, no train at all) keeps the older link:
  * Track a train pre-filled from the first train leg
  * (`lib/trackAgainPrefill.ts`). Renders nothing when there is nothing to
  * start from. */

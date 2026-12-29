@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Alert, Button, Group, Loader, Modal, Stack, Text, Title } from '@mantine/core';
+import { Alert, Box, Button, Group, Loader, Modal, Stack, Text, Title } from '@mantine/core';
 import { TimeInput } from '@mantine/dates';
 import { DateInput } from './LazyDateFields';
 import { LoginControl } from './LoginControl';
@@ -15,7 +16,15 @@ import { journeyHasLegs, movedPlan } from '@/lib/journeyPlan';
 import { londonToday } from '@/lib/londonWallClock';
 import { postSave, type LastSave } from '@/lib/saveAttempt';
 import { planOptionDay, planOptionHasTrain, planOptionLegBodies, summarisePlanOption } from '@/lib/regularPlan';
-import type { ItineraryRequest, JourneyRepeat, MoveJourneyRequest, RegularPlanOption, ReplanResult } from '@/lib/types';
+import { movedWithoutTimetableNote, timetableNotSavedNote } from '@/lib/tripPlanSave';
+import type {
+  ItineraryRequest,
+  ItineraryResponse,
+  JourneyRepeat,
+  MoveJourneyRequest,
+  RegularPlanOption,
+  ReplanResult,
+} from '@/lib/types';
 
 type Loaded =
   | { state: 'loading' }
@@ -27,23 +36,38 @@ type Loaded =
 interface SaveCopy {
   action: string;
   verb: string;
+  done: string;
+}
+
+/** A save that has more to say than the journey's page does. */
+interface SavedNotice {
+  title: string;
+  note: string;
+  /** The new journey's page; `null` when this one was moved. */
+  href: string | null;
 }
 
 const COPY: Record<RepeatMode, { title: string; login: string; train: SaveCopy; noTrain: SaveCopy }> = {
   repeat: {
     title: 'Track this journey again',
     login: 'Log in to track this journey again',
-    train: { action: 'Track this journey', verb: 'track' },
+    train: { action: 'Track this journey', verb: 'track', done: 'Journey tracked' },
     // With no train there is nothing to track, as in the planner.
-    noTrain: { action: 'Save this journey', verb: 'save' },
+    noTrain: { action: 'Save this journey', verb: 'save', done: 'Journey saved' },
   },
   move: {
     title: 'Move this journey',
     login: 'Log in to move this journey',
-    train: { action: 'Move to these trains', verb: 'move' },
-    noTrain: { action: 'Move to this route', verb: 'move' },
+    train: { action: 'Move to these trains', verb: 'move', done: 'Journey moved' },
+    noTrain: { action: 'Move to this route', verb: 'move', done: 'Journey moved' },
   },
 };
+
+/** The failure is under the trains, and an opening dialog gives it focus
+ * without scrolling to it. */
+function showFailure(element: HTMLElement | null) {
+  element?.scrollIntoView({ block: 'nearest' });
+}
 
 /** "Track this journey again" and "Move this journey": the same route on
  * the day and from the time chosen, the same trains where they still run
@@ -53,8 +77,9 @@ const COPY: Record<RepeatMode, { title: string; login: string; train: SaveCopy; 
  * train's. Tracking again saves a new journey (`POST
  * /Journeys/itinerary`) and opens it; moving replaces this journey's legs
  * (`POST /Journeys/{id}/move`), every one of them, so when the journey is
- * changed elsewhere with the move open its trains are asked for again. A
- * journey we can't plan again links to Track a train instead (`trackHref`). */
+ * changed elsewhere with the move open its trains are asked for again. When a
+ * ride's timetable couldn't be saved with it, a notice says so. A journey we
+ * can't plan again links to Track a train instead (`trackHref`). */
 export function RepeatJourneyDialog({
   journeyId,
   mode,
@@ -89,6 +114,21 @@ export function RepeatJourneyDialog({
   const [saving, setSaving] = useState<number | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveLogin, setSaveLogin] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<SavedNotice | null>(null);
+  // Apart from `opened`, as the dialog may be closed before the answer.
+  const [noticeOpen, setNoticeOpen] = useState(false);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  // Likewise a save that fails once the dialog is closed opens it again.
+  const [failureOpen, setFailureOpen] = useState(false);
+  // The button pressed is gone. The dialog may be scrolled down to where it
+  // was, past the notice's title.
+  useEffect(() => {
+    const notice = noticeRef.current;
+    if (!savedNotice || !notice) return;
+    notice.focus({ preventScroll: true });
+    const dialog = notice.closest('[role="dialog"]');
+    if (dialog) dialog.scrollTop = 0;
+  }, [savedNotice]);
   // Each option's last save, by what it sends. A move keeps only its latest:
   // the first of two answered again would hide that the second replaced it.
   const saves = useRef(new Map<string, LastSave>());
@@ -103,9 +143,11 @@ export function RepeatJourneyDialog({
     saving === null;
   const latest = useRef(journeyNow);
   const searchedFor = useRef(journeyNow);
+  const openedNow = useRef(opened);
   useEffect(() => {
     latest.current = journeyNow;
-  }, [journeyNow]);
+    openedNow.current = opened;
+  }, [journeyNow, opened]);
 
   const plan = useCallback(
     async (askDate: string | null, askTime: string | null) => {
@@ -142,14 +184,17 @@ export function RepeatJourneyDialog({
     if (!opened) return;
     // The journey may have been changed since a move was tried.
     if (mode === 'move') saves.current.clear();
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the first plan loads when the dialog opens
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- each opening starts afresh, with its first plan
+    setSavedNotice(null);
+    setNoticeOpen(false);
+    setFailureOpen(false);
     void plan(initialDate, null);
   }, [opened, mode, plan, initialDate]);
 
   const saveCopy = (option: RegularPlanOption) => (planOptionHasTrain(option) ? copy.train : copy.noTrain);
 
   async function save(option: RegularPlanOption, index: number) {
-    const { verb } = saveCopy(option);
+    const { verb, done } = saveCopy(option);
     setSaving(index);
     setSaveError(null);
     setSaveLogin(false);
@@ -171,30 +216,41 @@ export function RepeatJourneyDialog({
           : await postSave(lastSave, `/api/Journeys/${journeyId}/move`, { legs } satisfies MoveJourneyRequest);
       if (response.status === 401) {
         setSaveLogin(true);
-        setSaving(null);
+        saveFailed();
         return;
       }
       if (!response.ok) {
         setSaveError(await failureFromResponse(verb, 'this journey', response));
-        setSaving(null);
+        saveFailed();
         return;
       }
       if (mode === 'repeat') {
-        const saved = (await response.json()) as { journeyPublicId: string };
+        const saved = (await response.json()) as ItineraryResponse;
         lastSave.current = null;
-        router.push(`/journeys/${saved.journeyPublicId}`);
+        const href = `/journeys/${saved.journeyPublicId}`;
+        const note = timetableNotSavedNote(legs, saved.legs);
+        if (note) {
+          setSaving(null);
+          showNotice({ title: done, note, href });
+        } else {
+          router.push(href);
+        }
       } else {
         const moved = (await response.json()) as ReplanResult;
         const stands = !retried || (await journeyHasLegs(journeyId, moved.newLegPublicIds));
         lastSave.current = null;
+        const note = movedWithoutTimetableNote(legs, moved);
         setSaving(null);
-        if (stands) onClose();
-        else setChangedSinceTried(true);
+        if (!stands) {
+          setChangedSinceTried(true);
+          saveFailed();
+        } else if (note) showNotice({ title: done, note, href: null });
+        else close();
         router.refresh();
       }
     } catch {
       setSaveError(describeFailure(verb, 'this journey'));
-      setSaving(null);
+      saveFailed();
     }
   }
 
@@ -212,8 +268,52 @@ export function RepeatJourneyDialog({
   const options = loadedPlan ? [...(loadedPlan.choice ? [loadedPlan.choice] : []), ...loadedPlan.alternatives] : [];
   const optionsText = loadedPlan && (laterText ?? repeatReasonText(loadedPlan.reason));
 
+  function showNotice(notice: SavedNotice) {
+    setSavedNotice(notice);
+    setNoticeOpen(true);
+  }
+
+  function saveFailed() {
+    setSaving(null);
+    if (!openedNow.current) setFailureOpen(true);
+  }
+
+  function close() {
+    setFailureOpen(false);
+    onClose();
+  }
+
+  function closeNotice() {
+    setNoticeOpen(false);
+    onClose();
+  }
+
+  const focusFirst = failureOpen ? { tabIndex: -1, 'data-autofocus': true, ref: showFailure } : {};
+
+  if (savedNotice) {
+    return (
+      <Modal opened={noticeOpen} onClose={closeNotice} title={copy.title}>
+        <Stack gap="md">
+          {/* Not an alert: it takes focus, which reads it out. */}
+          <Alert color="green" title={savedNotice.title} ref={noticeRef} role="group" tabIndex={-1} data-autofocus>
+            {savedNotice.note}
+          </Alert>
+          <Group>
+            {savedNotice.href ? (
+              <Button component={Link} href={savedNotice.href}>
+                View journey
+              </Button>
+            ) : (
+              <Button onClick={closeNotice}>Done</Button>
+            )}
+          </Group>
+        </Stack>
+      </Modal>
+    );
+  }
+
   return (
-    <Modal opened={opened} onClose={onClose} title={copy.title}>
+    <Modal opened={opened || failureOpen} onClose={close} title={copy.title}>
       <Stack gap="md">
         {loadedPlan?.status !== 'unsupported' && (
           <Stack gap="xs">
@@ -268,7 +368,7 @@ export function RepeatJourneyDialog({
           </Stack>
         )}
         {changed && (
-          <Alert color="yellow">
+          <Alert color="yellow" {...focusFirst}>
             This journey has changed since we found these trains. Find trains again before you move it.
           </Alert>
         )}
@@ -296,8 +396,16 @@ export function RepeatJourneyDialog({
             ))}
           </Stack>
         )}
-        {saveLogin && <LoginControl underline="always">{copy.login}</LoginControl>}
-        {saveError && !changed && <Alert color="red">{saveError}</Alert>}
+        {saveLogin && (
+          <Box {...focusFirst}>
+            <LoginControl underline="always">{copy.login}</LoginControl>
+          </Box>
+        )}
+        {saveError && !changed && (
+          <Alert color="red" {...focusFirst}>
+            {saveError}
+          </Alert>
+        )}
       </Stack>
     </Modal>
   );

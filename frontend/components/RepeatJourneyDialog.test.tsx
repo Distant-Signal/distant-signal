@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
@@ -65,6 +66,14 @@ function repeat(overrides: Partial<JourneyRepeat> = {}): JourneyRepeat {
     ...overrides,
   };
 }
+
+const MOVED = {
+  journeyId: 9,
+  revisionNo: 1,
+  newLegIds: [3, 4],
+  newLegPublicIds: [testLegId(3), testLegId(4)],
+  undoRevisionNo: null,
+};
 
 function respond(status: number, body: unknown) {
   return Promise.resolve(
@@ -135,7 +144,7 @@ describe('RepeatJourneyDialog', () => {
   it('saves a new journey with the trains picked, its name kept, and opens it', async () => {
     vi.mocked(fetch)
       .mockReturnValueOnce(respond(200, repeat()))
-      .mockReturnValueOnce(respond(201, { journeyId: 42, journeyPublicId: testPublicId(42) }));
+      .mockReturnValueOnce(respond(201, { journeyId: 42, journeyPublicId: testPublicId(42), legs: [] }));
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Track this journey, the 07:30/ }));
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith(`/journeys/${testPublicId(42)}`));
@@ -172,7 +181,7 @@ describe('RepeatJourneyDialog', () => {
         .mocked(fetch)
         .mock.calls.filter(([url]) => url === '/api/Journeys/itinerary')
         .map(([, init]) => (init?.headers as Record<string, string>)['Idempotency-Key']);
-    const created = () => respond(201, { journeyId: 42, journeyPublicId: testPublicId(42) });
+    const created = () => respond(201, { journeyId: 42, journeyPublicId: testPublicId(42), legs: [] });
 
     it('keeps its key after a lost answer, so it is not saved twice', async () => {
       vi.mocked(fetch)
@@ -298,9 +307,7 @@ describe('RepeatJourneyDialog', () => {
   });
 
   it('moves this journey, previewing the plan as it stands', async () => {
-    vi.mocked(fetch)
-      .mockReturnValueOnce(respond(200, repeat()))
-      .mockReturnValueOnce(respond(200, { journeyId: 9, revisionNo: 1, newLegIds: [3, 4], undoRevisionNo: null }));
+    vi.mocked(fetch).mockReturnValueOnce(respond(200, repeat())).mockReturnValueOnce(respond(200, MOVED));
     const onClose = open('move', null, '2099-08-05');
     expect(await screen.findByRole('dialog', { name: 'Move this journey' })).toBeInTheDocument();
     // On the journey's own day.
@@ -362,7 +369,7 @@ describe('RepeatJourneyDialog', () => {
       const ways = [option('W00003', '05:00', '05:30'), option('W00004', '06:00', '06:30')];
       vi.mocked(fetch)
         .mockReturnValueOnce(respond(200, later(status, ways)))
-        .mockReturnValueOnce(respond(201, { journeyId: 42, journeyPublicId: testPublicId(42) }));
+        .mockReturnValueOnce(respond(201, { journeyId: 42, journeyPublicId: testPublicId(42), legs: [] }));
       open();
       expect(await screen.findByText(text)).toBeInTheDocument();
       expect(screen.getByRole('region', { name: 'Leaving later' })).toBeInTheDocument();
@@ -380,7 +387,7 @@ describe('RepeatJourneyDialog', () => {
     it('moves a journey to a later way', async () => {
       vi.mocked(fetch)
         .mockReturnValueOnce(respond(200, later('no_service')))
-        .mockReturnValueOnce(respond(200, { journeyId: 9, revisionNo: 1, newLegIds: [3, 4], undoRevisionNo: null }));
+        .mockReturnValueOnce(respond(200, MOVED));
       open('move', null, '2099-08-05');
       expect(
         await screen.findByText('Nothing suitable leaves soon enough after 23:30. This leaves later.'),
@@ -409,6 +416,165 @@ describe('RepeatJourneyDialog', () => {
           },
         ],
       });
+    });
+  });
+
+  describe('a way with a ride', () => {
+    /** The Tube after the train of `option`. */
+    const way: RegularPlanOption = {
+      ...option('W00001', '06:50', '07:20'),
+      arrival: '2099-08-05T07:45:00Z',
+      legs: [
+        ...option('W00001', '06:50', '07:20').legs.slice(1),
+        {
+          kind: 'untracked',
+          transitMode: 'tube',
+          originName: 'Waterloo',
+          destinationName: 'Bond Street',
+          lineName: 'Jubilee',
+          originStopId: '940GZZLUWLO',
+          destinationStopId: '940GZZLUBND',
+          plannedDeparture: '2099-08-05T07:30:00Z',
+          plannedArrival: '2099-08-05T07:45:00Z',
+          transitNetwork: 'tfl',
+          transitLineId: 'jubilee',
+          headsign: 'Stanmore',
+        },
+      ],
+    };
+    const NOTE =
+      "We couldn't find your Jubilee line ride from Waterloo in the timetable, so we can only show the times you planned for it.";
+    const plan = () => respond(200, repeat({ choice: way, alternatives: [] }));
+
+    it('sends its timetable link', async () => {
+      vi.mocked(fetch)
+        .mockReturnValueOnce(plan())
+        .mockReturnValueOnce(respond(200, { ...MOVED }));
+      const onClose = open('move');
+      fireEvent.click(await screen.findByRole('button', { name: /^Move to these trains/ }));
+      await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+      const body = JSON.parse(vi.mocked(fetch).mock.calls[1]?.[1]?.body as string) as { legs: unknown[] };
+      expect(body.legs[1]).toMatchObject({ transitNetwork: 'tfl', transitLineId: 'jubilee', headsign: 'Stanmore' });
+    });
+
+    it('says after a move when the ride has lost its timetable, and refreshes under it', async () => {
+      const timetableNotSaved = [{ legPublicId: testLegId(4), reason: 'line_unknown' }];
+      vi.mocked(fetch)
+        .mockReturnValueOnce(plan())
+        .mockReturnValueOnce(respond(200, { ...MOVED, timetableNotSaved }));
+      const onClose = open('move');
+      fireEvent.click(await screen.findByRole('button', { name: /^Move to these trains/ }));
+      const notice = await screen.findByRole('group', { name: 'Journey moved' });
+      expect(notice).toHaveTextContent(NOTE);
+      expect(notice).toHaveFocus();
+      expect(refreshMock).toHaveBeenCalledOnce();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: /^Move to/ })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+      expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('says so after tracking again too, with a link to the new journey', async () => {
+      const legs = [{ kind: 'train' }, { kind: 'untracked', timetableNotSaved: 'network_unavailable' }];
+      vi.mocked(fetch)
+        .mockReturnValueOnce(plan())
+        .mockReturnValueOnce(respond(201, { journeyPublicId: testPublicId(42), legs }));
+      open();
+      fireEvent.click(await screen.findByRole('button', { name: /^Track this journey, the/ }));
+      expect(await screen.findByRole('group', { name: 'Journey tracked' })).toHaveTextContent(NOTE);
+      expect(screen.getByRole('link', { name: 'View journey' })).toHaveAttribute(
+        'href',
+        `/journeys/${testPublicId(42)}`,
+      );
+      expect(pushMock).not.toHaveBeenCalled();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    /** Closes the dialog while the save is on its way, which then answers
+     * `body`. */
+    async function closeDuringSave(mode: 'repeat' | 'move', body: unknown, status = 200) {
+      let answer: (response: Response) => void = () => {};
+      vi.mocked(fetch)
+        .mockReturnValueOnce(plan())
+        .mockReturnValueOnce(new Promise<Response>((resolve) => (answer = resolve)));
+      function Page() {
+        const [opened, setOpened] = useState(true);
+        return (
+          <RepeatJourneyDialog
+            journeyId="9"
+            mode={mode}
+            customName={null}
+            trackHref={null}
+            opened={opened}
+            onClose={() => setOpened(false)}
+          />
+        );
+      }
+      renderWithMantine(<Page />);
+      fireEvent.click(await screen.findByRole('button', { name: /^(Track this journey|Move to these trains), the/ }));
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      answer(await respond(status, body));
+    }
+
+    it.each([
+      [
+        'repeat',
+        'Journey tracked',
+        {
+          journeyPublicId: testPublicId(42),
+          legs: [{ kind: 'train' }, { kind: 'untracked', timetableNotSaved: 'stop_unknown' }],
+        },
+        () => screen.getByRole('link', { name: 'View journey' }),
+      ],
+      [
+        'move',
+        'Journey moved',
+        { ...MOVED, timetableNotSaved: [{ legPublicId: testLegId(4), reason: 'stop_unknown' }] },
+        () => screen.getByRole('button', { name: 'Done' }),
+      ],
+    ] as const)(
+      'shows it when the dialog was closed during a %s, and closes for good',
+      async (mode, title, body, action) => {
+        await closeDuringSave(mode, body);
+        expect(await screen.findByRole('group', { name: title })).toHaveTextContent(NOTE);
+        expect(action()).toBeInTheDocument();
+        expect(pushMock).not.toHaveBeenCalled();
+        fireEvent.keyDown(document.body, { key: 'Escape' });
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      },
+    );
+
+    it.each([
+      ['repeat', 503, "Couldn't track this journey. Try again."],
+      ['move', 503, "Couldn't move this journey. Try again."],
+      ['move', 401, 'Log in to move this journey'],
+    ] as const)('opens again when a %s closed during its save ends in a %i', async (mode, status, said) => {
+      const scrolledTo = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+      await closeDuringSave(mode, '', status);
+      const message = await screen.findByText(said);
+      expect(scrolledTo.mock.contexts).toContain(message.closest('[data-autofocus]'));
+      scrolledTo.mockRestore();
+      await waitFor(() => expect(message.closest('[data-autofocus]')).toHaveFocus());
+      expect(screen.getByRole('button', { name: /^(Track this journey|Move to these trains), the/ })).toBeEnabled();
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('closes once a move tried again from there is made', async () => {
+      await closeDuringSave('move', '', 503);
+      await screen.findByText("Couldn't move this journey. Try again.");
+      vi.mocked(fetch)
+        .mockReturnValueOnce(respond(200, MOVED))
+        .mockReturnValueOnce(respond(200, { legs: MOVED.newLegPublicIds.map((publicId) => ({ publicId })) }));
+      fireEvent.click(screen.getByRole('button', { name: /^Move to these trains, the/ }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('opens the new journey when the dialog was closed and there is nothing to add', async () => {
+      await closeDuringSave('repeat', { journeyPublicId: testPublicId(42), legs: [{}, {}] });
+      await waitFor(() => expect(pushMock).toHaveBeenCalledWith(`/journeys/${testPublicId(42)}`));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
   });
 

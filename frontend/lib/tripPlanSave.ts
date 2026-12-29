@@ -5,7 +5,7 @@ import { isCrossStationTransfer, transferLegMode, transferLineName, withStationW
 import { isTiplocCode } from './stationLabel';
 import { canHaveStopId } from './untrackedLeg';
 import { labelPlaceEnds, RAIL_PLACE, stopPlaceKind } from './placeKinds';
-import type { ItineraryResponse, TransitMode, TripPlanItinerary, TripPlanLeg, TripPlanTransitLeg } from './types';
+import type { ReplanResult, TransitMode, TripPlanItinerary, TripPlanLeg, TripPlanTransitLeg } from './types';
 
 type TrainLeg = Extract<TripPlanLeg, { kind: 'train' }>;
 type TransferLeg = Extract<TripPlanLeg, { kind: 'transfer' }>;
@@ -278,7 +278,7 @@ const RIDE_WORDS: Partial<Record<TransitMode, string>> = { tube: 'Tube', dlr: 'D
  * out: whichever it is, that page shows the same. */
 export function timetableNotSavedNote(
   sent: readonly ItineraryLegBody[],
-  saved: ItineraryResponse['legs'],
+  saved: readonly { timetableNotSaved?: unknown }[],
 ): string | null {
   const rides = sent.flatMap((leg, index) => ('kind' in leg && saved[index]?.timetableNotSaved ? [leg] : []));
   const [first] = rides;
@@ -290,6 +290,18 @@ export function timetableNotSavedNote(
   // A comma before "and" as well: a stop's name can have one in it.
   const list = `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`;
   return `We couldn't find these rides in the timetable, so we can only show the times you planned for them: ${list}.`;
+}
+
+/** [`timetableNotSavedNote`] for a move, whose answer names those legs by id. */
+export function movedWithoutTimetableNote(
+  sent: readonly ItineraryLegBody[],
+  moved: Pick<ReplanResult, 'newLegPublicIds' | 'timetableNotSaved'>,
+): string | null {
+  const missing = new Map(moved.timetableNotSaved?.map((leg) => [leg.legPublicId, leg.reason]));
+  return timetableNotSavedNote(
+    sent,
+    moved.newLegPublicIds.map((id) => ({ timetableNotSaved: missing.get(id) })),
+  );
 }
 
 /** Every leg of the chosen itineraries to save, in order: the train legs
