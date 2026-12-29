@@ -33,6 +33,8 @@ import { StateBadge } from './StateBadge';
 import { instantLateDepartureTimes, LateDepartureNote, trainToSubject } from './LateDepartureNote';
 import { readApiError } from '@/lib/apiError';
 import { apiErrorSentence, describeFailure } from '@/lib/failure';
+import { journeyHasLegs } from '@/lib/journeyPlan';
+import { postSave, type LastSave } from '@/lib/saveAttempt';
 import { typedStationCode } from '@/lib/codeLabels';
 import { formatTime } from '@/lib/dateFormat';
 import {
@@ -64,6 +66,9 @@ import type {
   SuggestionSet,
   SuggestionStaleResponse,
 } from '@/lib/types';
+
+/** A change sent again was made the first time, and undone or replaced since. */
+const CHANGED_SINCE_MESSAGE = 'This journey has changed since you first tried that. Close this to see it as it is now.';
 
 /** What the sheet shows suggestions for:
  *
@@ -331,6 +336,7 @@ function AlternativesSheetBody({
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [takingId, setTakingId] = useState<string | null>(null);
+  const lastSave = useRef<LastSave['current']>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [accepted, setAccepted] = useState<ReplanResult | null>(null);
   const [undoOpen, setUndoOpen] = useState(false);
@@ -435,33 +441,29 @@ function AlternativesSheetBody({
     setActionError(null);
     setActionRefusal(null);
     setNotice(null);
-    const headers = { ...JSON_HEADERS, 'Idempotency-Key': crypto.randomUUID() };
     const breakInfoRef = breakInfo === null ? null : breakRef(breakInfo);
     if (breakInfo !== null && breakInfoRef === null) {
       setTakingId(null);
       setActionError(describeFailure(...UPDATE_FAILURE));
       return;
     }
+    const tried = lastSave.current;
     const request =
       breakInfo !== null && breakInfoRef !== null
-        ? fetch(`/api/Journeys/${journeyId}/replan/accept`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({
-              breakId: breakInfoRef,
-              suggestionId: suggestion.id,
-              fingerprint: set.fingerprint,
-            } satisfies AcceptSuggestionRequest),
-          })
-        : fetch(`/api/Journeys/${journeyId}/legs/${publicRef(set.fromLegPublicId, set.fromLegId)}/replace`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({
+        ? postSave(lastSave, `/api/Journeys/${journeyId}/replan/accept`, {
+            breakId: breakInfoRef,
+            suggestionId: suggestion.id,
+            fingerprint: set.fingerprint,
+          } satisfies AcceptSuggestionRequest)
+        : postSave(
+            lastSave,
+            `/api/Journeys/${journeyId}/legs/${publicRef(set.fromLegPublicId, set.fromLegId)}/replace`,
+            {
               cause: mode.kind === 'alternatives' ? mode.cause : 'missed',
               legs: suggestion.legs.map(suggestionLegBody),
               throughLegId: publicRef(suggestion.throughLegPublicId, suggestion.throughLegId),
-            } satisfies ReplaceRequest),
-          });
+            } satisfies ReplaceRequest,
+          );
     try {
       const response = await request;
       if (response.status === 409) {
@@ -480,6 +482,15 @@ function AlternativesSheetBody({
         return;
       }
       const result = (await response.json()) as ReplanResult;
+      // `lastSave` is still `tried` only for the same change sent again.
+      const stands =
+        tried === null || tried !== lastSave.current || (await journeyHasLegs(journeyId, result.newLegPublicIds));
+      lastSave.current = null;
+      if (!stands) {
+        setActionError(CHANGED_SINCE_MESSAGE);
+        onChanged(true);
+        return;
+      }
       setAccepted(result);
       setUndoMs(undoWindowMs(mode.kind === 'missed', suggestion.departure, new Date()));
       setUndoOpen(result.undoRevisionNo !== null);

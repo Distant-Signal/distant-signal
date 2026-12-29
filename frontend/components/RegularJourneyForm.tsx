@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Alert,
@@ -42,6 +42,7 @@ import {
   usualTrainSummary,
   type TrainSearchBound,
 } from '@/lib/regularJourneys';
+import { postSave, type LastSave } from '@/lib/saveAttempt';
 import { getStationNames } from '@/lib/suggestions';
 import { collectTripPlanStationCodes, fetchTripPlan, TripPlanError, tripPlanStopNames } from '@/lib/tripPlan';
 import {
@@ -719,6 +720,7 @@ export function RegularJourneyForm({
   const [overrides, setOverrides] = useState<DayOverrideDraft[]>([]);
   const [returnOverrides, setReturnOverrides] = useState<DayOverrideDraft[]>([]);
   const [saving, setSaving] = useState(false);
+  const lastSave = useRef<LastSave['current']>(null);
   const [error, setError] = useState<string | null>(null);
   const needsLoginState = useNeedsLogin();
   const daysLabelId = useId();
@@ -866,11 +868,7 @@ export function RegularJourneyForm({
           : null,
     };
     try {
-      const response = await fetch('/api/JourneyTemplates', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
+      const response = await postSave(lastSave, '/api/JourneyTemplates', body);
       if (response.status === 401) {
         needsLoginState.markNeedsLogin();
         setSaving(false);
@@ -881,6 +879,7 @@ export function RegularJourneyForm({
         setSaving(false);
         return;
       }
+      lastSave.current = null;
       router.push(REGULAR_JOURNEYS_HREF);
     } catch {
       setError(describeFailure('save', 'this regular journey'));

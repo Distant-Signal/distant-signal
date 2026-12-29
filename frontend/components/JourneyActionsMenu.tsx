@@ -176,16 +176,11 @@ export function JourneyActionsMenu({
           nextLegStart={firstLegStart}
         />
       )}
-      {canMove && (
-        <MoveJourneyButton
-          ref={moveRef}
-          hideTrigger
-          journeyId={id}
-          serviceDate={journey.legs[0]?.serviceDate ?? null}
-        />
-      )}
+      {/* Whatever `canMove` says: a refresh after a move can end it with the
+          dialog still open. */}
+      <MoveJourneyButton ref={moveRef} hideTrigger journeyId={id} legs={journey.legs} />
       <TrackJourneyAgainButton ref={againRef} hideTrigger journey={journey} viaShareLink={viaShareLink} />
-      {canMakeRegular && <SaveAsTemplateButton ref={regularRef} hideTrigger journeyId={id} />}
+      {canMakeRegular && <SaveAsTemplateButton ref={regularRef} hideTrigger journeyId={id} legs={journey.legs} />}
       {calendarDownload && (
         <DownloadCalendarButton ref={calendarRef} hideTrigger onBusyChange={setDownloading} journeyId={id} />
       )}

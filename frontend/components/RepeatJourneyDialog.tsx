@@ -11,10 +11,11 @@ import { TextLink } from './TextLink';
 import { PICKER_DATE_FORMAT } from '@/lib/dateFormat';
 import { describeFailure, failureFromResponse } from '@/lib/failure';
 import { laterOptionsText, repeatPath, repeatReasonText, unsupportedText, type RepeatMode } from '@/lib/journeyRepeat';
+import { journeyHasLegs, movedPlan } from '@/lib/journeyPlan';
 import { londonToday } from '@/lib/londonWallClock';
-import { DELETED_SINCE, journeyIsGone, newSaveKey, savedNothing, type SaveKey } from '@/lib/saveAttempt';
+import { postSave, type LastSave } from '@/lib/saveAttempt';
 import { planOptionDay, planOptionHasTrain, planOptionLegBodies, summarisePlanOption } from '@/lib/regularPlan';
-import type { ItineraryRequest, JourneyRepeat, MoveJourneyRequest, RegularPlanOption } from '@/lib/types';
+import type { ItineraryRequest, JourneyRepeat, MoveJourneyRequest, RegularPlanOption, ReplanResult } from '@/lib/types';
 
 type Loaded =
   | { state: 'loading' }
@@ -51,14 +52,16 @@ const COPY: Record<RepeatMode, { title: string; login: string; train: SaveCopy; 
  * tomorrow; a move on the journey's own day. The time starts as the first
  * train's. Tracking again saves a new journey (`POST
  * /Journeys/itinerary`) and opens it; moving replaces this journey's legs
- * (`POST /Journeys/{id}/move`). A journey we can't plan again links to
- * Track a train instead (`trackHref`). */
+ * (`POST /Journeys/{id}/move`), every one of them, so when the journey is
+ * changed elsewhere with the move open its trains are asked for again. A
+ * journey we can't plan again links to Track a train instead (`trackHref`). */
 export function RepeatJourneyDialog({
   journeyId,
   mode,
   customName,
   trackHref,
   initialDate = null,
+  plan: journeyNow = null,
   opened,
   onClose,
 }: {
@@ -72,6 +75,8 @@ export function RepeatJourneyDialog({
   /** The day to plan first: a move starts on the journey's own day;
    * tracking again on the api's default. */
   initialDate?: string | null;
+  /** The journey to move, as the page has it now (`journeyPlan`). */
+  plan?: string | null;
   opened: boolean;
   onClose: () => void;
 }) {
@@ -84,13 +89,34 @@ export function RepeatJourneyDialog({
   const [saving, setSaving] = useState<number | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveLogin, setSaveLogin] = useState(false);
-  // Tracking again: each save's key, by the body it sends.
-  const saveKeys = useRef(new Map<string, SaveKey>());
+  // Each option's last save, by what it sends. A move keeps only its latest:
+  // the first of two answered again would hide that the second replaced it.
+  const saves = useRef(new Map<string, LastSave>());
+  // The journey that the trains shown were found for, and as each move tried
+  // leaves it: any of them can happen with its answer lost.
+  const [plannedFor, setPlannedFor] = useState(journeyNow);
+  const [tried, setTried] = useState<readonly string[]>([]);
+  const [changedSinceTried, setChangedSinceTried] = useState(false);
+  const changed =
+    mode === 'move' &&
+    (changedSinceTried || (journeyNow !== plannedFor && !tried.includes(journeyNow ?? ''))) &&
+    saving === null;
+  const latest = useRef(journeyNow);
+  const searchedFor = useRef(journeyNow);
+  useEffect(() => {
+    latest.current = journeyNow;
+  }, [journeyNow]);
 
   const plan = useCallback(
     async (askDate: string | null, askTime: string | null) => {
       setLoaded({ state: 'loading' });
       setSaveError(null);
+      // Until the page shows the journey changed, a move tried before this
+      // search may still turn out to have happened.
+      if (latest.current !== searchedFor.current) setTried([]);
+      searchedFor.current = latest.current;
+      setPlannedFor(latest.current);
+      setChangedSinceTried(false);
       try {
         const response = await fetch(repeatPath(journeyId, mode, askDate, askTime));
         if (response.status === 401) {
@@ -114,38 +140,35 @@ export function RepeatJourneyDialog({
 
   useEffect(() => {
     if (!opened) return;
+    // The journey may have been changed since a move was tried.
+    if (mode === 'move') saves.current.clear();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the first plan loads when the dialog opens
     void plan(initialDate, null);
-  }, [opened, plan, initialDate]);
+  }, [opened, mode, plan, initialDate]);
 
   const saveCopy = (option: RegularPlanOption) => (planOptionHasTrain(option) ? copy.train : copy.noTrain);
 
   async function save(option: RegularPlanOption, index: number) {
-    const { action, verb } = saveCopy(option);
+    const { verb } = saveCopy(option);
     setSaving(index);
     setSaveError(null);
     setSaveLogin(false);
     const legs = planOptionLegBodies(option);
-    const body = JSON.stringify((customName ? { customName, legs } : { legs }) satisfies ItineraryRequest);
-    const attempt = saveKeys.current.get(body) ?? newSaveKey();
-    saveKeys.current.set(body, attempt);
-    const retried = attempt.mayBeSaved;
-    // Until an answer says otherwise.
-    attempt.mayBeSaved = true;
+    const id = JSON.stringify(legs);
+    if (mode === 'move' && !saves.current.has(id)) saves.current.clear();
+    const lastSave = saves.current.get(id) ?? { current: null };
+    saves.current.set(id, lastSave);
+    const retried = lastSave.current !== null;
+    if (mode === 'move') setTried((before) => [...before, movedPlan(legs)]);
     try {
       const response =
         mode === 'repeat'
-          ? await fetch('/api/Journeys/itinerary', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.key },
-              body,
-            })
-          : await fetch(`/api/Journeys/${journeyId}/move`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ legs } satisfies MoveJourneyRequest),
-            });
-      if (!retried && savedNothing(response.status)) saveKeys.current.delete(body);
+          ? await postSave(
+              lastSave,
+              '/api/Journeys/itinerary',
+              (customName ? { customName, legs } : { legs }) satisfies ItineraryRequest,
+            )
+          : await postSave(lastSave, `/api/Journeys/${journeyId}/move`, { legs } satisfies MoveJourneyRequest);
       if (response.status === 401) {
         setSaveLogin(true);
         setSaving(null);
@@ -158,22 +181,27 @@ export function RepeatJourneyDialog({
       }
       if (mode === 'repeat') {
         const saved = (await response.json()) as { journeyPublicId: string };
-        saveKeys.current.delete(body);
-        if (retried && (await journeyIsGone(saved.journeyPublicId))) {
-          setSaveError(`${DELETED_SINCE} Press "${action}" to save it again.`);
-          setSaving(null);
-          return;
-        }
+        lastSave.current = null;
         router.push(`/journeys/${saved.journeyPublicId}`);
       } else {
+        const moved = (await response.json()) as ReplanResult;
+        const stands = !retried || (await journeyHasLegs(journeyId, moved.newLegPublicIds));
+        lastSave.current = null;
         setSaving(null);
-        onClose();
+        if (stands) onClose();
+        else setChangedSinceTried(true);
         router.refresh();
       }
     } catch {
       setSaveError(describeFailure(verb, 'this journey'));
       setSaving(null);
     }
+  }
+
+  function findAgain() {
+    // Another go at a move from before the change would only get its answer.
+    if (changed) saves.current.clear();
+    void plan(date, time);
   }
 
   const loadedPlan = loaded.state === 'loaded' ? loaded.plan : null;
@@ -204,7 +232,7 @@ export function RepeatJourneyDialog({
                 onChange={(event) => setTime(event.currentTarget.value)}
                 disabled={searchDisabled}
               />
-              <Button variant="default" onClick={() => void plan(date, time)} disabled={searchDisabled}>
+              <Button variant="default" onClick={findAgain} disabled={searchDisabled}>
                 Find trains
               </Button>
             </Group>
@@ -239,7 +267,12 @@ export function RepeatJourneyDialog({
             )}
           </Stack>
         )}
-        {loadedPlan && options.length > 0 && (
+        {changed && (
+          <Alert color="yellow">
+            This journey has changed since we found these trains. Find trains again before you move it.
+          </Alert>
+        )}
+        {loadedPlan && !changed && options.length > 0 && (
           <Stack gap="xs" component="section" aria-labelledby={headingId}>
             <Title order={3} size="sm" id={headingId}>
               {laterText ? 'Leaving later' : options.every(planOptionHasTrain) ? 'Trains' : 'Routes'}
@@ -264,7 +297,7 @@ export function RepeatJourneyDialog({
           </Stack>
         )}
         {saveLogin && <LoginControl underline="always">{copy.login}</LoginControl>}
-        {saveError && <Alert color="red">{saveError}</Alert>}
+        {saveError && !changed && <Alert color="red">{saveError}</Alert>}
       </Stack>
     </Modal>
   );

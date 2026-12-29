@@ -60,7 +60,7 @@ import {
   type OperatorMode,
 } from '@/lib/plannerOperators';
 import { apiRefusalMessage, describeFailure } from '@/lib/failure';
-import { DELETED_SINCE, journeyIsGone, newSaveKey, savedNothing, type SaveKey } from '@/lib/saveAttempt';
+import { newSaveKey, savedNothing, type SaveKey } from '@/lib/saveAttempt';
 import { trackFeature } from '@/lib/usageAnalytics';
 
 /** Whether a "Compare options" result is an option other than the fastest
@@ -88,7 +88,7 @@ interface SaveFailure {
    * when no save was sent. */
   late?: {
     title: string;
-    /** The api's own sentence, or what else to say, before how to retry. */
+    /** The api's own sentence, before how to retry. */
     reason: string | null;
     /** Too many requests: ask for a wait before the retry. */
     wait: boolean;
@@ -430,7 +430,6 @@ export function PlanTripFlow({
       return;
     }
     const attempt = saveAttemptFor(routeId, plan);
-    const retried = attempt.mayBeSaved;
     const name = chosenRouteName(chosen, (code) => stationNames.get(code));
     const failed = (message: string, { reason = null, status = 0 }: { reason?: string | null; status?: number } = {}) =>
       setSaveFailure({
@@ -495,12 +494,6 @@ export function PlanTripFlow({
       }
       const result = (await response.json()) as ItineraryResponse;
       saveAttempts.current.delete(routeId);
-      if (retried && (await journeyIsGone(result.journeyPublicId))) {
-        // The next press has a new key, so it makes a new journey.
-        attempt.mayBeSaved = false;
-        failed(`${DELETED_SINCE} Press "${saveLabel}" to save it again.`, { reason: DELETED_SINCE });
-        return;
-      }
       trackFeature('plan', 'saved_journey');
       if (chosen.some((itinerary) => isOtherOption(itinerary, answeredQuery)))
         trackFeature('compare_options', 'alternative_saved');

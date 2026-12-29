@@ -2,7 +2,7 @@
 
 import { RouteShortcutPicker } from './RouteShortcutPicker';
 import { NO_ROUTE_SHORTCUTS, type RouteShortcuts } from '@/lib/routeShortcuts';
-import { useEffect, useId, useState, type SubmitEvent } from 'react';
+import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, Button, Group, SegmentedControl, SimpleGrid, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { DateTimePicker, DatePickerInput } from '@/components/LazyDateFields';
@@ -15,6 +15,7 @@ import { DeparturePicker, useDeparturePicker } from './DeparturePicker';
 import { TrackDestinationModal } from './TrackDestinationModal';
 import { TimeFilterInput } from './TimeFilterInput';
 import { useGroupSummaries } from '@/lib/useGroupSummaries';
+import { postSave, type LastSave } from '@/lib/saveAttempt';
 import { shareTrackedTrainToGroup } from '@/lib/shareTrackedTrain';
 import { StationField } from './StationField';
 import { OperatorField } from './OperatorField';
@@ -172,6 +173,7 @@ export function TrackTrainForm({
   const [platform, setPlatform] = useState<string | null>(null);
   const [plannedPlatform, setPlannedPlatform] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const lastSave = useRef<LastSave['current']>(null);
   useEffect(() => {
     onSavingChange?.(submitting);
     return () => onSavingChange?.(false);
@@ -459,15 +461,12 @@ export function TrackTrainForm({
         },
       };
 
-      const response = await fetch('/api/Journeys', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
+      const response = await postSave(lastSave, '/api/Journeys', body);
 
       if (response.ok) {
         trackFeature('track_train', 'succeeded');
         const result = (await response.json()) as CreateJourneyResponse;
+        lastSave.current = null;
         if (groupId !== null) {
           // Shares the train's new one-leg journey (DS-124).
           await shareTrackedTrainToGroup(groupId, result.journeyPublicId);
@@ -526,13 +525,10 @@ export function TrackTrainForm({
           arriveWindow: { after: arriveFrom || null, before: arriveTo || null },
         },
       };
-      const response = await fetch('/api/Journeys', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
+      const response = await postSave(lastSave, '/api/Journeys', body);
       if (response.ok) {
         const result = (await response.json()) as CreateJourneyResponse;
+        lastSave.current = null;
         // No trackingId yet (an open leg has no train bound), so no group-share
         // follow-up is possible here, unlike submitTrack/pin mode. The journey view
         // is where a candidate gets picked next.

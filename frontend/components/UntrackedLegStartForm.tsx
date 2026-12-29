@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Stack } from '@mantine/core';
 import { LoginControl } from './LoginControl';
 import { FORM_CONTENT_WIDTH } from './PageColumn';
@@ -13,6 +13,7 @@ import {
 } from './UntrackedLegFields';
 import { describeFailure, failureFromResponse } from '@/lib/failure';
 import { londonToday } from '@/lib/londonWallClock';
+import { postSave, type LastSave } from '@/lib/saveAttempt';
 import type { CreateJourneyResponse, TransitMode } from '@/lib/types';
 
 /** Where an untracked first leg starts when the page was opened from a TfL
@@ -48,6 +49,7 @@ export function UntrackedLegStartForm({
       : fresh;
   });
   const [submitting, setSubmitting] = useState(false);
+  const lastSave = useRef<LastSave['current']>(null);
   useEffect(() => {
     onSavingChange?.(submitting);
     return () => onSavingChange?.(false);
@@ -62,11 +64,7 @@ export function UntrackedLegStartForm({
     setError(null);
     needsLoginState.reset();
     try {
-      const response = await fetch('/api/Journeys', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ leg: request }),
-      });
+      const response = await postSave(lastSave, '/api/Journeys', { leg: request });
       if (!response.ok) {
         if (response.status === 401) {
           needsLoginState.markNeedsLogin();
@@ -77,6 +75,7 @@ export function UntrackedLegStartForm({
         return;
       }
       const result = (await response.json()) as CreateJourneyResponse;
+      lastSave.current = null;
       setSubmitting(false);
       onCreated(result);
     } catch {

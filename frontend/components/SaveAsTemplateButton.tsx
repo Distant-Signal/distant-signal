@@ -1,23 +1,26 @@
 'use client';
 
-import { useImperativeHandle, useState, type Ref } from 'react';
+import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, Button, Modal, Stack, Text, TextInput } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import type { ConfirmActionButtonHandle } from './ConfirmActionButton';
 import { useNeedsLogin } from './useNeedsLogin';
 import { LoginControl } from './LoginControl';
-import type { CreateJourneyTemplateRequest, CreateJourneyTemplateResponse } from '@/lib/types';
+import type { CreateJourneyTemplateRequest, CreateJourneyTemplateResponse, JourneyDetail } from '@/lib/types';
 import { describeFailure, failureFromResponse } from '@/lib/failure';
+import { journeyPlan } from '@/lib/journeyPlan';
 import { publicRef } from '@/lib/publicId';
 import { regularJourneyHref } from '@/lib/regularJourneys';
+import { postSave, type LastSave } from '@/lib/saveAttempt';
 
 /** "Make this a regular journey" (was "Make this a template") — journey-detail-page header button
  * (docs/superpowers/specs/2026-09-22-reusable-repeating-journeys-design.md
  * §6 item 2). Promotes THIS journey's shape into a durable template via
  * `POST /JourneyTemplates` (`mode: 'fromJourney'`) — the backend re-reads
- * this journey's own legs server-side, so this component needs nothing
- * but the journey's id, not its already-fetched leg data (contrast with
+ * this journey's own legs server-side, so this component sends nothing but
+ * the journey's id; its legs only tell a retry from saving a journey that has
+ * changed (contrast with
  * a hypothetical Phase A "Track this journey again" button, which pre-fills
  * a NEW journey's creation form client-side from data it already has — a
  * different operation entirely, targeting `/plan`, not this
@@ -27,10 +30,13 @@ import { regularJourneyHref } from '@/lib/regularJourneys';
  * new resource, not just an update to the current page, was created. */
 export function SaveAsTemplateButton({
   journeyId,
+  legs,
   ref,
   hideTrigger = false,
 }: {
   journeyId: string;
+  /** The journey's legs as the page has them. */
+  legs: JourneyDetail['legs'];
   ref?: Ref<ConfirmActionButtonHandle> | undefined;
   /** Renders no button; the caller opens it through the ref
    * (`JourneyActionsMenu`). */
@@ -40,6 +46,7 @@ export function SaveAsTemplateButton({
   const [opened, { open, close }] = useDisclosure(false);
   const [customName, setCustomName] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const lastSave = useRef<LastSave['current']>(null);
   const [error, setError] = useState<string | null>(null);
   const needsLoginState = useNeedsLogin();
 
@@ -62,11 +69,7 @@ export function SaveAsTemplateButton({
         journeyId,
         ...(customName.trim() ? { customName: customName.trim() } : {}),
       };
-      const response = await fetch('/api/JourneyTemplates', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
+      const response = await postSave(lastSave, '/api/JourneyTemplates', body, journeyPlan(legs));
       if (!response.ok) {
         if (response.status === 401) {
           needsLoginState.markNeedsLogin();
@@ -77,6 +80,7 @@ export function SaveAsTemplateButton({
         return;
       }
       const result = (await response.json()) as CreateJourneyTemplateResponse;
+      lastSave.current = null;
       setSubmitting(false);
       close();
       router.push(regularJourneyHref(publicRef(result.templatePublicId, result.templateId)));

@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, Button, Stack } from '@mantine/core';
 import { useNeedsLogin } from './useNeedsLogin';
 import { LoginPromptModal } from './LoginPromptModal';
 import { TrackDestinationModal } from './TrackDestinationModal';
 import { useGroupSummaries } from '@/lib/useGroupSummaries';
+import { postSave, type LastSave } from '@/lib/saveAttempt';
 import { shareTrackedTrainToGroup } from '@/lib/shareTrackedTrain';
 import type { CreateJourneyResponse } from '@/lib/types';
 import type { TrackIrishTrainRequest, TrackIrishTrainResponse } from '@/lib/api-types';
@@ -95,6 +96,7 @@ export function TrackThisTrainButton({
   const needsLoginState = useNeedsLogin();
   const { groups } = useGroupSummaries();
   const [destinationPromptOpened, setDestinationPromptOpened] = useState(false);
+  const lastSave = useRef<LastSave['current']>(null);
 
   async function track(groupId: string | null) {
     setBusy(true);
@@ -107,16 +109,13 @@ export function TrackThisTrainButton({
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(irish),
           })
-        : await fetch('/api/Journeys', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              leg: { mode: 'knownTrain', trainUid: uid, serviceDate: date },
-            }),
+        : await postSave(lastSave, '/api/Journeys', {
+            leg: { mode: 'knownTrain', trainUid: uid, serviceDate: date },
           });
 
       if (response.ok) {
         const result = (await response.json()) as CreateJourneyResponse | TrackIrishTrainResponse;
+        lastSave.current = null;
         if (groupId !== null) {
           // Best-effort: tracking has already succeeded above. Shares the
           // train's new one-leg journey (DS-124).
