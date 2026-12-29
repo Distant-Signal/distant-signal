@@ -1106,6 +1106,12 @@ regular journey"."
   every leg, so when the journey is changed elsewhere with the dialog open, a
   yellow alert takes the trains' place: "This journey has changed since we
   found these trains. Find trains again before you move it."
+  A journey's Tube, DLR and tram rides are planned with its trains. When one is
+  saved without its timetable, a green notice in the dialog, "Journey tracked",
+  "Journey saved" or "Journey moved", names the ride as the plan page does,
+  over "View journey" or "Done". It takes focus, so it isn't an alert, and it
+  opens again if the dialog was closed during the save. So does the dialog
+  itself, with focus on the failure, when that save fails.
 - **Ticket details on a leg** (`LegTicketDetails`, `lib/legTicket.ts`): a
   ticket is no longer a thing of its own but a few optional details on
   each of the owner's train legs, beside its Delay Repay estimate

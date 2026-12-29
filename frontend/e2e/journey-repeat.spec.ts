@@ -3,14 +3,15 @@ import { scanPageBothSchemes } from './a11y-helpers';
 import { londonDate } from './dates';
 import { chooseJourneyAction } from './journeyActions';
 import { cutText, largeTextProblems, setTextSize } from './narrow';
-import type { JourneyRepeat, RegularPlanOption } from '../lib/types';
+import { londonWallClockToUtc } from '../lib/londonWallClock';
+import type { JourneyDetail, JourneyRepeat, RegularPlanOption } from '../lib/types';
 
 // "Track this journey again" and "Move this journey": the whole route
 // planned again, the same trains preferred, shown before saving. Runs
 // against the seeded e2e stack, logged in as the seed's owner, on journeys
 // it makes for itself on the repeat fixture (seed.sql: E2ERP1 00:05 ZRA to
 // ZRB, E2ERP2 00:45 ZRB to ZRC, and the 01:05 and 01:45 after them, on
-// London's tomorrow and the day after).
+// London's tomorrow and the day after), and on a route with a tram.
 
 const SESSION_COOKIE = process.env.E2E_SESSION_COOKIE;
 
@@ -99,7 +100,7 @@ test.describe('track again and move', () => {
     const base = new URL(process.env.E2E_BASE_URL ?? 'http://localhost:3000');
     await logIn(context, base);
     const journeyId = await saveJourney(request, base, 'E2E later', londonDate(1));
-    // Answered here: the seed has no Tube or tram ride to plan with.
+    // Answered here: the seed has no way that leaves so late.
     const way = (departs: string, arrives: string): RegularPlanOption => ({
       departure: `2026-12-31T${departs}:00Z`,
       arrival: `2026-12-31T${arrives}:00Z`,
@@ -154,6 +155,151 @@ test.describe('track again and move', () => {
       }).toPass({ timeout: 5_000 });
     } finally {
       await deleteJourney(request, base, journeyId);
+    }
+  });
+
+  /** A journey tomorrow by train, tram and train (seed.sql: E2ETR1 06:20 ZTA
+   * to MAN, the 07:02 Blue Line tram, E2ETR2 07:45 ZTE to ZTB). */
+  async function saveTramJourney(request: APIRequestContext, base: URL): Promise<string> {
+    const date = londonDate(1);
+    const at = (time: string) => londonWallClockToUtc(`${date} ${time}:00`).toISOString();
+    const created = await request.post('/api/Journeys/itinerary', {
+      headers: { cookie: `distant_signal_session=${SESSION_COOKIE}`, origin: base.origin },
+      data: {
+        customName: 'E2E tram',
+        legs: [
+          { trainUid: 'E2ETR1', serviceDate: date, originCrs: 'ZTA', destinationCrs: 'MAN' },
+          {
+            kind: 'untracked',
+            transitMode: 'tram',
+            lineName: 'Blue Line',
+            originName: 'Piccadilly',
+            destinationName: 'Eccles',
+            originStopId: '9400ZZMAPIC',
+            destinationStopId: '9400ZZMAECC',
+            plannedDeparture: at('07:02'),
+            plannedArrival: at('07:27'),
+            transitNetwork: 'metrolink',
+            transitLineId: 'blue',
+            headsign: 'Eccles',
+          },
+          { trainUid: 'E2ETR2', serviceDate: date, originCrs: 'ZTE', destinationCrs: 'ZTB' },
+        ],
+      },
+    });
+    expect(created.ok(), await created.text()).toBe(true);
+    return ((await created.json()) as { journeyPublicId: string }).journeyPublicId;
+  }
+
+  const ridesOf = async (request: APIRequestContext, id: string) => {
+    const response = await request.get(`/api/Journeys/${id}`, {
+      headers: { cookie: `distant_signal_session=${SESSION_COOKIE}` },
+    });
+    const { legs } = (await response.json()) as JourneyDetail;
+    return legs
+      .filter((leg) => leg.transitMode === 'tram')
+      .map((leg) => [leg.originStopId, leg.transitNetwork, leg.transitLineId]);
+  };
+
+  test('repeats and moves a journey with a tram, which keeps its timetable', async ({ page, context, request }) => {
+    const base = new URL(process.env.E2E_BASE_URL ?? 'http://localhost:3000');
+    await logIn(context, base);
+    const journeyId = await saveTramJourney(request, base);
+    let repeatedId: string | null = null;
+    const tram = [['9400ZZMAPIC', 'metrolink', 'blue']];
+    try {
+      expect(await ridesOf(request, journeyId)).toEqual(tram);
+      await page.goto(`/journeys/${journeyId}`);
+      await chooseJourneyAction(page, 'Move this journey');
+      const move = page.getByRole('dialog', { name: 'Move this journey' });
+      await expect(move.getByText('The same trains as before.')).toBeVisible();
+      await move.getByRole('button', { name: /^Move to these trains, the 06:20 / }).click();
+      await expect(move).toBeHidden();
+      expect(await ridesOf(request, journeyId)).toEqual(tram);
+
+      // Before 06:20 it would plan today, which the seed has no trains on.
+      await page.route('**/api/Journeys/*/repeat', (route) =>
+        route.continue({ url: `${route.request().url()}?date=${londonDate(1)}` }),
+      );
+      const originalPath = new URL(page.url()).pathname;
+      await chooseJourneyAction(page, 'Track this journey again');
+      await page.getByRole('button', { name: /^Track this journey, the 06:20 / }).click();
+      await page.waitForURL((url) => url.pathname.startsWith('/journeys/j_') && url.pathname !== originalPath);
+      repeatedId = new URL(page.url()).pathname.split('/').pop() ?? '';
+      expect(await ridesOf(request, repeatedId)).toEqual(tram);
+      await expect(page.locator('[data-timetabled-leg]').getByRole('link', { name: 'Blue Line' })).toBeVisible();
+    } finally {
+      await deleteJourney(request, base, journeyId);
+      if (repeatedId) await deleteJourney(request, base, repeatedId);
+    }
+  });
+
+  test('says when a tram has lost its timetable since', async ({ page, context, request }) => {
+    const base = new URL(process.env.E2E_BASE_URL ?? 'http://localhost:3000');
+    await logIn(context, base);
+    const journeyId = await saveTramJourney(request, base);
+    const NOTE =
+      "We couldn't find your Blue Line ride from Piccadilly in the timetable, so we can only show the times you planned for it.";
+    const made: string[] = [];
+    try {
+      // Planned with a line, then a stop, that the timetable no longer has.
+      await page.route(/\/api\/Journeys\/[^/]+\/repeat/, async (route) => {
+        const url = new URL(route.request().url());
+        url.searchParams.set('date', londonDate(1));
+        const response = await route.fetch({ url: url.href });
+        const plan = await response.text();
+        const body =
+          url.searchParams.get('basis') === 'current'
+            ? plan.replaceAll('"9400ZZMAECC"', '"9400ZZMAXXX"')
+            : plan.replaceAll('"transitLineId":"blue"', '"transitLineId":"e2e-no-such-line"');
+        expect(body).not.toBe(plan);
+        await route.fulfill({ response, body });
+      });
+      await page.goto(`/journeys/${journeyId}`);
+
+      await chooseJourneyAction(page, 'Track this journey again');
+      const again = page.getByRole('dialog', { name: 'Track this journey again' });
+      // Closed before the answer, it opens again to say so.
+      let answer = () => {};
+      const closed = new Promise<void>((resolve) => (answer = resolve));
+      await page.route('**/api/Journeys/itinerary', async (route) => {
+        const response = await route.fetch();
+        await closed;
+        await route.fulfill({ response });
+      });
+      await again.getByRole('button', { name: /^Track this journey, the 06:20 / }).click();
+      await page.keyboard.press('Escape');
+      await expect(again).toBeHidden();
+      answer();
+      const tracked = again.getByRole('group', { name: 'Journey tracked' });
+      await expect(tracked).toContainText(NOTE);
+      await expect(tracked).toBeFocused();
+      await again.getByRole('link', { name: 'View journey' }).click();
+      await expect(page).toHaveURL(
+        (url) => url.pathname.startsWith('/journeys/j_') && !url.pathname.endsWith(journeyId),
+      );
+      made.push(new URL(page.url()).pathname.split('/').pop() ?? '');
+      await expect(again).toBeHidden();
+      await page.goto(`/journeys/${journeyId}`);
+
+      await chooseJourneyAction(page, 'Move this journey');
+      const move = page.getByRole('dialog', { name: 'Move this journey' });
+      await move.getByRole('button', { name: /^Move to these trains, the 06:20 / }).click();
+      const notice = move.getByRole('group', { name: 'Journey moved' });
+      await expect(notice).toContainText(NOTE);
+      await expect(notice).toBeFocused();
+      expect(await ridesOf(request, journeyId)).toEqual([['9400ZZMAPIC', null, null]]);
+      expect((await scanPageBothSchemes(page)).violations).toEqual([]);
+      await page.setViewportSize({ width: 320, height: 844 });
+      await setTextSize(page, 200);
+      await expect(async () => {
+        expect(await largeTextProblems(page)).toEqual([]);
+        expect(await cutText(move)).toEqual([]);
+      }).toPass({ timeout: 5_000 });
+      await move.getByRole('button', { name: 'Done' }).click();
+      await expect(move).toBeHidden();
+    } finally {
+      for (const id of [journeyId, ...made]) await deleteJourney(request, base, id);
     }
   });
 

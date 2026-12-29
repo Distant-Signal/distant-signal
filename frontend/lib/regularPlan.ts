@@ -99,6 +99,9 @@ export function planOptionLegBodies(option: RegularPlanOption): ItineraryLegBody
       ...(leg.destinationStopId ? { destinationStopId: leg.destinationStopId } : {}),
       plannedDeparture: leg.plannedDeparture,
       plannedArrival: leg.plannedArrival,
+      ...(leg.transitNetwork ? { transitNetwork: leg.transitNetwork } : {}),
+      ...(leg.transitLineId ? { transitLineId: leg.transitLineId } : {}),
+      ...(leg.headsign ? { headsign: leg.headsign } : {}),
     };
   });
 }

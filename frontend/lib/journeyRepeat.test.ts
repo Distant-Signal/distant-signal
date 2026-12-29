@@ -25,14 +25,16 @@ describe('canPlanAgain', () => {
     expect(canPlanAgain({ legs: [] })).toBe(false);
   });
 
-  it('plans GB trains again, but not an Irish train or a transit ride', () => {
+  it('plans GB trains and the rides with them again, but not an Irish train', () => {
     expect(canPlanAgain({ legs: [leg()] })).toBe(true);
     expect(
       canPlanAgain({
         legs: [leg({ trackedTrainState: { trainUid: 'IE:A120' } as JourneyLegDetail['trackedTrainState'] })],
       }),
     ).toBe(false);
-    expect(canPlanAgain({ legs: [leg(), leg({ kind: 'untracked', transitNetwork: 'metrolink' })] })).toBe(false);
+    expect(
+      canPlanAgain({ legs: [leg(), leg({ kind: 'untracked', transitNetwork: 'metrolink', trackedTrainState: null })] }),
+    ).toBe(true);
     // A train leg with no train picked yet has nothing to repeat.
     expect(canPlanAgain({ legs: [leg({ trackedTrainState: null })] })).toBe(false);
     expect(canPlanAgain({ legs: [leg({ kind: 'untracked', trackedTrainState: null }), leg()] })).toBe(true);
