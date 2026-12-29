@@ -88,7 +88,11 @@
   outline-offset: -2px;
 }
 
+/* No kerning: a font without tabular figures (Liberation Sans, the usual
+   Arial on Linux) sets "11" closer than any other two digits, so a board
+   whose every train was at 11:something had a narrower Time column. */
 .time {
+  font-kerning: none;
   white-space: nowrap;
 }
 
