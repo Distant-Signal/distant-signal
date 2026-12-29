@@ -13,9 +13,10 @@
   min-width: 0;
 }
 
+/* Wraps, so with large text the duration goes under the times. */
 .summary {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px var(--mantine-spacing-md);
   align-items: baseline;
 }
@@ -27,11 +28,14 @@
 
 .badges,
 .notes {
+  flex-basis: 100%;
+  min-width: 0;
   grid-column: 1 / -1;
 }
 
 @media (min-width: 48em) {
   .summary {
+    display: grid;
     grid-template-columns: 9rem 7rem minmax(0, 1fr);
   }
 
@@ -43,6 +47,11 @@
 /* Under the summary's text, past the radio. */
 .details {
   padding-inline-start: calc(20px + var(--mantine-spacing-sm));
+}
+
+/* A long station name breaks rather than run out of the card. */
+.legs {
+  overflow-wrap: anywhere;
 }
 
 .toggle {

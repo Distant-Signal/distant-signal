@@ -100,6 +100,56 @@ describe('DepartureOption', () => {
     expect(new Set(names).size).toBe(2);
   });
 
+  it('says on the closed card that the trip ends on the Tube, and counts only the train change', () => {
+    const train = (from: string, to: string, departs: string, arrives: string) =>
+      plannedTrainLeg({
+        trainUid: `${from}${to}`,
+        serviceDate: '2026-10-24',
+        originCrs: from,
+        destinationCrs: to,
+        scheduledDeparture: `${departs}:00`,
+        scheduledArrival: `${arrives}:00`,
+      });
+    show({
+      itinerary: {
+        ...direct,
+        legs: [
+          train('RDG', 'OXF', '09:16', '09:39'),
+          train('OXF', 'MYB', '10:03', '11:13'),
+          { kind: 'transfer', mode: 'TUBE', line: 'Bakerloo', originCrs: 'MYB', destinationCrs: 'PAD', minutes: 10 },
+        ],
+        changeCount: 1,
+      },
+      stationNames: new Map([
+        ['OXF', 'Oxford'],
+        ['MYB', 'London Marylebone'],
+      ]),
+    });
+    const radio = screen.getByRole('radio', { name: /09:16 to 11:23.*1 change.*Tube from London Marylebone/ });
+    expect(radio).toBeInTheDocument();
+    expect(document.querySelector('[data-departure-summary]')).toHaveTextContent(
+      'Change at Oxford · Tube from London Marylebone',
+    );
+    expect(
+      screen.getByRole('button', {
+        name: 'Details of the 09:16 to 11:23, Change at Oxford, Tube from London Marylebone',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('says how to reach the first train before when to board it', () => {
+    show({
+      itinerary: {
+        ...direct,
+        legs: [
+          { kind: 'transfer', mode: 'WALK', originCrs: 'KGX', destinationCrs: 'EUS', minutes: 12 },
+          ...direct.legs,
+        ],
+      },
+    });
+    expect(screen.getByRole('radio', { name: /Walk to EUS · Board at 09:17/ })).toBeInTheDocument();
+  });
+
   it('cannot choose a route with no train', () => {
     show({
       itinerary: {
@@ -108,7 +158,7 @@ describe('DepartureOption', () => {
         totalDurationMinutes: 12,
       },
     });
-    expect(screen.getByRole('radio', { name: /Leave at any time.*12 min/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /Leave at any time.*12 min.*Walk to KGX/ })).toBeDisabled();
     expect(screen.getByText('This route needs no train, so there is nothing to track.')).toBeVisible();
   });
 });

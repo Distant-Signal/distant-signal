@@ -183,7 +183,7 @@ test('a plain search lists the next departures, a slower direct train among them
  * minutes, and 5 to change, before every train. Returns the searches made. */
 async function mockTimetable(
   page: Page,
-  { slow, walk = 0 }: { slow?: [departs: string, arrives: string]; walk?: number } = {},
+  { slow, walk = 0, tube = false }: { slow?: [departs: string, arrives: string]; walk?: number; tube?: boolean } = {},
 ): Promise<URLSearchParams[]> {
   const sent: URLSearchParams[] = [];
   const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
@@ -195,6 +195,24 @@ async function mockTimetable(
   trains.sort((a, b) => a.at - b.at);
   const access: TripPlanItinerary['legs'] =
     walk > 0 ? [{ kind: 'transfer', mode: 'WALK', originCrs: 'ZOS', destinationCrs: 'ZOA', minutes: walk }] : [];
+  const ride = (from: string, to: string): TripPlanItinerary['legs'][number] => ({
+    kind: 'transfer',
+    mode: 'TUBE',
+    line: 'Bakerloo',
+    originCrs: from,
+    destinationCrs: to,
+    minutes: 10,
+  });
+  // The train as two, with a Tube ride between them and another at the end.
+  const byTube = ([leg]: TripPlanItinerary['legs']): TripPlanItinerary['legs'] =>
+    leg?.kind === 'train'
+      ? [
+          { ...leg, destinationCrs: 'ZOS', scheduledArrival: leg.scheduledDeparture, publicArrival: null },
+          ride('ZOS', 'ZOC'),
+          { ...leg, originCrs: 'ZOC', trainUid: `${leg.trainUid}B` },
+          ride('ZOD', 'ZEC'),
+        ]
+      : [];
   await page.route('**/api/Trips/plan?*', async (route) => {
     const params = new URL(route.request().url()).searchParams;
     sent.push(params);
@@ -217,7 +235,7 @@ async function mockTimetable(
             destinationCrs: 'ZOD',
             itineraries: found.map(({ at, to }) => {
               const itinerary = trainItinerary(`T${at}`, 'GR', clock(at), clock(to), to - at + lead);
-              return { ...itinerary, legs: [...access, ...itinerary.legs] };
+              return { ...itinerary, legs: [...access, ...(tube ? byTube(itinerary.legs) : itinerary.legs)] };
             }),
           },
         ],
@@ -307,11 +325,19 @@ test('a search with a stop to call at asks for the fastest route alone', async (
 
 test('the departure cards fit a 320px phone with 200% text', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
-  await mockTimetable(page, { walk: 10 });
+  await mockTimetable(page, { walk: 10, tube: true });
+  // As long as a station's name gets without a space.
+  await page.route('**/api/stations?*', (route) => {
+    const code = (new URL(route.request().url()).searchParams.get('q') ?? '').toUpperCase();
+    return route.fulfill({ json: [{ code, name: 'Penrhyndeudraeth' }] });
+  });
   await openPlan(page, 'origin=ZOS&destination=ZOD&date=2026-09-17&departAfter=08:00');
   await findRoutes(page);
   const cards = page.locator('[data-plan-entry]');
   await expect(cards).toHaveCount(5);
+  await expect(cards.nth(0).locator('[data-departure-summary]')).toContainText(
+    /Walk to .+ · Board at 08:20 · Change at .+ \(Tube to .+\) · Tube from /,
+  );
   await cards
     .nth(1)
     .getByRole('button', { name: /^Details/ })
@@ -320,14 +346,17 @@ test('the departure cards fit a 320px phone with 200% text', async ({ page }) =>
   await expect(async () => {
     expect(await largeTextProblems(page)).toEqual([]);
     expect(await cutText(cards)).toEqual([]);
+    // "1 h 25 min" goes under the times, not down the side a letter a line.
+    const duration = await cards.nth(0).locator('[data-departure-summary] > p').nth(1).boundingBox();
+    expect(duration!.width).toBeGreaterThan(duration!.height);
   }).toPass({ timeout: 5_000 });
 });
 
 for (const width of [320, 390, 844, 1366]) {
   test(`the departure cards fit and have no axe violations at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
-    await mockTimetable(page);
-    await openPlan(page, 'origin=ZOA&destination=ZOD&date=2026-09-17&departAfter=08:00');
+    await mockTimetable(page, { walk: 10, tube: true });
+    await openPlan(page, 'origin=ZOS&destination=ZOD&date=2026-09-17&departAfter=08:00');
     await findRoutes(page);
     const cards = page.locator('[data-plan-entry]');
     await expect(cards).toHaveCount(5);

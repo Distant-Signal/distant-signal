@@ -1,10 +1,11 @@
+import { isCrossStationTransfer, transferLegMode } from './displayLabels';
 import { isTimetableOnly, serviceModeLabel, transitServiceModeLabel } from './serviceMode';
 import { severityRank } from './severity';
 import type { TripPlanItinerary, TripPlanLeg } from './types';
 
 /* What a departure card says before it is opened: when the whole journey
- * leaves and arrives, how long it takes, where it changes, who runs it and
- * the worst thing known about it. */
+ * leaves and arrives, how long it takes, where it changes, what it walks or
+ * rides besides trains, who runs it and the worst thing known about it. */
 
 type TimedLeg = Exclude<TripPlanLeg, { kind: 'transfer' }>;
 
@@ -159,15 +160,104 @@ export function worstLineSeverity(itinerary: TripPlanItinerary): number | null {
   );
 }
 
-/** Where the traveller leaves one train or tram for the next, in order. */
-export function changePlaces(itinerary: TripPlanItinerary, nameOf: (code: string) => string): string[] {
-  return itinerary.legs
-    .filter(isTimedLeg)
-    .slice(0, -1)
-    .flatMap((leg) => {
-      if (leg.kind === 'transit') return [leg.destinationStop.name];
-      return leg.destinationCrs ? [nameOf(leg.destinationCrs)] : [];
-    });
+type TransferLeg = Extract<TripPlanLeg, { kind: 'transfer' }>;
+
+/** A transfer's mode in a word. The feed's `METRO` is whichever of these runs
+ * it, and the open legs name the line. */
+function transferWord(leg: TransferLeg): string {
+  switch (transferLegMode(leg).toUpperCase()) {
+    case 'WALK':
+      return 'walk';
+    case 'TUBE':
+      return 'Tube';
+    case 'METRO':
+      if (leg.operator === 'ds:DLR') return 'DLR';
+      return leg.operator === 'ds:LONDON_TRAMS' || leg.operator === 'ds:METROLINK' ? 'tram' : 'metro';
+    case 'BUS':
+      return 'bus';
+    case 'FERRY':
+      return 'ferry';
+    default:
+      return 'transfer';
+  }
+}
+
+/** A change within one station, which takes the traveller nowhere. */
+function staysPut(leg: TransferLeg): boolean {
+  if (leg.originCrs !== null && leg.originCrs === leg.destinationCrs) return true;
+  return leg.mode.toUpperCase() === 'TRANSFER' && !isCrossStationTransfer(leg);
+}
+
+/** "Tube to London Marylebone", or "Tube from" it. */
+function transferPhrase(leg: TransferLeg, end: 'to' | 'from', nameOf: (code: string) => string): string {
+  const [code, stop] = end === 'to' ? [leg.destinationCrs, leg.destinationStop] : [leg.originCrs, leg.originStop];
+  const walk = leg.transitWalk;
+  const walkStop = walk && (walk.network === 'tfl' ? walk.stop.name : `${walk.stop.name} tram stop`);
+  const place = code ? nameOf(code) : (stop?.name ?? walkStop);
+  return place ? `${transferWord(leg)} ${end} ${place}` : transferWord(leg);
+}
+
+/** Whether two names are of one place, one of them maybe without its town:
+ * "Piccadilly" and "Manchester Piccadilly". */
+function sameName(a: string, b: string): boolean {
+  const spaced = (name: string) =>
+    ` ${name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()}`;
+  return spaced(a).endsWith(spaced(b)) || spaced(b).endsWith(spaced(a));
+}
+
+/** How to get from one train or tram to the next: "Tube to London Kings
+ * Cross", or "walk" alone between a station and a tram stop of its name. */
+function changePhrase(leg: TransferLeg, nameOf: (code: string) => string): string {
+  const station = leg.originCrs ?? leg.destinationCrs;
+  return leg.transitWalk && station && sameName(leg.transitWalk.stop.name, nameOf(station))
+    ? transferWord(leg)
+    : transferPhrase(leg, 'to', nameOf);
+}
+
+function sentence(phrases: string[]): string | null {
+  const text = phrases.join(', ');
+  return text === '' ? null : text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export interface RouteNotes {
+  /** "Tube to London Euston": how to reach the first train or tram, or the
+   * whole route when it has neither. */
+  start: string | null;
+  /** "Change at Crewe, London Euston (Tube to London Kings Cross)": where the
+   * traveller leaves one train or tram for the next, and how they get to it
+   * when it goes from somewhere else. */
+  changes: string | null;
+  /** "Tube from London Marylebone": what is left after the last one. */
+  end: string | null;
+}
+
+/** Where the journey changes and every walk, Tube ride and other transfer
+ * between two places, in a few words. Beside it the badge counts the places
+ * after "Change at" (`changeCount`) and any change within a Tube ride to or from
+ * a TfL stop (`accessChangeCount`), which only the legs name. */
+export function routeNotes(itinerary: TripPlanItinerary, nameOf: (code: string) => string): RouteNotes {
+  const { legs } = itinerary;
+  const moves = (from: number, to?: number) =>
+    legs.slice(from, to).filter((leg): leg is TransferLeg => leg.kind === 'transfer' && !staysPut(leg));
+  const rides = legs.flatMap((leg, index) => (isTimedLeg(leg) ? [{ leg, index }] : []));
+  const last = rides.at(-1);
+  const changes = rides.slice(0, -1).flatMap(({ leg, index }, ride) => {
+    const transfers = moves(index + 1, rides[ride + 1]?.index);
+    // A train with no station code ends where the transfer after it starts.
+    const code = leg.destinationCrs ?? transfers[0]?.originCrs;
+    const place = leg.kind === 'transit' ? leg.destinationStop.name : code && nameOf(code);
+    if (transfers.length === 0) return place ? [place] : [];
+    const ways = transfers.map((transfer) => changePhrase(transfer, nameOf));
+    return [`${place || 'another station'} (${ways.join(', ')})`];
+  });
+  return {
+    start: sentence(moves(0, rides[0]?.index).map((leg) => transferPhrase(leg, 'to', nameOf))),
+    changes: changes.length > 0 ? `Change at ${changes.join(', ')}` : null,
+    end: last ? sentence(moves(last.index + 1).map((leg) => transferPhrase(leg, 'from', nameOf))) : null,
+  };
 }
 
 /** The operators of the journey's trains, each once, in order. */

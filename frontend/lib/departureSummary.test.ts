@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  changePlaces,
   departureTimes,
   durationLabel,
   journeyOperators,
   journeyState,
+  routeNotes,
   type SetOff,
 } from './departureSummary';
 import type { TripPlanItinerary, TripPlanLeg, TripPlanLegLive } from './types';
@@ -205,7 +205,133 @@ describe('changes and operators', () => {
       train('CRE', 'PRE', '10:10', '10:50', { operator: 'VT' }),
       train('PRE', 'LAN', '11:00', '11:20', { operator: 'NT' }),
     ]);
-    expect(changePlaces(plan, (code) => (code === 'CRE' ? 'Crewe' : code))).toEqual(['Crewe', 'PRE']);
+    expect(routeNotes(plan, (code) => (code === 'CRE' ? 'Crewe' : code))).toEqual({
+      start: null,
+      changes: 'Change at Crewe, PRE',
+      end: null,
+    });
     expect(journeyOperators(plan, (code) => code)).toEqual(['VT', 'NT']);
+  });
+});
+
+describe('routeNotes', () => {
+  const NAMES: Record<string, string> = { EUS: 'London Euston', KGX: 'London Kings Cross', OXF: 'Oxford' };
+  const notes = (...legs: TripPlanLeg[]) => routeNotes(itinerary(legs), (code) => NAMES[code] ?? code);
+  const link = (mode: string, fields: object = {}): TripPlanLeg => ({ ...walk(10), mode, ...fields }) as TripPlanLeg;
+  const toEuston = train('OXF', 'EUS', '09:00', '10:00');
+  const fromKingsCross = train('KGX', 'PBO', '10:30', '11:20');
+
+  // Every kind of transfer, wherever it comes.
+  it.each([
+    ['walk', link('WALK')],
+    ['Tube', link('TUBE', { line: 'Victoria', operator: 'LT' })],
+    ['Tube', link('TRANSFER', { operator: 'LT' })],
+    ['DLR', link('METRO', { line: 'DLR', operator: 'ds:DLR' })],
+    ['tram', link('METRO', { operator: 'ds:LONDON_TRAMS' })],
+    ['tram', link('METRO', { operator: 'ds:METROLINK' })],
+    ['metro', link('METRO')],
+    ['bus', link('BUS')],
+    ['ferry', link('FERRY')],
+    ['transfer', link('TRANSFER')],
+  ])('names a %s at the start, between trains and at the end', (word, leg) => {
+    const opening = word.charAt(0).toUpperCase() + word.slice(1);
+    expect(notes(leg, fromKingsCross)).toEqual({
+      start: `${opening} to London Kings Cross`,
+      changes: null,
+      end: null,
+    });
+    expect(notes(toEuston, leg, fromKingsCross)).toEqual({
+      start: null,
+      changes: `Change at London Euston (${word} to London Kings Cross)`,
+      end: null,
+    });
+    expect(notes(toEuston, leg)).toEqual({ start: null, changes: null, end: `${opening} from London Euston` });
+  });
+
+  it('names a transfer at every position of one journey, and each of two in a row', () => {
+    const toOxford = train('RDG', 'OXF', '08:00', '08:30');
+    expect(notes(link('BUS', { destinationCrs: 'RDG' }), toOxford, toEuston, link('TUBE'), fromKingsCross)).toEqual({
+      start: 'Bus to RDG',
+      changes: 'Change at Oxford, London Euston (Tube to London Kings Cross)',
+      end: null,
+    });
+    expect(notes(toEuston, link('TUBE'), link('WALK', { originCrs: 'KGX', destinationCrs: 'STP' })).end).toBe(
+      'Tube from London Euston, walk from London Kings Cross',
+    );
+  });
+
+  it('is the whole route when there is no train', () => {
+    expect(notes(link('TUBE'))).toEqual({ start: 'Tube to London Kings Cross', changes: null, end: null });
+  });
+
+  it('leaves out a change within one station', () => {
+    const within = { originCrs: 'OXF', destinationCrs: 'OXF' };
+    const toOxford = train('RDG', 'OXF', '08:00', '08:30');
+    for (const leg of [link('TRANSFER', within), link('WALK', within)]) {
+      expect(notes(toOxford, leg, toEuston).changes).toBe('Change at Oxford');
+    }
+    expect(notes(toOxford, link('TRANSFER', { originCrs: null, destinationCrs: null }), toEuston).changes).toBe(
+      'Change at Oxford',
+    );
+  });
+
+  it('names a stop that has no station code', () => {
+    const stop = { id: '940GZZLUUXB', name: 'Uxbridge', modes: ['tube'], lines: [] };
+    expect(notes(toEuston, link('TUBE', { originCrs: null, originStop: stop })).end).toBe('Tube from Uxbridge');
+    expect(notes(link('TUBE', { destinationCrs: null }), fromKingsCross).start).toBe('Tube');
+  });
+
+  it('keeps the transfer after a train with no station code where it ends', () => {
+    const ends = { ...toEuston, destinationCrs: null } as unknown as TripPlanLeg;
+    expect(notes(ends, link('TUBE'), fromKingsCross).changes).toBe(
+      'Change at London Euston (Tube to London Kings Cross)',
+    );
+    expect(notes(ends, link('TUBE', { originCrs: null }), fromKingsCross).changes).toBe(
+      'Change at another station (Tube to London Kings Cross)',
+    );
+    expect(notes(ends, fromKingsCross).changes).toBeNull();
+  });
+
+  describe('a walk between a station and a tram stop', () => {
+    const NAMED: Record<string, string> = { MAN: 'Manchester Piccadilly', DGT: 'Deansgate', EUS: 'London Euston' };
+    const said = (...legs: TripPlanLeg[]) => routeNotes(itinerary(legs), (code) => NAMED[code] ?? code);
+    const tramWalk = (stop: string, towardsStop: boolean, crs: string) =>
+      link('WALK', {
+        originCrs: towardsStop ? crs : null,
+        destinationCrs: towardsStop ? null : crs,
+        transitWalk: {
+          network: 'metrolink',
+          stop: { id: '9400ZZMA', name: stop },
+          towardsStop,
+          walkMinutes: 4,
+          estimated: true,
+        },
+      });
+    const fromDeansgate = train('DGT', 'BON', '10:30', '11:00');
+
+    it('names the stop at an end', () => {
+      expect(said(tramWalk('Victoria', true, 'MCV'), fromDeansgate).start).toBe('Walk to Victoria tram stop');
+      expect(said(toEuston, tramWalk('Victoria', false, 'MCV')).end).toBe('Walk from Victoria tram stop');
+    });
+
+    it('says only that it is a walk between two of one name', () => {
+      const toPiccadilly = train('SPT', 'MAN', '09:00', '09:10');
+      const walked = 'Change at Manchester Piccadilly (walk)';
+      expect(said(toPiccadilly, tramWalk('Piccadilly', true, 'MAN'), fromDeansgate).changes).toBe(walked);
+      expect(said(toPiccadilly, tramWalk('Deansgate', false, 'DGT'), fromDeansgate).changes).toBe(walked);
+    });
+
+    it('says where it goes when the names differ', () => {
+      const tram = { ...toEuston, kind: 'transit', destinationStop: { name: 'Deansgate-Castlefield' } };
+      expect(
+        said(tram as unknown as TripPlanLeg, tramWalk('Deansgate-Castlefield', false, 'DGT'), fromDeansgate).changes,
+      ).toBe('Change at Deansgate-Castlefield (walk to Deansgate)');
+      expect(said(toEuston, tramWalk('Deansgate-Castlefield', false, 'DGT'), fromDeansgate).changes).toBe(
+        'Change at London Euston (walk to Deansgate)',
+      );
+      expect(said(toEuston, tramWalk('Deansgate-Castlefield', true, 'DGT'), fromDeansgate).changes).toBe(
+        'Change at London Euston (walk to Deansgate-Castlefield tram stop)',
+      );
+    });
   });
 });
