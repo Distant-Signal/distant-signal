@@ -26,7 +26,7 @@ import { ReliabilityDigest } from '@/components/ReliabilityDigest';
 import { DelayRepayNotice } from '@/components/DelayRepayNotice';
 import { recentPossibleClaims, recentProvisionalEstimates } from '@/lib/reliabilityDigest';
 import { StatusRow } from '@/components/StatusRow';
-import { HideWhenDeleted } from '@/components/HideWhenDeleted';
+import { HideWhenDeleted, UnlessAllDeleted } from '@/components/HideWhenDeleted';
 import { TrackedTrainRowMenu } from '@/components/TrackedTrainRowMenu';
 import { TrackedRowStatusBadge } from '@/components/TrackedRowStatusBadge';
 import { formatDate, formatTime, londonDayKey } from '@/lib/dateFormat';
@@ -249,22 +249,29 @@ export default async function JourneysPage() {
               <SectionTitle id="upcoming-heading">Upcoming</SectionTitle>
               {upcomingCount === 0 && <Text c="dimmed">No upcoming journeys.</Text>}
               {upcomingCount > 0 && (
-                <Stack component="ul" className="ds-plain-list" gap="xs" aria-label="Upcoming journeys">
-                  {sections.upcoming.map(renderEntry)}
-                </Stack>
+                <UnlessAllDeleted
+                  rows={sections.upcoming.map(deletableRow)}
+                  fallback={<Text c="dimmed">No upcoming journeys.</Text>}
+                >
+                  <Stack component="ul" className="ds-plain-list" gap="xs" aria-label="Upcoming journeys">
+                    {sections.upcoming.map(renderEntry)}
+                  </Stack>
+                </UnlessAllDeleted>
               )}
             </Stack>
           )}
           {pastCount > 0 && (
             // Travelled, newest first, own and shared together. A
             // cancelled one keeps its red badge here.
-            <Stack component="section" aria-labelledby="past-heading" gap="xs">
-              <SectionTitle id="past-heading">Past</SectionTitle>
-              <DelayRepayNotice count={possibleClaims.size} provisionalCount={provisionalClaims.size} />
-              <Stack component="ul" className="ds-plain-list" gap="xs" aria-label="Past journeys">
-                {sections.past.map(renderEntry)}
+            <UnlessAllDeleted rows={sections.past.map(deletableRow)}>
+              <Stack component="section" aria-labelledby="past-heading" gap="xs">
+                <SectionTitle id="past-heading">Past</SectionTitle>
+                <DelayRepayNotice count={possibleClaims.size} provisionalCount={provisionalClaims.size} />
+                <Stack component="ul" className="ds-plain-list" gap="xs" aria-label="Past journeys">
+                  {sections.past.map(renderEntry)}
+                </Stack>
               </Stack>
-            </Stack>
+            </UnlessAllDeleted>
           )}
           {/* Below Past: the caller's own record is a summary of the list
               above it, and the Delay Repay notice at the top of Past is what
@@ -275,6 +282,19 @@ export default async function JourneysPage() {
       )}
     </Stack>
   );
+}
+
+/** What `HideWhenDeleted` hides an entry's row by; `null` for a train someone
+ * else shared, which can't be deleted here. */
+function deletableRow(entry: JourneysPageEntry) {
+  switch (entry.kind) {
+    case 'journey':
+      return { kind: 'journey', id: entry.journey.publicId } as const;
+    case 'train':
+      return { kind: 'train', id: trackingRef(entry.train) } as const;
+    case 'sharedTrain':
+      return null;
+  }
 }
 
 /** The Journeys page's h1 and its ways to start. "Plan a journey" leads,

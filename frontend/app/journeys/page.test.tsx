@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
 import { expectShrinkGuarded, expectNoUnguardedNowrapBadges } from '@/test/shrinkGuard';
 import JourneysPage from './page';
@@ -14,6 +14,7 @@ import type {
 import { journeyDetail, journeyListItem } from '@/test/journeyFixtures';
 import { ID_SHAPES } from '@/test/zeroNumericIds';
 import { cardOf } from '@/test/clickableCard';
+import { resetPendingDeletes, scheduleDelete } from '@/lib/pendingDeletes';
 import { byVisibleText, visibleText } from '@/test/routeText';
 import {
   DELAY_REPAY_ESTIMATE_DEFAULTS,
@@ -29,6 +30,8 @@ import {
 } from '@/test/apiDefaults';
 
 vi.mock('@/lib/api');
+// An async Server Component: outside one, React can't update the page after it.
+vi.mock('@/components/RecentlyDeletedLink', () => ({ RecentlyDeletedLink: () => null }));
 // The not-logged-in branch's LoginControl calls useLoginHref()
 // (usePathname()/useSearchParams() under the hood) -- same stub
 // AuthStatus.test.tsx uses for the same reason; the row menus call
@@ -121,6 +124,7 @@ describe('JourneysPage', () => {
   });
 
   afterEach(() => {
+    resetPendingDeletes();
     vi.useRealTimers();
   });
 
@@ -944,6 +948,23 @@ describe('JourneysPage', () => {
           'finalArrivalDelayMinutes' in overrides ? row.finalArrivalDelayMinutes : row.delayMinutes,
       };
     }
+
+    it('leaves no heading over a list whose rows are all deleted', async () => {
+      const past = { id: 170, serviceDate: '2026-08-01', travelled: true, status: 'completed' } as const;
+      vi.mocked(api.getMyTrackedTrains).mockResolvedValue([]);
+      vi.mocked(api.getMyJourneys).mockResolvedValue([journey(), journey(past)]);
+
+      renderWithMantine(await JourneysPage());
+      expect(screen.getByRole('list', { name: 'Upcoming journeys' })).toBeInTheDocument();
+      expect(screen.getByRole('list', { name: 'Past journeys' })).toBeInTheDocument();
+
+      act(() => {
+        for (const id of [169, 170]) scheduleDelete({ kind: 'journey', id: testPublicId(id), message: '' });
+      });
+      expect(screen.queryByRole('list', { name: /journeys$/ })).not.toBeInTheDocument();
+      expect(screen.getByText('No upcoming journeys.')).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Past' })).not.toBeInTheDocument();
+    });
 
     it('lists an unmatched window-search journey, linking to its own page', async () => {
       vi.mocked(api.getMyTrackedTrains).mockResolvedValue([]);

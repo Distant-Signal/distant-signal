@@ -1,6 +1,6 @@
 'use client';
 
-import { forwardRef, useImperativeHandle, useState, type ReactNode } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
@@ -8,7 +8,7 @@ import { useNeedsLogin } from './useNeedsLogin';
 import { LoginControl } from './LoginControl';
 import { readApiError } from '@/lib/apiError';
 import { describeApiError, describeFailure, failureFromResponse } from '@/lib/failure';
-import { scheduleDelete, type DeleteKind } from '@/lib/pendingDeletes';
+import { deleteKey, offerDelete, scheduleDelete, type DeleteKind } from '@/lib/pendingDeletes';
 
 type AppRouter = ReturnType<typeof useRouter>;
 
@@ -125,6 +125,9 @@ export const ConfirmActionButton = forwardRef<ConfirmActionButtonHandle, Confirm
     const [verb, noun] = failure;
 
     useImperativeHandle(ref, () => ({ open }), [open]);
+
+    const offers = deferred && deleteKey(deferred.kind, deferred.id);
+    useEffect(() => (offers === undefined ? undefined : offerDelete(offers)), [offers]);
 
     function handleClose() {
       if (busy) return;

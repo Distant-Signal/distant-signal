@@ -39,10 +39,11 @@ export function UnlessAllDeleted({
   fallback = null,
   children,
 }: {
-  rows: readonly { kind: DeleteKind; id: string }[];
+  /** `null` for a row that can't be deleted. */
+  rows: readonly ({ kind: DeleteKind; id: string } | null)[];
   fallback?: ReactNode;
   children: ReactNode;
 }) {
   const hidden = useHidden();
-  return rows.every(({ kind, id }) => hidden.has(deleteKey(kind, id))) ? fallback : children;
+  return rows.every((row) => row !== null && hidden.has(deleteKey(row.kind, row.id))) ? fallback : children;
 }

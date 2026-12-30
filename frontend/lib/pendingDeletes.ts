@@ -115,6 +115,8 @@ const resent = new Set<string>();
 const latest = new Map<string, object>();
 /** Every request on its way, for logging out to wait for. */
 const inFlight = new Set<Promise<void>>();
+/** The delete controls on the page, by key ({@link offerDelete}). */
+const offered: string[] = [];
 const listeners = new Set<() => void>();
 let snapshot: PendingDeleteSnapshot = { pending: [], hidden: new Set(), failures: [] };
 
@@ -155,10 +157,15 @@ const keysOf = (kind: DeleteKind, id: string, journeys: readonly string[] = []) 
 ];
 
 /** Hides the row and sends the `DELETE` after the undo window. A second
- * delete of something already pending or deleted is ignored. */
+ * delete of something pending or on its way is ignored. One of something
+ * already deleted means the page is out of date, so it runs `onDeleted`. */
 export function scheduleDelete(input: ScheduleDeleteInput): void {
   const key = deleteKey(input.kind, input.id);
-  if (entries.has(key) || deleted.has(key)) return;
+  if (entries.has(key)) return;
+  if (deleted.has(key)) {
+    if (!latest.has(key)) input.onDeleted?.();
+    return;
+  }
   const journeys = input.journeys ?? [];
   const entry: Entry = {
     key,
@@ -189,6 +196,16 @@ export function undoDelete(key: string): void {
   entries.delete(key);
   publish();
   entry.onRestored?.();
+}
+
+/** Says that the page has a control that deletes `key`. A hidden row takes its
+ * control along, so one that is still there after the delete is on a page that
+ * is out of date. Returns the way to take it back. */
+export function offerDelete(key: string): () => void {
+  offered.push(key);
+  return () => {
+    offered.splice(offered.indexOf(key), 1);
+  };
 }
 
 let paused = false;
@@ -345,12 +362,14 @@ export function setDeletesAccount(id: string | null | undefined): void {
 }
 
 /** Sends again what an earlier page in this tab sent and got no answer to,
- * and keeps its rows hidden. `onChanged` runs after each answer, except a 404:
- * the page before did get it through, so this page is up to date but for a
- * row it hides. That is the usual case, and a refresh that is still loading
- * makes Firefox undo the visitor's next full navigation (Next.js falls back
- * to loading the current page when the refresh is cut off). */
-export function resendStoredDeletes(onChanged: () => void): void {
+ * and keeps its rows hidden. `onChanged` runs after each answer, but not after
+ * a 404 on a new page: the page before did get it through, so this page is up
+ * to date but for a row it hides. That is the usual case, and a refresh that
+ * is still loading makes Firefox undo the visitor's next full navigation
+ * (Next.js falls back to loading the current page when the refresh is cut
+ * off). It does run after one when the page still offers the delete
+ * ({@link offerDelete}), or is `kept`: the browser kept it from before. */
+export function resendStoredDeletes(onChanged: () => void, kept = false): void {
   const unanswered = account === null ? [] : keepStoredDeletesOf(account);
   const items = unanswered.map(({ kind, id, journeys, at }) => ({
     at,
@@ -364,7 +383,8 @@ export function resendStoredDeletes(onChanged: () => void): void {
       keepsId: false,
       forEarlierPage: true,
       onDeleted: (alreadyGone: boolean) => {
-        if (!alreadyGone) onChanged();
+        const outOfDate = kept || keysOf(kind, id, journeys).some((key) => offered.includes(key));
+        if (!alreadyGone || outOfDate) onChanged();
       },
       onRestored: onChanged,
     },
@@ -405,6 +425,7 @@ export function resetPendingDeletes(): void {
   resent.clear();
   latest.clear();
   inFlight.clear();
+  offered.length = 0;
   hideDeletedRows([]);
   publish();
 }

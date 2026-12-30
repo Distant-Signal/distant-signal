@@ -129,6 +129,15 @@ describe('pendingDeletes', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
+  it('refreshes a page that still offers what is already deleted', async () => {
+    scheduleDelete(journey(1));
+    await vi.advanceTimersByTimeAsync(DELETE_UNDO_WINDOW_MS);
+    const onDeleted = vi.fn();
+    scheduleDelete(journey(1, { onDeleted }));
+    expect(onDeleted).toHaveBeenCalledOnce();
+    expect(getPendingDeletes().pending).toEqual([]);
+  });
+
   it('holds the timers while paused and resumes with the time left', async () => {
     scheduleDelete(journey(1));
     await vi.advanceTimersByTimeAsync(6_000);

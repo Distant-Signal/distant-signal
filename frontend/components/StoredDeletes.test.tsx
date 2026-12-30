@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { StoredDeletes } from './StoredDeletes';
+import { DeleteJourneyButton } from './DeleteJourneyButton';
+import { DeleteTrainButton } from './DeleteTrainButton';
 import { HideWhenDeleted } from './HideWhenDeleted';
+import { renderWithMantine } from '@/test/render';
 import { getPendingDeletes, resetPendingDeletes } from '@/lib/pendingDeletes';
 import { STORED_DELETES_KEY, storeDelete, storedDeletes } from '@/lib/storedDeletes';
 
 const refresh = vi.fn();
-const router = { refresh };
+const router = { refresh, push: vi.fn() };
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 const fetchMock = vi.fn();
@@ -93,6 +96,29 @@ describe('StoredDeletes', () => {
     expect(screen.getByText('Trip to York')).toBeVisible();
   });
 
+  it.each([
+    ['of its own page', 'train', 't_1', []],
+    ["of the page of a train's own journey", 'train', 't_9', ['j_1']],
+  ] as const)('refreshes after a 404 on a page with the controls %s', async (_, kind, id, journeys) => {
+    sessionStorage.clear();
+    storeDelete({ kind, id, account: 'alex', at: Date.now(), journeys: [...journeys] });
+    fetchMock.mockResolvedValue(new Response(null, { status: 404 }));
+    // Made while the delete was still on its way: not a row, so not hidden.
+    await act(async () =>
+      renderWithMantine(
+        <>
+          <StoredDeletes accountId="alex" />
+          {id === 't_1' ? (
+            <DeleteTrainButton trackingId="t_1" sharedGroupCount={0} afterDelete="refresh" />
+          ) : (
+            <DeleteJourneyButton journeyId="j_1" />
+          )}
+        </>,
+      ),
+    );
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
   it("waits when it isn't known who is logged in", () => {
     const { rerender } = render(page(undefined));
     expect(fetchMock).not.toHaveBeenCalled();
@@ -108,7 +134,11 @@ describe('StoredDeletes', () => {
       act(async () => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted })));
     await show(false);
     expect(fetchMock).toHaveBeenCalledOnce();
+    refresh.mockClear();
+    fetchMock.mockResolvedValue(new Response(null, { status: 404 }));
     await show(true);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    // As old as the visit before, so refreshed even if it was gone already.
+    expect(refresh).toHaveBeenCalledOnce();
   });
 });
