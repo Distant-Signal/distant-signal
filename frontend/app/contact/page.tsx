@@ -8,7 +8,8 @@ import { withAbsoluteTitle } from '@/lib/pageMetadata';
 // ============================================================================
 // DRAFT -- REVIEW BEFORE PUBLISHING. The operator contact point (LEG-2) and
 // the Online Safety Act 2023 reporting and complaints route (LEG-12,
-// ss. 20-21). The inbox in LEGAL_CONFIG.CONTACT_EMAIL must be monitored.
+// ss. 20-21). The inboxes in LEGAL_CONFIG.CONTACT_EMAIL
+// and LEGAL_CONFIG.FEEDBACK_EMAIL, if that is set, must be monitored.
 // ============================================================================
 
 // Reads the legal-pages flags per request (see lib/legal.ts).
@@ -31,7 +32,8 @@ export default function ContactPage() {
   return (
     <LegalPage draft={mode === 'preview'} title="Contact">
       <Text>
-        Distant Signal is run by {LEGAL_CONFIG.OPERATOR_NAME}. Email <ContactEmail /> for any of the following.
+        Distant Signal is run by {LEGAL_CONFIG.OPERATOR_NAME}. Email <ContactEmail /> for any of the following
+        {LEGAL_CONFIG.FEEDBACK_EMAIL === undefined ? '.' : ', except feedback, which has its own address.'}
       </Text>
 
       {/* First: "Send feedback" in the menus and the footer opens this page
@@ -39,8 +41,8 @@ export default function ContactPage() {
       <LegalSection title="Send feedback">
         <Text>
           Tell us what looks wrong, what is hard to use or what you would like to see:{' '}
-          <ContactEmail subject={FEEDBACK_SUBJECT} purpose="to send feedback" />. If a train, line or station looks
-          wrong, say which one and when you looked.
+          <ContactEmail address={LEGAL_CONFIG.FEEDBACK_EMAIL} subject={FEEDBACK_SUBJECT} purpose="to send feedback" />.
+          If a train, line or station looks wrong, say which one and when you looked.
         </Text>
       </LegalSection>
 

@@ -83,6 +83,20 @@ describe('draft legal pages', () => {
     expect(feedback).toBe(`${general}?subject=Distant%20Signal%20feedback`);
   });
 
+  it('sends feedback, and only feedback, to its own address once there is one', () => {
+    vi.stubEnv('LEGAL_FEEDBACK_EMAIL', 'ideas@example.com');
+    vi.mocked(legal.legalPagesMode).mockReturnValue('published');
+    const { container } = renderWithMantine(ContactPage());
+    expect([...container.querySelectorAll('a[href^="mailto:"]')].map((a) => a.getAttribute('href'))).toEqual([
+      `mailto:${legal.LEGAL_CONFIG.CONTACT_EMAIL}`,
+      'mailto:ideas@example.com?subject=Distant%20Signal%20feedback',
+    ]);
+    expect(
+      screen.getByText(/for any of the following, except feedback, which has its own address\./),
+    ).toBeInTheDocument();
+    vi.unstubAllEnvs();
+  });
+
   it('names the two addresses on the Contact page apart, each starting with the address itself', () => {
     vi.mocked(legal.legalPagesMode).mockReturnValue('published');
     renderWithMantine(ContactPage());
