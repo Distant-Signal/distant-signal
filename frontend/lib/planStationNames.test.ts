@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ITINERARY_DEFAULTS, SEGMENT_DEFAULTS, TRIP_PLAN_DEFAULTS, plannedTrainLeg } from '@/test/apiDefaults';
 import { stationNamesFetch } from '@/test/stationNames';
 import {
+  findMissingNames,
   findPlanStationNames,
   isPlatformChange,
   mergeStationNames,
@@ -97,6 +98,55 @@ describe('findPlanStationNames', () => {
   it('calls no station unnamed when every search failed', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
     expect((await findPlanStationNames(plan)).get('BTN')).toBeUndefined();
+  });
+});
+
+describe('findMissingNames', () => {
+  const both = (nameFor: (code: string) => string | undefined) => {
+    nameFor('BTN');
+    nameFor('CRE');
+  };
+
+  it('looks up only what is asked for and has no answer yet', async () => {
+    const search = vi.fn(stationNamesFetch({ CRE: 'Crewe' }));
+    vi.stubGlobal('fetch', search);
+    expect(await findMissingNames(new Map([['BTN', null]]), both)).toEqual(
+      new Map([
+        ['BTN', null],
+        ['CRE', 'Crewe'],
+      ]),
+    );
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it('has nothing to wait for when every one is known', () => {
+    const known = new Map([
+      ['BTN', 'Brighton'],
+      ['CRE', null],
+    ]);
+    expect(findMissingNames(known, both)).toBeNull();
+  });
+
+  it('goes on with the names there are in a browser that cannot limit the wait', async () => {
+    vi.stubGlobal('AbortSignal', {});
+    expect(await findMissingNames(new Map([['BTN', 'Brighton']]), both)).toEqual(new Map([['BTN', 'Brighton']]));
+  });
+
+  it('gives up on a search that takes too long, so the save goes ahead', async () => {
+    const stop = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(stop.signal);
+    vi.stubGlobal(
+      'fetch',
+      (_input: RequestInfo, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('', 'AbortError')));
+        }),
+    );
+    const found = findMissingNames(new Map(), both);
+    stop.abort();
+    expect(await found).toEqual(new Map());
+    expect(timeout).toHaveBeenCalledWith(3000);
+    timeout.mockRestore();
   });
 });
 

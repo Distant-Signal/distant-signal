@@ -32,6 +32,7 @@ import { formatDate } from '@/lib/dateFormat';
 import { calendarAt, timingMode, timingSummary } from '@/lib/tripPlanTiming';
 import { captureScrollAnchor, restoreScrollAnchor, type ScrollAnchor } from '@/lib/scrollAnchor';
 import {
+  findMissingNames,
   findPlanStationNames,
   mergeStationNames,
   nameStationsIn,
@@ -91,6 +92,8 @@ function isOtherOption(itinerary: TripPlanItinerary, query: TripPlanQuery | null
 interface SaveAttempt extends SaveKey {
   legs: ItineraryLegBody[];
   body: string;
+  /** The names it was written with, some looked up for it. */
+  names: PlanStationNames;
 }
 
 interface SaveFailure {
@@ -208,6 +211,13 @@ export function PlanTripFlow({
   );
   const [selections, setSelections] = useState<SegmentSelection[]>([]);
   const [creating, setCreating] = useState(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   useEffect(() => {
     onSavingChange?.(creating);
     return () => onSavingChange?.(false);
@@ -418,13 +428,21 @@ export function PlanTripFlow({
   // same.
   const routeId = plan && allSegmentsSelected ? JSON.stringify(saveRequest(plan, () => undefined)) : null;
 
-  function saveAttemptFor(id: string, shownPlan: TripPlanResponse): SaveAttempt {
+  const chosenRoute = useRef(routeId);
+  useEffect(() => {
+    chosenRoute.current = routeId;
+  }, [routeId]);
+
+  async function saveAttemptFor(id: string, shownPlan: TripPlanResponse): Promise<SaveAttempt> {
     const kept = saveAttempts.current.get(id);
     if (kept) return kept;
-    const request = saveRequest(shownPlan, (code) => stationNameToSave(code, stationNames));
+    const missing = findMissingNames(stationNames, (nameFor) => saveRequest(shownPlan, nameFor));
+    const names = missing ? await missing : stationNames;
+    const request = saveRequest(shownPlan, (code) => stationNameToSave(code, names));
     const attempt = {
       ...newSaveKey(),
       legs: request.legs,
+      names,
       body: JSON.stringify(request),
     };
     saveAttempts.current.set(id, attempt);
@@ -448,8 +466,9 @@ export function PlanTripFlow({
       setCreating(false);
       return;
     }
-    const attempt = saveAttemptFor(routeId, plan);
-    const name = chosenRouteName(chosen, (code) => stationNames.get(code) ?? undefined);
+    const attempt = await saveAttemptFor(routeId, plan);
+    const names = mergeStationNames(attempt.names, stationNames);
+    const name = chosenRouteName(chosen, (code) => names.get(code) ?? undefined);
     const failed = (message: string, { reason = null, status = 0 }: { reason?: string | null; status?: number } = {}) =>
       setSaveFailure({
         routeId,
@@ -537,9 +556,22 @@ export function PlanTripFlow({
     /^[A-Z]{3}$/i.test(answeredQuery.originCrs) &&
     /^[A-Z]{3}$/i.test(answeredQuery.destinationCrs);
 
-  function handleMakeRegular() {
+  async function handleMakeRegular() {
     if (!allSegmentsSelected || !answeredQuery) return;
-    const nameFor = (code: string) => stationNameToSave(code, stationNames);
+    let names = stationNames;
+    const missing = findMissingNames(stationNames, (nameFor) =>
+      usualTrainSummary(usualItineraryFromPlan(chosen, nameFor), nameFor),
+    );
+    if (missing) {
+      const requestId = searchRequestId.current;
+      setCreating(true);
+      names = await missing;
+      setCreating(false);
+      // They have left, searched again or chosen another route: the form would
+      // come up unasked, or with the wrong one.
+      if (!mounted.current || searchRequestId.current !== requestId || chosenRoute.current !== routeId) return;
+    }
+    const nameFor = (code: string) => stationNameToSave(code, names);
     const usualItinerary = usualItineraryFromPlan(chosen, nameFor);
     const firstTrain = usualItinerary.legs.find((leg) => leg.kind === 'train');
     const time = answeredQuery.arriveBy ?? answeredQuery.departAfter ?? firstTrain?.departs ?? '';
@@ -905,7 +937,7 @@ export function PlanTripFlow({
               variant="default"
               blockedReason={allSegmentsSelected ? null : chooseRouteReason}
               busy={creating}
-              onClick={handleMakeRegular}
+              onClick={() => void handleMakeRegular()}
             >
               Make this a regular journey
             </GatedButton>

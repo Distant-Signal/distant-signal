@@ -1283,6 +1283,13 @@ test('saves a plan with walks to and from a Tube station, the stop ids only on t
   } satisfies TripPlanResponse;
   await page.route('**/api/Trips/plan?*', (route) => route.fulfill({ json: tubePlan }));
   const RIDES_WITH_TFL_STOPS = ['tube', 'dlr', 'tram', 'metro'];
+  // The names come only once the save is pressed: it waits for them (DS-1366).
+  let press = () => {};
+  const pressed = new Promise<void>((resolve) => (press = resolve));
+  await page.route('**/api/stations?*', async (route) => {
+    await pressed;
+    await route.continue();
+  });
   let saved: { legs: Record<string, unknown>[] } | null = null;
   await page.route('**/api/Journeys/itinerary', async (route) => {
     saved = route.request().postDataJSON() as { legs: Record<string, unknown>[] };
@@ -1309,6 +1316,7 @@ test('saves a plan with walks to and from a Tube station, the stop ids only on t
   await expect(card.getByText(/^\d+ min to change, walk about 2 min$/)).toBeVisible();
   await card.getByRole('radio').check({ force: true });
   await page.getByRole('button', { name: 'Track this journey' }).click();
+  press();
   await expect(page.getByText('Journey tracked')).toBeVisible();
   await expect(page.getByText("Couldn't track this journey")).toHaveCount(0);
 
