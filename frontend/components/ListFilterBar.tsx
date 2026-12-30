@@ -22,6 +22,7 @@ import {
   useMantineTheme,
 } from '@mantine/core';
 import { useDisclosure, useMediaQuery, useReducedMotion } from '@mantine/hooks';
+import { listTheme } from '@/lib/listTheme';
 import { tokens } from '@/lib/theme';
 
 /** Feather `search`, 16px, decorative. */
@@ -73,14 +74,10 @@ function FiltersIcon() {
   );
 }
 
-/** Mantine's own defaults for an option list or calendar don't suit one in
- * the panel. Portalled, it counts as outside the popover, so a choice from it
- * closes the panel, and it is outside the sheet's focus trap. Hidden once its
- * field is out of sight (`hideDetached`), it vanished as people scrolled to
- * its end, where it is taller than the panel: a small phone with large text.
- * `Combobox` has its own default for `withinPortal`, so both are named. */
-const LISTS_IN_PANEL = { defaultProps: { withinPortal: false, hideDetached: false } };
-const PANEL_THEME = { components: { Combobox: LISTS_IN_PANEL, Popover: LISTS_IN_PANEL } };
+/** Portalled, an option list or calendar counts as outside the popover, so a
+ * choice from it closes the panel, and it is outside the sheet's focus trap.
+ * In the panel it scrolls with its field, so it is never hidden (`listTheme`). */
+const PANEL_THEME = { components: listTheme({ withinPortal: false, hideDetached: false }) };
 
 /** What a list holds, singular and plural: `{ one: 'line', other: 'lines' }`. */
 export interface ListNoun {

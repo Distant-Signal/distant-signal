@@ -1,4 +1,6 @@
 import { createTheme, defaultVariantColorsResolver, type VariantColorsResolver } from '@mantine/core';
+import { DialogLists } from '@/components/DialogLists';
+import { listTheme } from '@/lib/listTheme';
 
 // The app's single brand-colour decision (see
 // docs/superpowers/specs/2026-08-18-grape-theme-design.md). Shared between
@@ -221,6 +223,7 @@ export const theme = createTheme({
   // site and a new badge's author chooses it rather than inheriting
   // whatever the theme happens to say.
   components: {
+    ...listTheme({ hideDetached: false }),
     // Tooltips open on keyboard focus as well as hover, app-wide. Mantine's
     // default is `{ hover: true, focus: false, touch: false }`, so a
     // keyboard user tabbing onto a tooltipped control never opened it, and
@@ -239,11 +242,13 @@ export const theme = createTheme({
     Modal: {
       defaultProps: {
         closeButtonProps: { 'aria-label': 'Close' },
+        scrollAreaComponent: DialogLists,
       },
     },
     Drawer: {
       defaultProps: {
         closeButtonProps: { 'aria-label': 'Close' },
+        scrollAreaComponent: DialogLists,
       },
     },
     // The clear button of every `clearable` field. Mantine sizes it from
