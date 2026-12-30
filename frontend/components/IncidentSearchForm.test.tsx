@@ -260,7 +260,7 @@ describe('IncidentSearchForm', () => {
       fireEvent.click(more);
       expect(await screen.findByText("Couldn't find that custom line")).toBeInTheDocument();
       // The button that had the focus has gone.
-      expect(screen.getByRole('group', { name: 'Results' })).toHaveFocus();
+      await waitFor(() => expect(screen.getByRole('group', { name: 'Results' })).toHaveFocus());
       expect(screen.queryByText(/Incidents on your custom line/)).not.toBeInTheDocument();
     });
 
@@ -404,7 +404,7 @@ describe('IncidentSearchForm', () => {
 
       fireEvent.click(again);
       expect(await screen.findByText('Signal failure at Woking')).toBeInTheDocument();
-      expect(screen.getByRole('group', { name: 'Results' })).toHaveFocus();
+      await waitFor(() => expect(screen.getByRole('group', { name: 'Results' })).toHaveFocus());
     });
 
     it("don't take the focus from a visitor who has moved on from a retry", async () => {
@@ -437,7 +437,7 @@ describe('IncidentSearchForm', () => {
       // Those with no known cause were never counted.
       expect(await screen.findByText('3 incidents match. Others may have no known cause.', status)).toBeInTheDocument();
       expect(screen.getByText('1 more incident loaded.')).toBeInTheDocument();
-      expect(screen.getByText(/^You've reached the end/).closest('[role=status]')).toHaveFocus();
+      await waitFor(() => expect(screen.getByText(/^You've reached the end/).closest('[role=status]')).toHaveFocus());
     });
 
     it('say so when a search stopped before the end of the archive', async () => {
