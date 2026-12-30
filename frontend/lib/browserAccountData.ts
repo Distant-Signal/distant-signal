@@ -1,5 +1,7 @@
 import { ANTHROPIC_API_KEY_STORAGE_KEY } from './anthropicKey';
 import { MCP_OAUTH_STORAGE_KEYS } from './mcpOAuthProvider';
+import { forgetSkip } from './keptSkip';
+import { forgetRegularJourneyDraft } from './regularJourneys';
 import { clearSecretStorage } from './secretStorage';
 import { keepStoredDeletesOf } from './storedDeletes';
 
@@ -22,10 +24,14 @@ export const BROWSER_ACCOUNT_KEYS: readonly string[] = [...MCP_OAUTH_STORAGE_KEY
  * `ds-mcp-oauth:*` key a newer provider version may have written. Never
  * throws: storage may be blocked (private mode, disabled site data), in
  * which case nothing was stored. Also drops the deletes waiting to be sent
- * again (`lib/storedDeletes.ts`). */
-export function clearBrowserAccountData(): void {
+ * again (`lib/storedDeletes.ts`) and a skip kept across a refresh
+ * (`lib/keptSkip.ts`), and the draft of a regular journey, unless `keepDraft`:
+ * making one needs no account, so a page loading logged out leaves it. */
+export function clearBrowserAccountData({ keepDraft = false }: { keepDraft?: boolean } = {}): void {
   clearSecretStorage();
   keepStoredDeletesOf(null);
+  forgetSkip();
+  if (!keepDraft) forgetRegularJourneyDraft();
 }
 
 /** How long logging out waits for the server to forget this device. */

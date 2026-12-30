@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, Button, Checkbox, Group, Modal, NativeSelect, Stack, Text } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
@@ -8,6 +8,7 @@ import { useNeedsLogin } from './useNeedsLogin';
 import { LoginControl } from './LoginControl';
 import { formatDate } from '@/lib/dateFormat';
 import { describeFailure, failureFromResponse } from '@/lib/failure';
+import { forgetSkip, keepSkip, takeSkip, type Skip } from '@/lib/keptSkip';
 import type { SkipTemplateDateRequest, SkipTemplateDateResponse } from '@/lib/types';
 
 /** The skipped regular journeys' references: their `r_` ids, or the numeric
@@ -35,6 +36,7 @@ export function SkipNextButton({
   paired = false,
   label = 'Skip next',
   afterSkipHref,
+  keepUndo = false,
 }: {
   templateId: string;
   /** The London date to skip (`YYYY-MM-DD`). */
@@ -47,13 +49,19 @@ export function SkipNextButton({
   label?: string;
   /** Where to go once skipped, instead of staying (and offering "Undo"). */
   afterSkipHref?: string | undefined;
+  /** Bring "Undo" back when the refresh fails and the page loads again
+   * (`lib/keptSkip.ts`). Only for a button that stays the same regular
+   * journey's: "Skip" on a journey is gone with the journey it skips, and
+   * the next journey's button must not say this one was skipped. */
+  keepUndo?: boolean;
 }) {
   const router = useRouter();
   const [opened, { open, close }] = useDisclosure(false);
   const [withReturn, setWithReturn] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [skipped, setSkipped] = useState<{ dates: string[]; templateIds: string[] } | null>(null);
+  const [skipped, setSkipped] = useState<Skip | null>(null);
+  const [refreshing, startRefresh] = useTransition();
   const [undoError, setUndoError] = useState<string | null>(null);
   const [count, setCount] = useState(1);
   const needsLoginState = useNeedsLogin();
@@ -63,6 +71,15 @@ export function SkipNextButton({
   const lastLabel = formatDate(`${chosen[chosen.length - 1]}T12:00:00Z`);
   const title = chosen.length === 1 ? `Skip ${dateLabel}?` : `Skip ${chosen.length} dates?`;
   const confirmLabel = chosen.length === 1 ? `Skip ${dateLabel}` : `Skip ${chosen.length} dates`;
+
+  // A refresh that fails loads the whole page again instead of ending
+  // (`lib/keptSkip.ts`): the skip is still kept when this mounts then.
+  useEffect(() => {
+    if (!keepUndo || refreshing) return;
+    const kept = takeSkip(templateId);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the browser's storage can only be read once mounted
+    if (kept) setSkipped(kept);
+  }, [keepUndo, refreshing, templateId]);
 
   function handleOpen() {
     setError(null);
@@ -101,8 +118,10 @@ export function SkipNextButton({
       }
       // The opaque ids, or the numeric ones from an api that returns none.
       const refs = templateRefs(result.templatePublicIds, result.templateIds);
-      setSkipped({ dates: result.serviceDates, templateIds: refs });
-      router.refresh();
+      const made = { dates: result.serviceDates, templateIds: refs };
+      setSkipped(made);
+      if (keepUndo) keepSkip(templateId, made);
+      startRefresh(() => router.refresh());
     } catch {
       setError(describeFailure('skip', 'this journey'));
       setBusy(false);
@@ -124,6 +143,7 @@ export function SkipNextButton({
         setUndoError(describeFailure('undo', 'the skip', failed.status));
       } else {
         setSkipped(null);
+        if (keepUndo) forgetSkip();
         router.refresh();
       }
     } catch {

@@ -255,28 +255,41 @@ export interface RegularJourneyDraft {
   usualSummary: string | null;
 }
 
-const DRAFT_KEY = 'ds:regular-journey-draft';
+export const REGULAR_JOURNEY_DRAFT_KEY = 'ds:regular-journey-draft';
+
+/** The form opens at once. An older draft was left by a page that never did,
+ * and whoever has the tab now isn't expecting it. */
+const DRAFT_FOR_MS = 5 * 60_000;
 
 export function saveRegularJourneyDraft(draft: RegularJourneyDraft): boolean {
   try {
-    window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    window.sessionStorage.setItem(REGULAR_JOURNEY_DRAFT_KEY, JSON.stringify({ ...draft, at: Date.now() }));
     return true;
   } catch {
     return false;
   }
 }
 
-/** The draft, once: reading it removes it. `null` when there is none or
- * storage is unavailable. */
+/** The draft, once: reading it removes it. `null` when there is none, it
+ * is too old or storage is unavailable. */
 export function takeRegularJourneyDraft(): RegularJourneyDraft | null {
   try {
-    const raw = window.sessionStorage.getItem(DRAFT_KEY);
+    const raw = window.sessionStorage.getItem(REGULAR_JOURNEY_DRAFT_KEY);
     if (raw === null) return null;
-    window.sessionStorage.removeItem(DRAFT_KEY);
-    const draft = JSON.parse(raw) as RegularJourneyDraft;
+    window.sessionStorage.removeItem(REGULAR_JOURNEY_DRAFT_KEY);
+    const { at, ...draft } = JSON.parse(raw) as RegularJourneyDraft & { at: number };
+    if (!(Date.now() - at < DRAFT_FOR_MS)) return null;
     return typeof draft.originCrs === 'string' && Array.isArray(draft.usualItinerary.legs) ? draft : null;
   } catch {
     return null;
+  }
+}
+
+export function forgetRegularJourneyDraft(): void {
+  try {
+    window.sessionStorage.removeItem(REGULAR_JOURNEY_DRAFT_KEY);
+  } catch {
+    // Storage blocked: there is no draft.
   }
 }
 

@@ -180,6 +180,7 @@ function TemplateActions({ template, paired }: { template: JourneyTemplateListIt
             date={template.nextDate}
             dates={dueDates(template.upcomingDates)}
             paired={paired}
+            keepUndo
           />
         )}
         {template.active && <PauseUntilButton templateId={ref} pausedUntil={template.pausedUntil} paired={paired} />}

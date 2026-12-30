@@ -4,12 +4,11 @@ import { useEffect, useState } from 'react';
 import { Alert, Text } from '@mantine/core';
 import { TextLink } from './TextLink';
 import { formatDateTime } from '@/lib/dateFormat';
+import { CONNECTED_APP_NOTICE_PREFIX } from '@/lib/dismissedNotices';
 import type { ConnectedAppGrant } from '@/lib/types';
 
-const STORAGE_PREFIX = 'connected-app-notice-dismissed:';
-
 function storageKey(notice: ConnectedAppGrant): string {
-  return `${STORAGE_PREFIX}${notice.client}:${notice.createdAt}`;
+  return `${CONNECTED_APP_NOTICE_PREFIX}${notice.client}:${notice.createdAt}`;
 }
 
 /** The banner every page shows for 7 days after an app is connected

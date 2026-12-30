@@ -139,6 +139,19 @@ describe('draft legal pages', () => {
     expect(screen.queryByText(/We do not use analytics/)).toBeNull();
   });
 
+  it('lists what the regular journeys and dismissed notices keep in the browser (DS-1391, DS-1392)', () => {
+    vi.mocked(legal.legalPagesMode).mockReturnValue('published');
+    renderWithMantine(CookiesPage());
+    for (const name of [
+      'ds:regular-journey-draft',
+      'ds:kept-skip',
+      'connected-app-notice-dismissed:*',
+      'personal-token-notice-dismissed:*',
+    ]) {
+      expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument();
+    }
+  });
+
   it('discloses the feature counts and the opt-in usage counts, and keeps server logs 31 days (DS-190)', () => {
     vi.mocked(legal.legalPagesMode).mockReturnValue('published');
     renderWithMantine(PrivacyPage());

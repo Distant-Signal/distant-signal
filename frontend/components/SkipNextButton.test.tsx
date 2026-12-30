@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { testTemplateId } from '@/test/apiDefaults';
 import { renderWithMantine } from '@/test/render';
+import { KEPT_SKIP_KEY, keepSkip } from '@/lib/keptSkip';
 import { SkipNextButton } from './SkipNextButton';
 
 const pushMock = vi.fn();
@@ -30,6 +31,7 @@ describe('SkipNextButton', () => {
     vi.stubGlobal('fetch', vi.fn());
     pushMock.mockClear();
     refreshMock.mockClear();
+    window.sessionStorage.clear();
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -91,6 +93,71 @@ describe('SkipNextButton', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Skip 10 Nov 2026' }));
     expect(await screen.findByText('That journey has already started.')).toBeInTheDocument();
     expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps "Undo" when the refresh fails and the page loads again', async () => {
+    // As the skip left it, the refresh never having finished.
+    keepSkip(testTemplateId(5), { dates: ['2026-11-10'], templateIds: [testTemplateId(5), testTemplateId(6)] });
+    renderWithMantine(
+      <>
+        <SkipNextButton keepUndo templateId={testTemplateId(7)} date="2026-11-10" />
+        <SkipNextButton keepUndo templateId={testTemplateId(5)} date="2026-11-11" paired />
+      </>,
+    );
+    expect(await screen.findByText('Skipped 10 Nov 2026.')).toBeInTheDocument();
+    // The other regular journey's button is as it was.
+    expect(screen.getByRole('button', { name: 'Skip next' })).toBeInTheDocument();
+
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Skip next' })).toHaveLength(2));
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      `/api/JourneyTemplates/${testTemplateId(5)}/skip/2026-11-10`,
+      `/api/JourneyTemplates/${testTemplateId(6)}/skip/2026-11-10`,
+    ]);
+  });
+
+  it('keeps nothing once the page has refreshed, and shows nothing old', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(skipped([5]));
+    const { unmount } = renderWithMantine(<SkipNextButton keepUndo templateId={testTemplateId(5)} date="2026-11-10" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Skip next' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip 10 Nov 2026' }));
+    expect(await screen.findByText('Skipped 10 Nov 2026.')).toBeInTheDocument();
+    await waitFor(() => expect(window.sessionStorage.getItem(KEPT_SKIP_KEY)).toBeNull());
+    unmount();
+
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() - 6 * 60_000);
+    keepSkip(testTemplateId(5), { dates: ['2026-11-10'], templateIds: [testTemplateId(5)] });
+    now.mockRestore();
+    renderWithMantine(<SkipNextButton keepUndo templateId={testTemplateId(5)} date="2026-11-11" />);
+    expect(screen.getByRole('button', { name: 'Skip next' })).toBeInTheDocument();
+    expect(screen.queryByText('Skipped 10 Nov 2026.')).toBeNull();
+  });
+
+  it('neither leaves nor takes a kept skip without keepUndo', async () => {
+    // Home's "Skip" on a journey: tonight's button is not the skipped one's.
+    keepSkip(testTemplateId(5), { dates: ['2026-11-10'], templateIds: [testTemplateId(5)] });
+    const kept = window.sessionStorage.getItem(KEPT_SKIP_KEY);
+    const { unmount } = renderWithMantine(
+      <SkipNextButton templateId={testTemplateId(5)} date="2026-11-11" label="Skip" />,
+    );
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument();
+    expect(window.sessionStorage.getItem(KEPT_SKIP_KEY)).toBe(kept);
+    unmount();
+
+    window.sessionStorage.clear();
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    try {
+      vi.mocked(fetch).mockResolvedValueOnce(skipped([5], ['2026-11-11']));
+      renderWithMantine(<SkipNextButton templateId={testTemplateId(5)} date="2026-11-11" label="Skip" />);
+      fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Skip 11 Nov 2026' }));
+      expect(await screen.findByText('Skipped 11 Nov 2026.')).toBeInTheDocument();
+      expect(setItem.mock.calls.filter(([key]) => key === KEPT_SKIP_KEY)).toEqual([]);
+    } finally {
+      setItem.mockRestore();
+    }
   });
 
   it('goes to afterSkipHref once skipped', async () => {
