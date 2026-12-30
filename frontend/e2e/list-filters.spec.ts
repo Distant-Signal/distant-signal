@@ -364,6 +364,34 @@ for (const [layout, viewport] of [
   }
 }
 
+for (const [layout, viewport] of [
+  ['on a phone', PHONE],
+  ['on a wide screen', { width: 1366, height: 768 }],
+] as const) {
+  test(`${layout}, Escape before a calendar has the focus closes the calendar, not the panel`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/incidents?period=custom');
+    await page.getByRole('button', { name: 'Filters' }).click();
+    const panel = page.getByRole('dialog', { name: 'Filters' });
+    const field = panel.getByRole('button', { name: 'To', exact: true });
+    await expect(field).toBeVisible();
+    // From inside the page: the calendar takes the focus sooner than a test can press a key.
+    await field.evaluate((button) => {
+      new MutationObserver((_, observer) => {
+        if (!document.querySelector('[data-dates-dropdown]')) return;
+        observer.disconnect();
+        button.dataset.pressed = String(document.activeElement === button);
+        button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await field.click();
+    await expect(field).toHaveAttribute('data-pressed', 'true');
+    await expect(panel.locator('[data-dates-dropdown]')).toHaveCount(0);
+    await expect(field).toBeFocused();
+    await expect(panel).toBeVisible();
+  });
+}
+
 test('Escape on a button inside a field closes the panel', async ({ page }) => {
   await page.goto(`/trains?station=${REAL_STATION_CRS}&time=09:00`);
   const trigger = page.getByRole('button', { name: 'Filters' });

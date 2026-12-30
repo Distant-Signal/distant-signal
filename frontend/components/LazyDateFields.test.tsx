@@ -63,4 +63,26 @@ describe('LazyDateFields', () => {
     fireEvent.keyDown(field, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ['date picker', <DatePickerInput key="date" label="Date" />],
+    ['date and time picker', <DateTimePicker key="time" label="Date" />],
+  ])('closes only the calendar of a %s that has yet to take the focus', async (_, picker) => {
+    const onClose = vi.fn();
+    renderWithMantine(
+      <Modal opened onClose={onClose} title="Add a date">
+        {picker}
+      </Modal>,
+    );
+    const field = await screen.findByRole('button', { name: 'Date' }, LOAD);
+    fireEvent.click(field);
+    expect(document.querySelector('[data-dates-dropdown]')).toBeInTheDocument();
+
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(document.querySelector('[data-dates-dropdown]')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

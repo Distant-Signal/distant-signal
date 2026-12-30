@@ -1,6 +1,14 @@
 'use client';
 
-import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useState,
+  type ComponentType,
+  type KeyboardEvent,
+  type KeyboardEventHandler,
+  type ReactNode,
+} from 'react';
 import { TextInput, useProps } from '@mantine/core';
 import type { DateInputProps, DatePickerInputProps, DatePickerType, DateTimePickerProps } from '@mantine/dates';
 
@@ -61,48 +69,83 @@ function FieldPlaceholder({ label, description, placeholder, required, withAster
   );
 }
 
+type CalendarPopover = DateInputProps['popoverProps'];
+
+/** Whether a field's calendar is open, and the popover settings that report
+ * it. `popoverProps` are the field's own with the theme's (`lib/listTheme.ts`),
+ * which ones passed on their own would replace. */
+function useCalendarOpen(popoverProps: CalendarPopover) {
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  return {
+    calendarOpen,
+    popoverProps: {
+      ...popoverProps,
+      onOpen: () => {
+        setCalendarOpen(true);
+        popoverProps?.onOpen?.();
+      },
+      onClose: () => {
+        setCalendarOpen(false);
+        popoverProps?.onClose?.();
+      },
+    },
+  };
+}
+
 /** Focus stays in this field while its calendar is open, and a dialog closes
  * on any Escape whose target isn't marked as handling it itself. Mantine
  * marks its option lists and the pickers' calendars, not this field, so
  * Escape on an open calendar closed the whole dialog. */
 export function DateInput(props: DateInputProps) {
-  // With the theme's own settings (`lib/listTheme.ts`), which a
-  // `popoverProps` passed on its own would replace.
-  const { popoverProps } = useProps('DateInput', null, props);
-  const [calendarOpen, setCalendarOpen] = useState(false);
+  const { calendarOpen, popoverProps } = useCalendarOpen(useProps('DateInput', null, props).popoverProps);
   return (
     <Suspense fallback={<FieldPlaceholder {...props} />}>
       <LazyDateInput
         {...(props as AnyProps)}
         data-mantine-stop-propagation={calendarOpen || undefined}
-        popoverProps={{
-          ...popoverProps,
-          onOpen: () => {
-            setCalendarOpen(true);
-            popoverProps?.onOpen?.();
-          },
-          onClose: () => {
-            setCalendarOpen(false);
-            popoverProps?.onClose?.();
-          },
-        }}
+        popoverProps={popoverProps}
       />
     </Suspense>
   );
 }
 
+/** A picker is a button, and its calendar takes the focus just after it opens.
+ * An Escape before then goes to the button, where it closed the dialog around
+ * it and not the calendar. */
+function usePickerEscape(
+  popoverProps: CalendarPopover,
+  onKeyDown: KeyboardEventHandler<HTMLButtonElement> | undefined,
+) {
+  const { calendarOpen, ...calendar } = useCalendarOpen(popoverProps);
+  return {
+    ...calendar,
+    'data-mantine-stop-propagation': calendarOpen || undefined,
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+      onKeyDown?.(event);
+      if (event.key !== 'Escape' || !calendarOpen) return;
+      const button = event.currentTarget;
+      // A picker has no other way to be closed from outside: its button toggles.
+      button.click();
+      // After the closing calendar's own move of the focus.
+      window.setTimeout(() => button.focus({ preventScroll: true }), 0);
+    },
+  };
+}
+
 export function DatePickerInput<Type extends DatePickerType = 'default'>(props: DatePickerInputProps<Type>) {
+  const escape = usePickerEscape(useProps('DatePickerInput', null, props).popoverProps, props.onKeyDown);
   return (
     <Suspense fallback={<FieldPlaceholder {...props} />}>
-      <LazyDatePickerInput {...(props as AnyProps)} />
+      <LazyDatePickerInput {...(props as AnyProps)} {...escape} />
     </Suspense>
   );
 }
 
 export function DateTimePicker(props: DateTimePickerProps) {
+  const escape = usePickerEscape(useProps('DateTimePicker', null, props).popoverProps, props.onKeyDown);
   return (
     <Suspense fallback={<FieldPlaceholder {...props} />}>
-      <LazyDateTimePicker {...(props as AnyProps)} />
+      <LazyDateTimePicker {...(props as AnyProps)} {...escape} />
     </Suspense>
   );
 }
