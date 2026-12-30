@@ -88,6 +88,15 @@ async function read<T>(page: Page, path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** Opens "Track this journey again" planned for tomorrow. Before the train's
+ * time it would plan today, which the seed has no trains on. */
+async function trackAgainTomorrow(page: Page) {
+  await page.route('**/api/Journeys/*/repeat', (route) =>
+    route.continue({ url: `${route.request().url()}?date=${londonTomorrow()}` }),
+  );
+  await chooseJourneyAction(page, 'Track this journey again');
+}
+
 const trainsOf = (journey: JourneyDetail) => journey.legs.map((leg) => leg.trackedTrainState?.trainUid);
 
 test.describe('a save sent again after its answer was lost', () => {
@@ -278,7 +287,7 @@ test.describe('a save sent again after its answer was lost', () => {
       page.on('response', async (response) => {
         if (response.request().method() === 'POST' && response.ok()) saved.push(await response.json());
       });
-      await chooseJourneyAction(page, 'Track this journey again');
+      await trackAgainTomorrow(page);
       await pressTwice(/^Track this journey, the 09:00 /);
       await expect(page).toHaveURL((url) => url.pathname.startsWith('/journeys/j_') && !url.pathname.endsWith(id));
       made.push(`/Journeys/${new URL(page.url()).pathname.split('/').pop()}`);
@@ -370,7 +379,7 @@ test.describe('a save sent again after its answer was lost', () => {
       expect(trainsOf(await read<JourneyDetail>(page, `/Journeys/${id}`))).toEqual(['E2EMJ2']);
 
       const saves = await loseFirstAnswer(page, /\/Journeys\/itinerary$/);
-      await chooseJourneyAction(page, 'Track this journey again');
+      await trackAgainTomorrow(page);
       const again = page.getByRole('dialog', { name: 'Track this journey again' });
       await expect(again.getByText('The same trains as before.')).toBeVisible();
       await saveTwice(page, /^Track this journey, the 09:30 /, saves);
@@ -388,7 +397,7 @@ test.describe('a save sent again after its answer was lost', () => {
     try {
       await page.goto(`/journeys/${id}`);
       const saves = await loseFirstAnswer(page, /\/Journeys\/itinerary$/);
-      await chooseJourneyAction(page, 'Track this journey again');
+      await trackAgainTomorrow(page);
       const track = page.getByRole('button', { name: /^Track this journey, the 09:00 / });
       await track.click();
       await expect(page.getByText("Couldn't track this journey. Try again.")).toBeVisible();
