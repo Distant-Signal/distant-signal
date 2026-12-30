@@ -315,6 +315,14 @@ html:root[data-mantine-color-scheme='light'] {
   --ds-filled-red-fill-hover: #ad2424;
   --ds-filled-red-text: var(--mantine-color-white);
 
+  /* The log-in page's "Continue with ..." buttons: the light colours Google's
+     sign-in branding rules set for a button of one's own, 16.5:1. The hover
+     fill is ours, 14.8:1. */
+  --ds-provider-button-fill: #ffffff;
+  --ds-provider-button-fill-hover: #f2f2f2;
+  --ds-provider-button-border: #747775;
+  --ds-provider-button-text: #1f1f1f;
+
   /* A destructive `Menu.Item` (`TrackedTrainRowMenu`'s "Stop tracking").
      `Menu.Item color="red"` paints red 6 in BOTH schemes (MenuItem.mjs
      hardcodes `--mantine-color-<c>-6` for a bare theme colour): 3.28:1 on
@@ -412,6 +420,12 @@ html:root[data-mantine-color-scheme='dark'] {
   --ds-filled-red-fill: var(--mantine-color-red-9);
   --ds-filled-red-fill-hover: #ad2424;
   --ds-filled-red-text: var(--mantine-color-white);
+  /* The "Continue with ..." buttons: Google's dark colours, 14.4:1, and
+     12.0:1 on our hover fill. */
+  --ds-provider-button-fill: #131314;
+  --ds-provider-button-fill-hover: #242426;
+  --ds-provider-button-border: #8e918f;
+  --ds-provider-button-text: #e3e3e3;
   /* The destructive menu item on the #2e2e2e dark dropdown: red 3, 7.38:1
      at rest and 5.70:1 on its hover tint (red 4 would be 4.74:1 there). */
   --ds-menu-danger-text: var(--mantine-color-red-3);

@@ -144,9 +144,7 @@ describe('planWithoutLimitHref', () => {
 describe('a limit on changes', () => {
   atHalfPastEight();
   it('is in why the quickest way was picked, and only that', () => {
-    const best = (changeLimit?: number | null) =>
-      repeatReasonText({ reason: 'best', ...(changeLimit === undefined ? {} : { changeLimit }) });
-    expect(best()).toBe('The quickest way from your time.');
+    const best = (changeLimit: number | null) => repeatReasonText({ reason: 'best', changeLimit });
     expect(best(null)).toBe('The quickest way from your time.');
     expect(best(0)).toBe('The quickest way from your time with no train changes.');
     expect(best(2)).toBe('The quickest way from your time with at most 2 train changes.');
@@ -154,9 +152,9 @@ describe('a limit on changes', () => {
   });
 
   it('is why nothing is offered', () => {
-    const text = (changeLimit: number | undefined, date = '2026-11-10') =>
-      noServiceText({ date, time: '07:50', ...(changeLimit === undefined ? {} : { changeLimit }) });
-    expect(text(undefined)).toBe("There's no way to make this journey that day. Try another date or time.");
+    const text = (changeLimit: number | null, date = '2026-11-10') =>
+      noServiceText({ date, time: '07:50', changeLimit });
+    expect(text(null)).toBe("There's no way to make this journey that day. Try another date or time.");
     expect(text(0)).toBe(
       'Every route found for this time needs a train change, and we only look for ones without on this journey. Try an earlier time or another date.',
     );
@@ -170,7 +168,7 @@ describe('a limit on changes', () => {
     expect(text(1, '2026-11-09')).toBe(
       'Every route you can still catch needs more than 1 train change, the most we look for on this journey. Try another date.',
     );
-    expect(text(undefined, '2026-11-09')).toBe(text(undefined));
+    expect(text(null, '2026-11-09')).toBe(text(null));
   });
 
   it('is in what is said over the ways that leave later', () => {
@@ -270,6 +268,7 @@ describe('pendingText', () => {
       time: '23:30',
       alternatives: [{} as never],
       missing: undefined,
+      changeLimit: null,
     } as const;
     expect(pendingText(missing, true)).toBe("We don't have all of that day's timetable. Try another date.");
     expect(laterOptionsText({ ...older, alternatives: [...older.alternatives] }, true)).toMatch(
@@ -279,7 +278,10 @@ describe('pendingText', () => {
 
   it('says it over the ways that leave later too, without the advice', () => {
     const later = (missing: MissingTimetable[]) =>
-      laterOptionsText({ status: 'pending', time: '23:30', alternatives: [{} as never], missing }, true);
+      laterOptionsText(
+        { status: 'pending', time: '23:30', alternatives: [{} as never], missing, changeLimit: null },
+        true,
+      );
     const rest = 'We found nothing suitable that leaves soon enough after 23:30. This leaves later.';
     expect(later([tfl('ended')])).toBe(`Our TfL timetable has ended, and we don't have the next one yet. ${rest}`);
     expect(later([])).toBe(`We don't have all of that day's timetable. ${rest}`);

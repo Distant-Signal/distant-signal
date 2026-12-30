@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { renderWithMantine } from '@/test/render';
 import AccountPage, { generateMetadata } from './page';
@@ -66,9 +66,37 @@ describe('AccountPage, logged out', () => {
     ],
     [NO_QUERY, '/api/auth/login?return_to=%2Faccount'],
     [query({ return_to: '//evil.example' }), '/api/auth/login?return_to=%2Faccount'],
-  ])('goes on to the login service with the page to come back to (%#)', async (props, href) => {
+  ])('has a button for each way of logging in, with the page to come back to (%#)', async (props, href) => {
     renderWithMantine(await AccountPage(props));
-    expect(screen.getByRole('link', { name: 'Continue to log in' })).toHaveAttribute('href', href);
+    for (const [name, option] of [
+      ['Continue with Discord', 'discord'],
+      ['Continue with Google', 'google'],
+      ['Continue with Microsoft', 'microsoft'],
+      ['Staff sign-in', 'staff'],
+    ] as const) {
+      expect(screen.getByRole('link', { name })).toHaveAttribute('href', `${href}&with=${option}`);
+    }
+  });
+
+  it('says which one this browser used last, when it knows', async () => {
+    localStorage.setItem('ds-last-login-option', 'discord');
+    renderWithMantine(await AccountPage(NO_QUERY));
+    expect(
+      screen.getByText(/^You pressed "Continue with Discord" last time\. A different one starts a separate account/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Use the same one each time/)).toBeNull();
+    localStorage.clear();
+  });
+
+  it('never remembers Staff sign-in, and forgets the one before it', async () => {
+    localStorage.setItem('ds-last-login-option', 'discord');
+    sessionStorage.setItem('ds-pressed-login-option', 'google');
+    renderWithMantine(await AccountPage(NO_QUERY));
+    const staff = screen.getByRole('link', { name: 'Staff sign-in' });
+    staff.addEventListener('click', (event) => event.preventDefault());
+    fireEvent.click(staff);
+    expect(localStorage.getItem('ds-last-login-option')).toBeNull();
+    expect(sessionStorage.getItem('ds-pressed-login-option')).toBeNull();
   });
 
   it('says once that a login failed, as an alert, and takes that out of the address', async () => {
@@ -111,7 +139,7 @@ describe('AccountPage, when the session check fails', () => {
       '/account?return_to=%2Fgroups%3Fx%3D1',
     );
     expect(redirect).not.toHaveBeenCalled();
-    expect(screen.queryByRole('link', { name: 'Continue to log in' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Continue with/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete my account' })).toBeNull();
   });
 

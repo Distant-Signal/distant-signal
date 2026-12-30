@@ -117,6 +117,8 @@ describe('JourneyDetailView track again and move', () => {
       alternatives: [],
       via: [],
       missing: [],
+      changeLimit: null,
+      search: null,
     };
     const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       if (String(input).endsWith('/move')) throw new TypeError('Failed to fetch');
@@ -204,6 +206,8 @@ describe('JourneyDetailView track again and move', () => {
       alternatives: [option('W00002', '10', '12')],
       via: [],
       missing: [],
+      changeLimit: null,
+      search: null,
     };
     let moves = 0;
     vi.stubGlobal(

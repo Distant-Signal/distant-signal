@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
+import { LAST_LOGIN_OPTION_KEY } from '@/lib/lastLoginOption';
 import { DeleteAccountButton, DELETE_ACCOUNT_CONFIRMATION } from './DeleteAccountButton';
 
 const pushMock = vi.fn();
@@ -63,12 +64,14 @@ describe('DeleteAccountButton', () => {
     sessionStorage.setItem('ds-anthropic-api-key', 'sk-test');
     sessionStorage.setItem('ds-mcp-oauth:tokens', '{}');
     localStorage.setItem('ds-color-scheme', 'dark');
+    localStorage.setItem('ds-last-login-option', 'discord');
 
     renderWithMantine(<DeleteAccountButton />);
     await openAndType(DELETE_ACCOUNT_CONFIRMATION);
     fireEvent.click(confirmButton());
 
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/account/deleted'));
+    expect(localStorage.getItem('ds-last-login-option')).toBeNull();
     expect(fetch).toHaveBeenCalledWith('/api/account', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
@@ -135,6 +138,25 @@ describe('DeleteAccountButton', () => {
       'href',
       '/api/auth/login?reauth=1&return_to=%2Faccount%3Fx%3D1',
     );
+  });
+
+  // The api takes both, but this is a check of who someone is, not a choice of
+  // how to log in, and a remembered option may not be this account's.
+  it('never names a log-in option when it asks for a new login, even one this browser remembers', async () => {
+    window.localStorage.setItem(LAST_LOGIN_OPTION_KEY, 'discord');
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(JSON.stringify({ error: 'recent_login_required', message: 'x' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    renderWithMantine(<DeleteAccountButton />);
+    await openAndType(DELETE_ACCOUNT_CONFIRMATION);
+    fireEvent.click(confirmButton());
+    const link = await screen.findByRole('link', { name: "Confirm it's you" });
+    const query = new URL(link.getAttribute('href') ?? '', 'http://site.invalid').searchParams;
+    expect(query.get('reauth')).toBe('1');
+    expect(query.has('with')).toBe(false);
   });
 
   it('treats any other 403 as an ordinary failure', async () => {

@@ -14,7 +14,7 @@ import type { SessionInfo } from '@/lib/types';
  * server-side decision, so it stays here.
  *
  * Logged out: a plain nav link to the page that explains logging in
- * (`LogInPrompt`), whose button starts it; no client JS required.
+ * (`LogInPrompt`), whose buttons start it; no client JS required.
  *
  * Logged in: an avatar that opens `AccountMenu`. This used to render the
  * display name as visible text next to a full "Log out" `Button`, which

@@ -1,0 +1,73 @@
+/* The log-in page's "Continue with ..." buttons (`LogInPrompt`). One look for
+   the three companies, so none stands out: Google's rules fix these colours,
+   and Discord's and Microsoft's allow them. */
+
+.button {
+  color: var(--ds-provider-button-text);
+  background-color: var(--ds-provider-button-fill);
+  border-color: var(--ds-provider-button-border);
+}
+
+@media (hover: hover) {
+  .button:hover {
+    color: var(--ds-provider-button-text);
+    background-color: var(--ds-provider-button-fill-hover);
+  }
+}
+
+/* One width for every mark, so the words after them line up. */
+.mark {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: 21px;
+}
+
+/* The gradient and the outline of Google's "G" (`GoogleMark`), both from its
+   own button file. The outline is in px: the mark has one size. The box is
+   1px larger than the 20px letter all round, so that a box on half a pixel
+   doesn't shave the letter's edge. */
+.google {
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: -1px;
+  /* Forced colours would take the gradient away. */
+  forced-color-adjust: none;
+  background: conic-gradient(
+    from 45deg at 10.6819px 10.7927px,
+    rgb(255 70 65) 4.14555deg,
+    rgb(49 134 255) 39.154deg,
+    rgb(49 134 255) 72.0044deg,
+    rgb(0 165 183) 96.7463deg,
+    rgb(14 188 95) 120.897deg,
+    rgb(14 188 95) 154.722deg,
+    rgb(108 196 0) 179.136deg,
+    rgb(255 204 0) 203.588deg,
+    rgb(255 211 20) 226.915deg,
+    rgb(255 204 0) 251.688deg,
+    rgb(255 106 43) 273.129deg,
+    rgb(253 70 65) 289.305deg,
+    rgb(255 70 65) 359.593deg
+  );
+  clip-path: path(
+    'M20.3987 9.1814 H10.9849 V13.0445 H16.3598 C16.1286 14.294 15.4294 15.3596 14.3676 16.0712 C13.4746 16.6716 12.3266 17.0211 10.9849 17.0211 C8.3864 17.0211 6.1823 15.2666 5.3947 12.9004 C5.1952 12.2989 5.0853 11.6599 5.0853 10.9983 C5.0853 10.3367 5.1952 9.6966 5.3947 9.0962 C6.1823 6.7311 8.3864 4.9755 10.9849 4.9755 C12.4524 4.9755 13.767 5.4816 14.8039 6.4713 L17.6653 3.6057 C15.936 1.9908 13.6786 1 10.9849 1 C7.0832 1 3.705 3.2414 2.0618 6.5076 C1.383 7.8592 1 9.3834 1 10.9994 C1 12.6155 1.383 14.1396 2.0618 15.4913 C3.705 18.7597 7.0832 21 10.9849 21 C13.6797 21 15.9485 20.1137 17.6018 18.5861 C19.4887 16.8452 20.5732 14.2702 20.5732 11.2275 C20.5732 10.5182 20.5131 9.835 20.3987 9.1825 V9.1814 Z'
+  );
+}
+
+/* The advice above the buttons (`LogInPrompt`), as tall as its longest
+   wording from the start. That one lies invisibly under the shown one, so the
+   buttons stay where they are when the reminder appears. */
+.advice {
+  display: grid;
+}
+
+.advice > *,
+.advice::after {
+  grid-area: 1 / 1;
+}
+
+.advice::after {
+  content: attr(data-longest);
+  visibility: hidden;
+}

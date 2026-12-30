@@ -132,6 +132,8 @@ test.describe('track again and move', () => {
       alternatives: [way('05:40', '06:25'), way('06:10', '06:55')],
       via: [],
       missing: [],
+      changeLimit: null,
+      search: null,
     };
     try {
       await page.route('**/api/Journeys/*/repeat*', (route) => route.fulfill({ json: answer }));

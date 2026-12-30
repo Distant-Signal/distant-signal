@@ -65,6 +65,7 @@ function repeat(overrides: Partial<JourneyRepeat> = {}): JourneyRepeat {
     via: [],
     missing: [],
     changeLimit: null,
+    search: { origin: 'WOK', destination: 'WAT', planOptions: null },
     ...overrides,
   };
 }

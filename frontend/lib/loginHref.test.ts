@@ -13,6 +13,12 @@ describe('loginContinueHref', () => {
     expect(loginContinueHref('/journeys')).toBe(loginRedirectHref('/account?return_to=%2Fjourneys'));
   });
 
+  it('names the way of logging in, when one was chosen', () => {
+    expect(loginContinueHref('/journeys', 'discord')).toBe(
+      '/api/auth/login?return_to=%2Faccount%3Freturn_to%3D%252Fjourneys&with=discord',
+    );
+  });
+
   it('goes straight back to the log-in page when there is no other page to go to', () => {
     expect(loginContinueHref('/account')).toBe(loginRedirectHref('/account'));
   });
