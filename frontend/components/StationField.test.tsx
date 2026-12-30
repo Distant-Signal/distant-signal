@@ -345,8 +345,12 @@ describe('StationField', () => {
     renderWithMantine(<Harness search={async () => []} />);
     fireEvent.change(field(), { target: { value: 'zzz' } });
     const row = await screen.findByRole('option', { name: 'No matching stations' });
+    expect(screen.getByRole('status')).toHaveTextContent('No matching stations');
     fireEvent.click(row);
     expect(held()).toBe('zzz');
+
+    fireEvent.change(field(), { target: { value: '' } });
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 });
 

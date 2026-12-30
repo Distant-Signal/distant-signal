@@ -1,6 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { MantineProvider } from '@mantine/core';
+import { NO_MATCH_OPTION_VALUE, type AutocompleteOptionLike } from '@/lib/autocompleteNoMatch';
 import { theme } from '@/lib/theme';
 import { renderWithMantine } from '@/test/render';
 import { SuggestionAutocomplete } from './SuggestionAutocomplete';
@@ -8,14 +9,16 @@ import { SuggestionAutocomplete } from './SuggestionAutocomplete';
 const ROWS = [{ value: 'WOK', label: 'WOK' }];
 
 function setUp() {
-  const { rerender } = renderWithMantine(<SuggestionAutocomplete label="From" data={[]} />);
+  const { rerender } = renderWithMantine(
+    <SuggestionAutocomplete label="From" data={[]} announcement="Added Woking." />,
+  );
   const field = screen.getByRole('combobox', { name: 'From' });
   return {
     field,
-    rowsArrive: () =>
+    rowsArrive: (rows: AutocompleteOptionLike[] = ROWS) =>
       rerender(
         <MantineProvider theme={theme} env="test">
-          <SuggestionAutocomplete label="From" data={ROWS} />
+          <SuggestionAutocomplete label="From" data={rows} announcement="Added Woking." />
         </MantineProvider>,
       ),
   };
@@ -49,5 +52,15 @@ describe('SuggestionAutocomplete', () => {
     leave(field);
     rowsArrive();
     expect(field).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('says that nothing matched, then goes back to what else it had to say', () => {
+    const { field, rowsArrive } = setUp();
+    expect(screen.getByRole('status')).toHaveTextContent('Added Woking.');
+    fireEvent.focus(field);
+    rowsArrive([{ value: NO_MATCH_OPTION_VALUE, label: 'No matching stations', disabled: true }]);
+    expect(screen.getByRole('status')).toHaveTextContent('No matching stations');
+    rowsArrive([]);
+    expect(screen.getByRole('status')).toHaveTextContent('Added Woking.');
   });
 });

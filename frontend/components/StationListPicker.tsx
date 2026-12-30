@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { ActionIcon, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { ActionIcon, Group, Stack, Text } from '@mantine/core';
 import { useSuggestions } from '@/lib/useSuggestions';
 import { suggestionAutocompleteProps } from '@/lib/suggestionAutocomplete';
 import { codeStationLabel, isTiplocCode, normalizeLocationCode, parseGroupCode } from '@/lib/stationLabel';
@@ -186,6 +186,7 @@ export function StationListPicker({
         }
         placeholder={full ? 'List full' : 'Add a station'}
         value={query}
+        announcement={announcement}
         disabled={full}
         error={shownError}
         onChange={(value) => {
@@ -196,6 +197,7 @@ export function StationListPicker({
           }
           justPicked.current = null;
           setTypedError(null);
+          setAnnouncement('');
           setQuery(value);
         }}
         onOptionSubmit={(code) => {
@@ -284,9 +286,6 @@ export function StationListPicker({
           })}
         </Stack>
       )}
-      <VisuallyHidden role="status" aria-live="polite">
-        {announcement}
-      </VisuallyHidden>
     </Stack>
   );
 }

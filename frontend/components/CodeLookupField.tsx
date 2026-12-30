@@ -241,14 +241,6 @@ export function CodeLookupField({
     commitTyped();
   }
 
-  const name = fieldName ?? defaultFieldName(label, ariaLabel);
-  const announced =
-    announcement === null
-      ? ''
-      : announcement.kind === 'cleared'
-        ? `${name} cleared`
-        : `${name} set to ${labels.get(announcement.code) ?? announcement.code}`;
-
   const showNoMatch = selected === null && draft.trim().length > 0 && !loading && suggestions.length === 0;
   const options = suggestions.map((suggestion) => (
     <Combobox.Option key={suggestion.code} value={suggestion.code} className={OPTION_CLASS}>
@@ -258,6 +250,17 @@ export function CodeLookupField({
   // Open only with something in it: an empty list would read "expanded" to a
   // screen reader and take an Escape of its own to close.
   const listOpen = combobox.dropdownOpened && !disabled && !readOnly && (options.length > 0 || showNoMatch);
+  // The row that says so is a disabled one, which a screen reader never comes to.
+  const noMatchShown = listOpen && showNoMatch;
+
+  const name = fieldName ?? defaultFieldName(label, ariaLabel);
+  const announced = noMatchShown
+    ? noMatchMessage
+    : announcement === null
+      ? ''
+      : announcement.kind === 'cleared'
+        ? `${name} cleared`
+        : `${name} set to ${labels.get(announcement.code) ?? announcement.code}`;
 
   return (
     <Combobox
