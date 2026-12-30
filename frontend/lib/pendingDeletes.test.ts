@@ -327,7 +327,6 @@ describe('pendingDeletes', () => {
     it.each([
       ['shows again a journey the api kept, as it has another leg by now', 200, ['train:8']],
       ['leaves the journey hidden when it is gone', 404, ['train:7', 'journey:j_1', 'train:8']],
-      ["leaves it hidden when that can't be told", 503, ['train:7', 'journey:j_1', 'train:8']],
     ])('after stopping tracking, %s', async (_, status, hidden) => {
       const sent = answers();
       const onDeleted = vi.fn();
@@ -343,17 +342,54 @@ describe('pendingDeletes', () => {
       expect(onDeleted).toHaveBeenCalledOnce();
     });
 
-    it("doesn't wait long to hear whether a journey is gone", async () => {
-      const sent = answers();
+    describe("a train's own journey, when the api is slow to say whether it is gone", () => {
       const onDeleted = vi.fn();
-      scheduleDelete({ ...journey(7), kind: 'train', journeys: ['j_1'], onDeleted });
-      flushPendingDeletes();
-      await sent[0]?.answer(204);
-      await vi.advanceTimersByTimeAsync(1_999);
-      expect(onDeleted).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1);
-      expect(onDeleted).toHaveBeenCalledOnce();
-      expect(getPendingDeletes().hidden.has('journey:j_1')).toBe(true);
+      const hidden = () => [...getPendingDeletes().hidden];
+      /** Stops tracking, and answers that but not the question. */
+      async function stop() {
+        onDeleted.mockClear();
+        const sent = answers();
+        scheduleDelete({ ...journey(7), kind: 'train', journeys: ['j_1'], onDeleted });
+        flushPendingDeletes();
+        await sent[0]?.answer(204);
+        return sent;
+      }
+
+      it.each([
+        ['shows it and the train again if it is there after all', 200, [], 2],
+        ['leaves it hidden if it is gone', 404, ['train:7', 'journey:j_1'], 1],
+      ])('refreshes after two seconds, and %s', async (_, status, rows, refreshes) => {
+        const sent = await stop();
+        const loggedOut = vi.fn();
+        void settlePendingDeletes().then(loggedOut);
+        await vi.advanceTimersByTimeAsync(1_999);
+        expect(onDeleted).not.toHaveBeenCalled();
+        expect(loggedOut).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(onDeleted).toHaveBeenCalledOnce();
+        expect(loggedOut).toHaveBeenCalledOnce();
+        expect(hidden()).toEqual(['train:7', 'journey:j_1']);
+        await sent[1]?.answer(status);
+        expect(hidden()).toEqual(rows);
+        expect(onDeleted).toHaveBeenCalledTimes(refreshes);
+      });
+
+      it.each([
+        ['shows it again if it is there', 200, []],
+        ['leaves it hidden if it is gone', 404, ['train:7', 'journey:j_1']],
+        ['leaves it to the refresh if that fails too', 503, []],
+      ])('asks once more after a failure, and %s', async (_, status, rows) => {
+        const sent = await stop();
+        await sent[1]?.cut();
+        expect(hidden()).toEqual(['train:7', 'journey:j_1']);
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+        await sent[2]?.answer(status);
+        expect(hidden()).toEqual(rows);
+        expect(onDeleted).toHaveBeenCalledTimes(rows.length === 0 ? 2 : 1);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+      });
     });
 
     it('logging out waits for a delete already sent', async () => {

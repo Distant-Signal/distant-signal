@@ -294,9 +294,8 @@ async function attempt(item: Delivery, keepalive: boolean, storedAt: number | nu
     }
     // Still listed under its journey, and it can be tracked and stopped again.
     if (item.keepsId) showAgain([key]);
-    const kept = await stillThere(item.journeys);
-    if (kept.length > 0) showAgain([key, ...kept.map((journey) => deleteKey('journey', journey))]);
-    item.onDeleted?.(alreadyGone && kept.length === 0);
+    const kept = await showKept(item);
+    item.onDeleted?.(alreadyGone && !kept);
     return;
   }
   failures = [...failures.filter((f) => f.key !== key), { key, message }];
@@ -313,33 +312,43 @@ function showAgain(keys: readonly string[]): void {
   publish();
 }
 
-/** How long to wait to hear whether a journey is gone. */
-const STILL_THERE_TIMEOUT_MS = 2_000;
+/** How long the refresh and logging out wait to hear whether a train's own
+ * journeys are gone, and how long before asking again. */
+const STILL_THERE_WAIT_MS = 2_000;
 
-/** Which of a train's own journeys the api kept when it stopped tracking the
- * train: one that was given another leg since the page was made is no longer
- * the train's own, and keeps the train too. One that can't be read counts as
- * gone, as it nearly always is, and so does one that isn't answered in time:
- * the refresh and logging out wait for this. */
-async function stillThere(journeys: readonly string[]): Promise<string[]> {
-  if (journeys.length === 0) return [];
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeUp = new Promise<false>((resolve) => {
-    timer = setTimeout(() => resolve(false), STILL_THERE_TIMEOUT_MS);
-  });
-  const there = await Promise.all(
-    journeys.map((id) =>
-      Promise.race([
-        timeUp,
-        fetch(DELETES.journey.url(id)).then(
-          ({ ok }) => ok,
-          () => false,
-        ),
-      ]),
-    ),
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Shows again those of a train's own journeys that the api kept when it
+ * stopped tracking the train, and the train: one that was given another leg
+ * since the page was made is no longer the train's own, and keeps the train
+ * too. True if there was one. When it takes too long to tell, false for now,
+ * and `onDeleted` runs once more if one turns up later. */
+async function showKept({ key, journeys, onDeleted }: Delivery): Promise<boolean> {
+  if (journeys.length === 0) return false;
+  const kept = Promise.all(
+    journeys.map(async (id) => {
+      const there = await stillThere(id);
+      if (there) showAgain([key, deleteKey('journey', id)]);
+      return there;
+    }),
+  ).then((all) => all.includes(true));
+  const inTime = await Promise.race([kept, wait(STILL_THERE_WAIT_MS)]);
+  if (inTime === undefined) void kept.then((late) => late && onDeleted?.(false));
+  return inTime ?? false;
+}
+
+/** Asks twice if it has to. With no answer then either it counts as there:
+ * the refresh takes away one that is gone, but can't show one that is hidden. */
+async function stillThere(id: string, retry = true): Promise<boolean> {
+  const status = await fetch(DELETES.journey.url(id)).then(
+    (response) => response.status,
+    () => 0,
   );
-  clearTimeout(timer);
-  return journeys.filter((_, index) => there[index]);
+  // A 401 is a visitor who has logged out.
+  if (status === 404 || status === 401) return false;
+  if (status === 200 || !retry) return true;
+  await wait(STILL_THERE_WAIT_MS);
+  return stillThere(id, false);
 }
 
 const isStored = (key: string) => storedDeletes().some((entry) => deleteKey(entry.kind, entry.id) === key);
