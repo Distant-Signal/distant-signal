@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Stack, Text, type ComboboxProps } from '@mantine/core';
+import { Stack, Text } from '@mantine/core';
 import { AdvancedOptionsDisclosure, STOP_LIST_FIELDS } from './AdvancedOptionsDisclosure';
 import { StationField } from './StationField';
 import { StationListPicker } from './StationListPicker';
@@ -56,7 +56,6 @@ export function TrainsAdvancedOptions({
   scope,
   earlierScope,
   arrivals = false,
-  comboboxProps,
   leading,
 }: {
   filters: TrainStopFilters;
@@ -74,8 +73,6 @@ export function TrainsAdvancedOptions({
   earlierScope: string;
   /** The arrivals board: see above. */
   arrivals?: boolean | undefined;
-  /** Each picker's `comboboxProps` (see `StationListPicker`). */
-  comboboxProps?: ComboboxProps | undefined;
   /** The operator and times, before the first search: fields to put above
    * the station lists, how many are set or need fixing, and what they say. */
   leading?: { fields: ReactNode; count: number; problems: number; summary: string } | undefined;
@@ -99,7 +96,6 @@ export function TrainsAdvancedOptions({
           placeholder="e.g. Paddington or PAD"
           value={filters.startsAt[0] ?? ''}
           onChange={(value) => onChange({ ...filters, startsAt: value.trim() ? [value] : [] })}
-          comboboxProps={comboboxProps}
           error={errors.startsAt}
         />
         {(!arrivals || filters.previouslyCallsAt.length > 0) && (
@@ -119,7 +115,6 @@ export function TrainsAdvancedOptions({
             ordered
             allowStops
             allowGroups
-            comboboxProps={comboboxProps}
             error={errors.previouslyCallsAt}
             itemNoun="previous call"
           />
@@ -140,7 +135,6 @@ export function TrainsAdvancedOptions({
           ordered
           allowStops
           allowGroups
-          comboboxProps={comboboxProps}
           error={errors.previouslyStopsAt}
           itemNoun="previous stop"
         />
@@ -154,7 +148,6 @@ export function TrainsAdvancedOptions({
           placeholder="e.g. Paddington or PAD"
           value={filters.terminatesAt[0] ?? ''}
           onChange={(value) => onChange({ ...filters, terminatesAt: value.trim() ? [value] : [] })}
-          comboboxProps={comboboxProps}
           error={errors.terminatesAt}
         />
         <StationListPicker
@@ -169,7 +162,6 @@ export function TrainsAdvancedOptions({
           ordered
           allowStops
           allowGroups
-          comboboxProps={comboboxProps}
           error={errors.callsAt}
           itemNoun="call-at station"
         />
@@ -184,7 +176,6 @@ export function TrainsAdvancedOptions({
           ordered
           allowStops
           allowGroups
-          comboboxProps={comboboxProps}
           error={errors.via}
         />
         <StationListPicker
@@ -196,7 +187,6 @@ export function TrainsAdvancedOptions({
           search={searchPlannerLocations}
           max={MAX_AVOIDED}
           allowStops
-          comboboxProps={comboboxProps}
           error={errors.avoid}
         />
         <StationListPicker
@@ -208,7 +198,6 @@ export function TrainsAdvancedOptions({
           search={searchPlannerLocations}
           max={MAX_AVOIDED}
           allowStops
-          comboboxProps={comboboxProps}
           error={errors.avoidStop}
         />
       </Stack>

@@ -8,7 +8,6 @@ import {
   ScrollArea,
   VisuallyHidden,
   useCombobox,
-  type ComboboxProps,
   type InputBaseProps,
 } from '@mantine/core';
 import { useId } from '@mantine/hooks';
@@ -53,7 +52,6 @@ export interface CodeLookupFieldProps extends Omit<
   onSuggestionPick?: ((suggestion: Suggestion) => void) | undefined;
   /** Called with each new list of live suggestions. */
   onSuggestionsChange?: ((suggestions: Suggestion[]) => void) | undefined;
-  comboboxProps?: ComboboxProps | undefined;
   placeholder?: string | undefined;
   'aria-label'?: string | undefined;
   name?: string | undefined;
@@ -109,7 +107,6 @@ export function CodeLookupField({
   fieldName,
   onSuggestionPick,
   onSuggestionsChange,
-  comboboxProps,
   onBlur,
   label,
   'aria-label': ariaLabel,
@@ -272,7 +269,6 @@ export function CodeLookupField({
         );
         combobox.closeDropdown();
       }}
-      {...comboboxProps}
     >
       <Combobox.Target withExpandedAttribute autoComplete="off">
         <InputBase

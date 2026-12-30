@@ -1,6 +1,6 @@
 'use client';
 
-import { MultiSelect, type ComboboxProps } from '@mantine/core';
+import { MultiSelect } from '@mantine/core';
 import { noOptionsFound } from './noOptionsFound';
 
 /** The Trains section's Operator filter: any of the picked operators
@@ -12,13 +12,10 @@ export function TrainOperatorSelect({
   data,
   value,
   onChange,
-  comboboxProps,
 }: {
   data: { value: string; label: string }[];
   value: string[];
   onChange: (value: string[]) => void;
-  /** e.g. `{ withinPortal: false }` inside a popover. */
-  comboboxProps?: ComboboxProps | undefined;
 }) {
   return (
     <MultiSelect
@@ -34,7 +31,6 @@ export function TrainOperatorSelect({
       // over nothing.
       nothingFoundMessage={noOptionsFound('No matching operators')}
       clearButtonProps={{ 'aria-label': 'Clear operator filter' }}
-      {...(comboboxProps && { comboboxProps })}
     />
   );
 }

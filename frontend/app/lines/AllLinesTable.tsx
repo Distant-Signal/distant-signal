@@ -796,11 +796,6 @@ export function AllLinesTable({
           clearable
           clearButtonProps={{ 'aria-label': 'Clear operator filter' }}
           nothingFoundMessage={noOptionsFound('No matching operators')}
-          // Inside the filters popover or sheet, not portalled: a portalled
-          // dropdown counts as "outside" the popover, so picking an option
-          // closed the whole panel, and it would sit outside the sheet's
-          // focus trap.
-          comboboxProps={{ withinPortal: false }}
         />
         <Stack gap={4}>
           <Text id={statusLabelId} size="xs" fw={600} c="dimmed">
