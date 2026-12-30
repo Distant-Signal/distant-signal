@@ -18,10 +18,28 @@ import type { TransitLineTimetable as Timetable } from '@/lib/types';
 /** A line's timetable for one direction and time window: stops down
  * the side, one column per trip, its scheduled time at each stop (an en
  * dash where it doesn't call). Each stop's name links to its stop page.
- * Scrolls sideways in its own container, so the page never does. */
-export function TransitLineTimetable({ network, timetable }: { network: string; timetable: Timetable }) {
+ * Scrolls sideways in its own container, so the page never does. `missing`
+ * says the timetable has nothing on this line all day, as
+ * `TransitStopBoard`'s. */
+export function TransitLineTimetable({
+  network,
+  timetable,
+  missing,
+}: {
+  network: string;
+  timetable: Timetable;
+  missing?: { networkName: string } | null;
+}) {
   if (timetable.outsideHorizon) {
     return <ServiceListNotice>The timetable for this date isn&apos;t published yet.</ServiceListNotice>;
+  }
+  if (missing) {
+    return (
+      <ServiceListNotice>
+        The timetable lists no departures on this line on this day. It can miss days when trams do run, so check with{' '}
+        {missing.networkName} before you travel.
+      </ServiceListNotice>
+    );
   }
   if (timetable.trips.length === 0) {
     return <ServiceListNotice>No scheduled departures in this window.</ServiceListNotice>;

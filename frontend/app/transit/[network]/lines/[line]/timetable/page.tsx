@@ -6,6 +6,7 @@ import { TransitAttributionNote } from '@/components/TransitAttributionNote';
 import { TransitLineTimetable } from '@/components/TransitLineTimetable';
 import { getTransitLine, getTransitLineTimetable, getTransitNetwork } from '@/lib/api';
 import { formatDate } from '@/lib/dateFormat';
+import { addCalendarDays } from '@/lib/londonWallClock';
 import { pageMetadata, previewImageAlt } from '@/lib/pageMetadata';
 import { orNotFound, TRANSIT_ID } from '@/lib/transit';
 import { directionHeading, isHighFrequencyMode } from '@/lib/transitModes';
@@ -26,25 +27,37 @@ const HOUR = 3600;
 const WINDOW = 3 * HOUR;
 const BUSY_WINDOW = HOUR;
 const DAY = 24 * HOUR;
+/** Trams after midnight belong to the evening before (its `24:xx`): until
+ * this hour the page opens on that day's timetable, and shows it. TfL lists
+ * what starts after 03:00 under the new day. */
+const NIGHT_ENDS = 4 * HOUR;
+const TFL_NIGHT_ENDS = 3 * HOUR;
 
 function single(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-/** `HH:MM` as seconds after midnight. */
-function seconds(hhmm: string | undefined): number | undefined {
+/** `HH:MM` as seconds after the service day's midnight: `25:00` is 01:00 the
+ * next morning. Nothing for a time past `end`. */
+function seconds(hhmm: string | undefined, end: number): number | undefined {
   const match = hhmm ? /^(\d{2}):(\d{2})$/.exec(hhmm) : null;
   if (!match) return undefined;
   const value = Number(match[1]) * HOUR + Number(match[2]) * 60;
-  return value < DAY ? value : undefined;
+  return value < end ? value : undefined;
 }
 
 function hhmm(value: number): string {
   return `${String(Math.floor(value / HOUR)).padStart(2, '0')}:${String(Math.floor((value % HOUR) / 60)).padStart(2, '0')}`;
 }
 
-/** Today in the UK, and the start of the current hour less one hour. */
-function londonNow(): { date: string; fromSeconds: number } {
+/** `HH:MM` as a clock shows it: `25:00` is 01:00. */
+function clock(value: number): string {
+  return hhmm(value % DAY);
+}
+
+/** The service day now in the UK (yesterday's until its night ends, as its
+ * last trams are still running), and the start of the current hour on it. */
+function londonNow(nightEnds: number): { date: string; fromSeconds: number } {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/London',
     year: 'numeric',
@@ -55,12 +68,25 @@ function londonNow(): { date: string; fromSeconds: number } {
   }).formatToParts(new Date());
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
   const hour = Number(get('hour'));
-  return { date: `${get('year')}-${get('month')}-${get('day')}`, fromSeconds: Math.max(0, hour - 1) * HOUR };
+  const date = `${get('year')}-${get('month')}-${get('day')}`;
+  if (hour * HOUR < nightEnds) return { date: addCalendarDays(date, -1), fromSeconds: DAY + hour * HOUR };
+  return { date, fromSeconds: hour * HOUR };
 }
 
 async function load(network: string, line: string) {
   if (!TRANSIT_ID.test(network) || !TRANSIT_ID.test(line)) notFound();
   return Promise.all([orNotFound(getTransitNetwork(network)), orNotFound(getTransitLine(network, line))]);
+}
+
+/** Whether the timetable has nothing on this line on `date`, either way. An
+ * extra: a failure says no. */
+async function dayIsMissing(network: string, line: string, date: string): Promise<boolean> {
+  try {
+    const { frequency } = await getTransitLine(network, line, date);
+    return frequency !== null && !frequency.outsideHorizon && frequency.directions.length === 0;
+  } catch {
+    return false;
+  }
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
@@ -76,18 +102,26 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
  * departures in a three-hour window (an hour on the Underground and the
  * DLR). `?date=`, `?direction=`, `?branch=` and `?from=` (`HH:MM`) pick
  * what is shown; the links move between them. A branch (the TfL transit
- * design §8.3) shows its own stations and the trips that stay on them. */
+ * design §8.3) shows its own stations and the trips that stay on them. A
+ * day runs on past midnight to its last tram (`?from=25:00` is 01:00 the
+ * next morning), as the api's times do. */
 export default async function TransitTimetablePage({ params, searchParams }: Params & Search) {
   const { network, line } = await params;
   const search = (await searchParams) ?? {};
   const [detail, lineDetail] = await load(network, line);
-  const now = londonNow();
+  const nightEnds = network === 'tfl' ? TFL_NIGHT_ENDS : NIGHT_ENDS;
+  const now = londonNow(nightEnds);
   const dateParam = single(search.date);
   const date = dateParam && DATE.test(dateParam) ? dateParam : now.date;
   const direction: TransitDirection = single(search.direction) === 'inbound' ? 'inbound' : 'outbound';
   const window = isHighFrequencyMode(lineDetail.mode) ? BUSY_WINDOW : WINDOW;
-  const from = seconds(single(search.from)) ?? (date === now.date ? now.fromSeconds : 6 * HOUR);
-  const to = Math.min(from + window, DAY);
+  const dayEnds = DAY + nightEnds;
+  // A tram line's three hours open an hour back, for the trams already on
+  // their way; an hour's window opens on the hour it is.
+  const opensAt = window === BUSY_WINDOW ? now.fromSeconds : now.fromSeconds - HOUR;
+  const from =
+    seconds(single(search.from), dayEnds) ?? (date === now.date ? Math.min(opensAt, dayEnds - window) : 6 * HOUR);
+  const to = Math.min(from + window, dayEnds);
   const branches = lineDetail.branches.filter((branch) => branch.direction === direction);
   const branchParam = single(search.branch);
   const branch = branches.length > 1 ? branches.find((b) => b.id === branchParam) : undefined;
@@ -100,11 +134,17 @@ export default async function TransitTimetablePage({ params, searchParams }: Par
       branch: branch?.id,
     }),
   );
+  // An empty window asks whether the day has anything at all: Metrolink's
+  // timetable leaves out some days its trams run.
+  const missing =
+    network !== 'tfl' && !timetable.outsideHorizon && timetable.trips.length === 0
+      ? await dayIsMissing(network, line, date)
+      : false;
 
   const base = `/transit/${network}/lines/${line}/timetable`;
-  const href = (changes: { direction?: TransitDirection; from?: number; branch?: string | null }) => {
+  const href = (changes: { date?: string; direction?: TransitDirection; from?: number; branch?: string | null }) => {
     const query = new URLSearchParams({
-      date,
+      date: changes.date ?? date,
       direction: changes.direction ?? direction,
       from: hhmm(changes.from ?? from),
     });
@@ -128,12 +168,17 @@ export default async function TransitTimetablePage({ params, searchParams }: Par
       <Stack gap={4}>
         <Text fw={600}>
           {branch ? branch.name : current ? directionHeading(current) : 'This direction'}, {formatDate(date)},{' '}
-          {hhmm(from)}–{hhmm(to === DAY ? DAY - 60 : to)}
+          {clock(from)}–{clock(to)}
+          {from >= DAY && ' the next morning'}
         </Text>
         <Group gap="md">
           {other && <TextLink href={href({ direction: other.direction })}>{directionHeading(other)}</TextLink>}
           {from > 0 && <TextLink href={href({ from: Math.max(0, from - window) })}>Earlier</TextLink>}
-          {to < DAY && <TextLink href={href({ from: Math.min(from + window, DAY - window) })}>Later</TextLink>}
+          {to < dayEnds ? (
+            <TextLink href={href({ from: Math.min(from + window, dayEnds - window) })}>Later</TextLink>
+          ) : (
+            <TextLink href={href({ date: addCalendarDays(date, 1), from: nightEnds })}>Next day</TextLink>
+          )}
         </Group>
         {branches.length > 1 && (
           <Group gap="md" aria-label="Branches">
@@ -159,7 +204,11 @@ export default async function TransitTimetablePage({ params, searchParams }: Par
         )}
       </Stack>
 
-      <TransitLineTimetable network={network} timetable={timetable} />
+      <TransitLineTimetable
+        network={network}
+        timetable={timetable}
+        missing={missing ? { networkName: detail.name } : null}
+      />
 
       <TransitAttributionNote network={detail} />
     </Stack>
