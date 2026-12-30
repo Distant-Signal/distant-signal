@@ -180,7 +180,7 @@ describe('PlanTripFlow', () => {
     // options" `SegmentedControl` also renders as a pair of `type="radio"`
     // inputs under the hood (Mantine's implementation, not a styling
     // choice this test controls), so a bare role query matches three
-    // radios, not one. `ItineraryOption`'s own `Radio` is the last one in
+    // radios, not one. `DepartureOption`'s own `Radio` is the last one in
     // DOM order -- it's the only one below the form -- so it's the last
     // entry in `getAllByRole`'s result.
     const radios = screen.getAllByRole('radio');
@@ -623,8 +623,8 @@ describe('PlanTripFlow', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'EDB' } });
     fireEvent.click(screen.getByText('Find routes'));
 
-    await screen.findByText(byVisibleText('08:00 EUS to MKC 08:50'));
-    await screen.findByText(byVisibleText('09:10 MKC to EDB 13:00'));
+    await screen.findByText('08:00 to 08:50');
+    await screen.findByText('09:10 to 13:00');
     // Both segments' own single itinerary, the last two radios in DOM order
     // -- see the first test's own comment on why a bare `getByRole('radio')`
     // isn't usable here (the form's SegmentedControl radios come first).
@@ -2241,6 +2241,80 @@ describe('PlanTripFlow arrive-by and paging (2026-10-19)', () => {
       expect(screen.getByText('3 routes found, and 2 later departures.')).toBeInTheDocument();
       expect(isBefore(button('Earlier routes'), screen.getByText('More time to change'))).toBe(true);
       expect(isBefore(apart()!, button('Later routes'))).toBe(true);
+    });
+
+    describe('on a route with a change', () => {
+      /** [`compared`], each option with a change at Crewe between its times. */
+      function changing(...options: Option[]): TripPlanResponse {
+        const plan = compared(...options);
+        plan.segments[0]!.itineraries.forEach((itinerary, i) => {
+          const [uid, departs, arrives] = options[i]![0];
+          const leg = (from: string, to: string, times: [string, string], platforms: [string, string]) =>
+            plannedTrainLeg({
+              trainUid: `${uid}${to}`,
+              serviceDate: DATE,
+              originCrs: from,
+              destinationCrs: to,
+              scheduledDeparture: `${times[0]}:00`,
+              scheduledArrival: `${times[1]}:00`,
+              bookedDeparturePlatform: platforms[0],
+              bookedArrivalPlatform: platforms[1],
+            });
+          const hour = departs.slice(0, 3);
+          itinerary.legs = [
+            leg('EUS', 'CRE', [departs, `${hour}42`], ['4', '11']),
+            leg('CRE', 'MKC', [`${hour}49`, arrives], ['6', '2']),
+          ];
+          itinerary.changeCount = 1;
+        });
+        return plan;
+      }
+
+      it('says what the time to change is, and has the platforms behind a closed Details', async () => {
+        await compare({}, ok(changing(...five)));
+        const details = screen.getAllByRole('button', { name: /^Details/ });
+        expect(details.map((toggle) => toggle.getAttribute('aria-expanded'))).toEqual(Array(5).fill('false'));
+        const [first] = document.querySelectorAll<HTMLElement>('[data-plan-entry]');
+        const card = within(first!);
+        expect(card.getByRole('radio', { name: /08:00 to 08:50.*Change at CRE, 7 min/ })).toHaveAccessibleDescription(
+          'Fastest',
+        );
+        expect(card.getByText('7 min to change')).not.toBeVisible();
+        fireEvent.click(details[0]!);
+        expect(card.getByText('7 min to change')).toBeVisible();
+        const platforms = [...first!.querySelectorAll('[data-platform-badge]')];
+        expect(platforms.map((badge) => /^Platform \d+/.exec(badge.textContent)?.[0])).toEqual([
+          'Platform 4',
+          'Platform 11',
+          'Platform 6',
+          'Platform 2',
+        ]);
+        for (const platform of platforms) expect(platform).toBeVisible();
+        expect(card.getByRole('radio')).not.toBeChecked();
+      });
+
+      it('opens the only route, which has nothing to be compared with, and keeps it open as more load', async () => {
+        const { count: _count, ...more } = changing([['L3', '09:00', '09:50'], { kind: 'fastest' }]);
+        await compare({}, ok(changing(best)), ok(more));
+        const expanded = () =>
+          screen.getAllByRole('button', { name: /^Details/ }).map((toggle) => toggle.getAttribute('aria-expanded'));
+        expect(expanded()).toEqual(['true']);
+        fireEvent.click(button('Later routes'));
+        await waitFor(() => expect(expanded()).toEqual(['true', 'false']));
+      });
+    });
+
+    it('says when to set off for a later departure that starts with a walk', async () => {
+      const plan = compared(best, five[3]!);
+      const later = plan.segments[0]!.itineraries[1]!;
+      later.legs = [
+        { kind: 'transfer', mode: 'WALK', originCrs: 'KGX', destinationCrs: 'EUS', minutes: 12 },
+        ...later.legs,
+      ];
+      // The api's own departure: the walk, and 7 minutes to change.
+      plan.journeys[1]!.departure = { time: '08:01:00', dayOffset: 0 };
+      await compare({}, ok(plan));
+      expect(within(apart()!).getByRole('radio', { name: /^08:01 to 09:10.*Board at 08:20/ })).toBeInTheDocument();
     });
 
     it('puts more later departures under that heading, from after the last one', async () => {

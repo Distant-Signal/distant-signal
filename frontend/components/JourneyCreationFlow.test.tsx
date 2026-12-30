@@ -3,7 +3,6 @@ import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
 import { JourneyCreationFlow } from './JourneyCreationFlow';
 import type { JourneyLegDetail, TripPlanResponse } from '@/lib/types';
-import { byVisibleText } from '@/test/routeText';
 import { TUBE_LEG, TUBE_ONLY } from '@/test/transitPlanFixtures';
 import {
   ITINERARY_DEFAULTS,
@@ -453,8 +452,8 @@ describe('JourneyCreationFlow', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'EDB' } });
     fireEvent.click(screen.getByText('Find routes'));
 
-    await screen.findByText(byVisibleText('08:00 EUS to MKC 08:50'));
-    await screen.findByText(byVisibleText('09:10 MKC to EDB 13:00'));
+    await screen.findByText('08:00 to 08:50');
+    await screen.findByText('09:10 to 13:00');
     // Both segments' own single itinerary is the last two radios in DOM
     // order, after the entry-mode selector and the form's own controls.
     const radios = screen.getAllByRole('radio');

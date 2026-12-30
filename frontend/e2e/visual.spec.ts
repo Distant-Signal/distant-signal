@@ -710,8 +710,9 @@ function departuresPlan(): TripPlanResponse {
 
 /** Two routes named by the plan itself: a change between the two platforms of
  * London St Pancras International, which have a code each, and one at a
- * station with no name. */
-function namedPlan(): TripPlanResponse {
+ * station with no name. Only Compare options' routes come with labels, as from
+ * the api. */
+function namedPlan(results: 'fastest' | 'options'): TripPlanResponse {
   const base = departuresPlan();
   const [first] = base.segments[0]!.itineraries[0]!.legs as Extract<TripPlanLeg, { kind: 'train' }>[];
   const train = (from: string, to: string, dep: string, arr: string): TripPlanLeg => ({
@@ -729,8 +730,10 @@ function namedPlan(): TripPlanResponse {
     ['07:12', '10:20', 188, [train('BTN', 'SPL', '07:12', '08:31'), walk, train('STP', 'LEI', '09:02', '10:20')]],
     ['07:30', '10:55', 205, [train('BTN', 'ZZU', '07:30', '09:05'), train('ZZU', 'LEI', '09:20', '10:55')]],
   ];
+  const labels = [[{ kind: 'fastest' as const }], [{ kind: 'alternative' as const, viaCrs: 'ZZU' }]];
   return {
     ...base,
+    results,
     stationNames: {
       BTN: 'Brighton',
       LEI: 'Leicester',
@@ -747,7 +750,7 @@ function namedPlan(): TripPlanResponse {
           legs,
           changeCount: 1,
           totalDurationMinutes,
-          labels: i === 0 ? [{ kind: 'fastest' as const }] : [{ kind: 'alternative' as const, viaCrs: 'ZZU' }],
+          ...(results === 'options' && { labels: labels[i] }),
         })),
       },
     ],
@@ -762,10 +765,14 @@ function namedPlan(): TripPlanResponse {
 }
 
 /** What the api answers Compare options' `count=5` with: the fastest train,
- * another train company's, a route by tram, and two later departures. */
+ * another train company's, a route with a change, and two later departures. */
 function comparePlan(): TripPlanResponse {
   const base = departuresPlan();
-  const [slow, fast] = base.segments[0]!.itineraries as [TripPlanItinerary, TripPlanItinerary];
+  const [slow, fast, changing] = base.segments[0]!.itineraries as [
+    TripPlanItinerary,
+    TripPlanItinerary,
+    TripPlanItinerary,
+  ];
   /** `fast`'s next train. */
   const later = (uid: string, departs: string, arrives: string): TripPlanItinerary => ({
     ...fast,
@@ -791,7 +798,7 @@ function comparePlan(): TripPlanResponse {
   const options: Option[] = [
     [fast, '07:12:00', '08:29:00', { kind: 'fastest' }],
     [other, '07:05:00', '08:52:00', { kind: 'otherOperator', operators: ['LM'] }],
-    [tramPlan('tram').segments[0]!.itineraries[0]!, '07:00:00', '09:00:00', { kind: 'alternative', viaCrs: 'MCV' }],
+    [changing, '07:36:00', '08:54:00', { kind: 'alternative', viaCrs: 'MAN' }],
     [later('E2ECO4', '07:42:00', '08:59:00'), '07:42:00', '08:59:00', { kind: 'laterTrain' }],
     [later('E2ECO5', '08:12:00', '09:29:00'), '08:12:00', '09:29:00', { kind: 'laterTrain' }],
   ];
@@ -1098,7 +1105,7 @@ for (const scheme of SCHEMES) {
       for (const results of ['fastest', 'options'] as const) {
         const shot = results === 'fastest' ? 'plan-station-names' : 'plan-station-names-options';
         test(shot, async ({ page }) => {
-          await mockPlan(page, { ...namedPlan(), results });
+          await mockPlan(page, namedPlan(results));
           const cards = page.locator('[data-plan-entry]');
           await expect(cards).toHaveCount(2);
           if (results === 'fastest')
@@ -1115,8 +1122,8 @@ for (const scheme of SCHEMES) {
         });
       }
 
-      // "Compare options": the card that shows its legs from the start. Three
-      // routes that differ, the first chosen, then two later departures.
+      // "Compare options": three routes that differ, the first chosen and the
+      // third with its Details open, then two later departures.
       test('plan-options', async ({ page }) => {
         await nameOperators(page);
         await mockPlan(page, comparePlan());
@@ -1125,7 +1132,11 @@ for (const scheme of SCHEMES) {
         const later = page.locator('[data-apart-trains]');
         await expect(later.getByRole('heading', { name: 'Later departures' })).toBeVisible();
         await expect(cards.nth(1).getByText('With London Northwestern Railway')).toBeVisible();
-        await expect(cards.nth(2).getByText('Via Manchester Victoria')).toBeVisible();
+        await expect(cards.nth(2).getByText('Via Manchester Piccadilly')).toBeVisible();
+        await cards
+          .nth(2)
+          .getByRole('button', { name: /^Details/ })
+          .click();
         await cards.nth(0).getByRole('radio').check({ force: true });
         await page.mouse.move(0, 0);
         await expect(cards.first().locator('xpath=../..')).toHaveScreenshot(`plan-options-${scheme}-${width}.png`, {

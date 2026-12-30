@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
 import { DepartureOption } from './DepartureOption';
 import type { TripPlanItinerary, TripPlanLegLive } from '@/lib/types';
@@ -158,10 +158,10 @@ describe('DepartureOption', () => {
       'Expected departure 09:26, 9 min late Expected arrival 11:08, 9 min late',
     ],
     [{ delayMinutes: 0, arrivalDelayMinutes: 0 }, 'Expected departure 09:17, on time'],
-  ])('keeps the departure when the train may no longer do (%o)', (fields, description) => {
+  ])('keeps the departure when the train may no longer do, and says so in full (%o)', (fields, description) => {
     show({ itinerary: { ...directWith({ live: live(fields) }), liveFeasible: false } });
     const radio = screen.getByRole('radio', { name: /May no longer work/ });
-    expect(radio).toHaveAccessibleDescription(description);
+    expect(radio).toHaveAccessibleDescription(`Live data says this route may no longer work ${description}`);
   });
 
   it('says that a change may no longer work when the api has not judged it', () => {
@@ -245,8 +245,9 @@ describe('DepartureOption', () => {
         interchangeFeasible: null,
       },
     })) as TripPlanItinerary['legs'];
-    show({ itinerary: { ...direct, legs: cancelled } });
+    show({ itinerary: { ...direct, legs: cancelled, liveFeasible: false } });
     expect(screen.getByRole('radio', { name: /Cancelled/ })).toBeInTheDocument();
+    expect(screen.queryByText(/may no longer work/i)).not.toBeInTheDocument();
   });
 
   it.each([
@@ -353,5 +354,87 @@ describe('DepartureOption', () => {
         'This route has no train, Tube, DLR or tram, so it can\'t be saved from a plan. Add it under "Tube, bus or walk" instead.',
       ),
     ).toBeVisible();
+  });
+
+  it('says what a Compare options route is on the closed card, describing the radio but not naming it', () => {
+    show({
+      itinerary: {
+        ...changing,
+        labels: [
+          { kind: 'fastest' },
+          { kind: 'fewestChanges' },
+          { kind: 'alternative', viaCrs: 'CRE' },
+          { kind: 'otherOperator', operators: ['LM'] },
+          { kind: 'operatorOnly', operators: ['VT'] },
+          { kind: 'moreTimeToChange' },
+          { kind: 'laterTrain' },
+        ],
+      },
+      stationNames: new Map([['CRE', 'Crewe']]),
+      operatorName: (code) => (code === 'LM' ? 'London Northwestern Railway' : 'Avanti West Coast'),
+      operatorOnlyLabel: (operators) => `${operators.join()} by name only`,
+    });
+    const badges = [...document.querySelectorAll('[data-option-labels] [data-state-badge]')];
+    expect(badges.map((badge) => badge.textContent)).toEqual([
+      'Fastest',
+      'Fewest train changes',
+      'Via Crewe',
+      'With London Northwestern Railway',
+      'VT by name only',
+      'More time to change',
+      'Later departure',
+    ]);
+    // What it is best at stands out from how it differs.
+    expect(badges.map((badge) => badge.getAttribute('data-state-badge'))).toEqual([
+      'action',
+      'action',
+      ...Array<string>(5).fill('neutral'),
+    ]);
+    const radio = screen.getByRole('radio', { name: /^09:17 to 10:59/ });
+    expect(radio).toHaveAccessibleDescription(/^Fastest Fewest train changes Via Crewe .* Later departure$/);
+    expect(radio).not.toHaveAccessibleName(/Fastest|Later departure/);
+    expect(screen.getByText('Via Crewe')).toBeVisible();
+  });
+
+  it('has no labels or description when there is nothing to say', () => {
+    show();
+    expect(document.querySelector('[data-option-labels]')).toBeNull();
+    expect(screen.getByRole('radio')).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('warns of more changes than usual on the closed card, and describes the radio by it', () => {
+    show({ itinerary: { ...changing, exceedsRecommendedChanges: true } });
+    expect(screen.getByText('More train changes than usually recommended')).toBeVisible();
+    expect(screen.getByRole('radio')).toHaveAccessibleDescription('More train changes than usually recommended');
+  });
+
+  it("can't be chosen for the reason given, and can when there is none", () => {
+    const walk: TripPlanItinerary = {
+      ...direct,
+      legs: [{ kind: 'transfer', mode: 'WALK', originCrs: 'EUS', destinationCrs: 'KGX', minutes: 12 }],
+    };
+    show({ refusal: 'Not this one.' });
+    expect(screen.getByRole('radio')).toBeDisabled();
+    expect(screen.getByText('Not this one.')).toBeVisible();
+    cleanup();
+    show({ itinerary: walk, refusal: null });
+    expect(screen.getByRole('radio')).toBeEnabled();
+  });
+
+  it.each([
+    ['one train', direct],
+    ['a route with changes', changing],
+  ])('says on the closed card where %s stopped for a group to call at', (_name, itinerary) => {
+    show({
+      itinerary,
+      stationNames: new Map([['EUS', 'London Euston']]),
+      waypointStops: [{ crs: 'group:LON', matchedCrs: 'EUS', segment: 0, how: 'origin' }],
+      groups: [
+        { group: 'LON', code: 'group:LON', name: 'London Terminals', members: [{ crs: 'EUS', name: 'London Euston' }] },
+      ],
+    });
+    const words = 'Starts at London Euston (one of the London Terminals)';
+    expect(screen.getByText(words)).toBeVisible();
+    expect(screen.getByRole('radio')).toHaveAccessibleDescription(words);
   });
 });

@@ -27,7 +27,7 @@ import { CANCELLED_LABEL, dayOffsetMarker } from '@/lib/serviceStatus';
 import { isTiplocCode, planStationLabel, platformWalkLabel, type PlatformWalkPlace } from '@/lib/stationLabel';
 import { SCHEDULED_CAPTION } from '@/lib/transitStops';
 import { accessLegStopCount, satisfiedStationLabel, viaSatisfiedLabel } from '@/lib/tripPlan';
-import type { TripPlanTransitLeg, TripPlanViaSatisfied } from '@/lib/types';
+import type { TripPlanTransitLeg } from '@/lib/types';
 import type { ItineraryLegsProps } from './ItineraryOption';
 import { LateDepartureNote, plannerLateDepartureTimes } from './LateDepartureNote';
 import { LegPlatform } from './LegPlatform';
@@ -39,18 +39,25 @@ import classes from './RouteLegs.module.css';
 
 type ViaPassesProps = Pick<ItineraryLegsProps, 'stationNames' | 'viaPasses' | 'groups'>;
 
+/** The station that a "Pass through" or "Call at" was met at, and the group it
+ * is one of. */
+export function groupStationLabel(
+  hit: { crs: string; matchedCrs?: string | null },
+  { stationNames, groups = [] }: Pick<ItineraryLegsProps, 'stationNames' | 'groups'>,
+): string {
+  return satisfiedStationLabel(
+    hit,
+    (code) => stationInSentence(code, stationNames),
+    (code) => groups.find((group) => group.code === code)?.name,
+  );
+}
+
 /** "Passes through Stafford without stopping", for each "Pass through"
  * station in `viaPasses`. */
-export function ViaPasses({ viaPasses = [], stationNames, groups = [] }: ViaPassesProps) {
-  const label = (via: TripPlanViaSatisfied) =>
-    satisfiedStationLabel(
-      via,
-      (code) => stationInSentence(code, stationNames),
-      (code) => groups.find((group) => group.code === code)?.name,
-    );
+export function ViaPasses({ viaPasses = [], ...names }: ViaPassesProps) {
   return viaPasses.map((via, index) => (
     <Text key={index} size="xs" c="dimmed">
-      {viaSatisfiedLabel(via, label(via))}
+      {viaSatisfiedLabel(via, groupStationLabel(via, names))}
     </Text>
   ));
 }
