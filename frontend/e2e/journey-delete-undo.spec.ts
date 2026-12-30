@@ -32,21 +32,17 @@ async function logIn(context: BrowserContext) {
 
 const fromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 
-async function createJourney(request: APIRequestContext, name: string): Promise<string> {
-  const created = await request.post('/api/Journeys', {
-    headers: HEADERS,
-    data: {
-      customName: name,
-      leg: {
-        mode: 'untracked',
-        transitMode: 'walk',
-        originName: 'Islington',
-        destinationName: 'Angel',
-        plannedDeparture: fromNow(60 * 24 * 7),
-        plannedArrival: fromNow(60 * 24 * 7 + 20),
-      },
-    },
-  });
+const walk = () => ({
+  mode: 'untracked',
+  transitMode: 'walk',
+  originName: 'Islington',
+  destinationName: 'Angel',
+  plannedDeparture: fromNow(60 * 24 * 7),
+  plannedArrival: fromNow(60 * 24 * 7 + 20),
+});
+
+async function createJourney(request: APIRequestContext, name: string, leg: object = walk()): Promise<string> {
+  const created = await request.post('/api/Journeys', { headers: HEADERS, data: { customName: name, leg } });
   expect(created.ok(), await created.text()).toBe(true);
   return ((await created.json()) as { journeyPublicId: string }).journeyPublicId;
 }
@@ -69,12 +65,14 @@ test.describe('undoing a journey delete (logged in)', () => {
   test.skip(!SESSION_COOKIE, 'set E2E_SESSION_COOKIE to the seed session');
 
   let journeyId: string | null = null;
+  const others: string[] = [];
 
   test.beforeEach(async ({ context }) => {
     await logIn(context);
   });
 
   test.afterEach(async ({ request }) => {
+    for (const id of others.splice(0)) await request.delete(`/api/Journeys/${id}`, { headers: HEADERS });
     if (journeyId === null) return;
     await request.delete(`/api/Journeys/${journeyId}`, { headers: HEADERS });
     journeyId = null;
@@ -144,6 +142,50 @@ test.describe('undoing a journey delete (logged in)', () => {
       await expect
         .poll(() => page.evaluate(() => sessionStorage.getItem('ds-unfinished-deletes')))
         .toMatch(/^\[\{[^}]*"done":true\}\]$/);
+    });
+
+    test('a dropped "Stop tracking" of a train that a journey keeps leaves a newer tracking alone', async ({
+      page,
+      request,
+    }) => {
+      // Nobody else's, as every project logs in as the same visitor.
+      const trainUid = Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, '0');
+      const train = { mode: 'knownTrain', trainUid, serviceDate: fromNow(60 * 24 * 7).slice(0, 10) };
+      const bigger = await createJourney(request, 'E2E keeps the train');
+      others.push(bigger);
+      const added = await request.post(`/api/Journeys/${bigger}/legs`, { headers: HEADERS, data: train });
+      expect(added.ok(), await added.text()).toBe(true);
+      const own = await createJourney(request, 'E2E stopped', train);
+      others.push(own);
+      const tracked = async () => {
+        const mine = await request.get('/api/Train/mine', { headers: HEADERS });
+        const trains = (await mine.json()) as {
+          publicId: string;
+          trainUid: string;
+          singleLegJourneyPublicIds: string[];
+        }[];
+        return trains.find((item) => item.trainUid === trainUid);
+      };
+      const before = await tracked();
+      expect(before?.singleLegJourneyPublicIds).toEqual([own]);
+
+      await page.addInitScript(() => {
+        const send = window.fetch;
+        window.fetch = (input, init) =>
+          init?.keepalive && init.method === 'DELETE' ? new Promise(() => {}) : send(input, init);
+      });
+      await page.goto(`/train/by-id/${before?.publicId}`);
+      await page.getByRole('button', { name: 'Stop tracking' }).click();
+      await page.getByRole('button', { name: 'Confirm stop tracking' }).click();
+      await expect(page.getByRole('status', { name: 'Notifications' })).toContainText('Stopped tracking this train');
+      await expect(page).toHaveURL(/\/journeys$/);
+
+      // Tracked again before the next page: the same train id.
+      const newer = await createJourney(request, 'E2E tracked again', train);
+      others.push(newer);
+      await page.goto('/privacy');
+      await expect.poll(() => status(request, own), { timeout: 15_000 }).toBe(404);
+      expect(await tracked()).toMatchObject({ publicId: before?.publicId, singleLegJourneyPublicIds: [newer] });
     });
   });
 });

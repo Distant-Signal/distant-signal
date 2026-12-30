@@ -71,7 +71,7 @@ describe('StoredDeletes', () => {
   it('sends a tracked train to its own address', async () => {
     storeDelete({ kind: 'train', id: 't_1', account: 'alex', at: Date.now() });
     await act(async () => render(page('alex')));
-    expect(fetchMock).toHaveBeenCalledWith('/api/Train/t_1', { method: 'DELETE', keepalive: false });
+    expect(fetchMock).toHaveBeenCalledWith('/api/Train/t_1?journeys=', { method: 'DELETE', keepalive: false });
   });
 
   it("hides a train's own journey with it, and shows it again if that fails", async () => {

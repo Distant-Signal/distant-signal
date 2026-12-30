@@ -11,8 +11,7 @@
  * `keepalive` or not. So a delete that is being sent is also kept in this tab
  * until it is answered (`lib/storedDeletes.ts`), and the next page sends it
  * again (`resendStoredDeletes`), hiding its row meanwhile. Where storage is
- * blocked, and for a train that keeps its id (`ScheduleDeleteInput.keepsId`),
- * a delete can still be lost that way.
+ * blocked, a delete can still be lost that way.
  *
  * Module state, not component state, so a pending delete survives the
  * in-app navigation that follows deleting from a detail page (the toast
@@ -44,6 +43,18 @@ export const DELETES: Record<DeleteKind, { url: (id: string) => string; failure:
   train: { url: (id) => `/api/Train/${id}`, failure: ['stop tracking', 'this train'] },
 };
 
+/** The most journeys one request may name (`DELETE /Train/{trackingId}`). */
+const MAX_NAMED_JOURNEYS = 20;
+
+/** Where a delete is sent. A train that a bigger journey uses keeps its id,
+ * and is tracked again under the same one, but with a new journey of its own.
+ * So the journeys are named: a request that is sent again can't stop the new
+ * tracking. */
+function deleteUrl({ kind, id, journeys }: Delivery): string {
+  const url = DELETES[kind].url(id);
+  return kind === 'train' ? `${url}?journeys=${journeys.slice(0, MAX_NAMED_JOURNEYS).join(',')}` : url;
+}
+
 export interface PendingDelete {
   key: string;
   kind: DeleteKind;
@@ -72,8 +83,6 @@ interface Delivery {
   journeys: readonly string[];
   /** Every key whose row goes with it: its own, and `journeys`'. */
   hides: readonly string[];
-  /** `ScheduleDeleteInput.keepsId`. */
-  keepsId: boolean;
   /** Sent again for an earlier page, which may be waiting for the answer. */
   forEarlierPage: boolean;
   onDeleted: ((alreadyGone: boolean) => void) | undefined;
@@ -93,10 +102,6 @@ export interface ScheduleDeleteInput {
   /** The journeys that go with a train (its own one-leg ones). A tracked
    * train is usually listed as its journey, so their rows are hidden too. */
   journeys?: readonly string[] | undefined;
-  /** The train stays, as a bigger journey uses it, and tracking it again
-   * gives the same id. Sending this again from a later page could then stop
-   * the new tracking, so it is never kept for one. */
-  keepsId?: boolean | undefined;
   /** After the server accepted the delete. */
   onDeleted?: () => void;
   /** After Undo, or after a failed delete put the row back. */
@@ -170,7 +175,6 @@ export function scheduleDelete(input: ScheduleDeleteInput): void {
   const entry: Entry = {
     key,
     journeys,
-    keepsId: input.keepsId ?? false,
     forEarlierPage: false,
     hides: keysOf(input.kind, input.id, journeys),
     kind: input.kind,
@@ -240,12 +244,10 @@ async function send(key: string, keepalive: boolean): Promise<void> {
   if (!entry) return;
   clearTimer(entry);
   entries.delete(key);
-  const { kind, id, journeys, keepsId } = entry;
+  const { kind, id, journeys } = entry;
   const at = Date.now();
   const stored =
-    account !== null &&
-    !keepsId &&
-    storeDelete({ kind, id, account, at, ...(journeys.length > 0 && { journeys: [...journeys] }) });
+    account !== null && storeDelete({ kind, id, account, at, ...(journeys.length > 0 && { journeys: [...journeys] }) });
   await deliver(entry, keepalive, stored ? at : null);
 }
 
@@ -261,14 +263,14 @@ function deliver(item: Delivery, keepalive: boolean, storedAt: number | null): P
 
 /** A 404 counts as done: the row is already gone, whoever removed it. */
 async function attempt(item: Delivery, keepalive: boolean, storedAt: number | null, retry: boolean): Promise<void> {
-  const { key, kind, id } = item;
-  const { url, failure } = DELETES[kind];
+  const { key, kind } = item;
+  const { failure } = DELETES[kind];
   const turn = {};
   latest.set(key, turn);
   let message: string | null = null;
   let alreadyGone = false;
   try {
-    const response = await fetch(url(id), { method: 'DELETE', keepalive });
+    const response = await fetch(deleteUrl(item), { method: 'DELETE', keepalive });
     alreadyGone = response.status === 404;
     if (!response.ok && !alreadyGone) {
       message = await failureFromResponse(failure[0], failure[1], response);
@@ -292,9 +294,7 @@ async function attempt(item: Delivery, keepalive: boolean, storedAt: number | nu
       for (const hidden of item.hides) deleted.add(hidden);
       publish();
     }
-    // Still listed under its journey, and it can be tracked and stopped again.
-    if (item.keepsId) showAgain([key]);
-    const kept = await showKept(item);
+    const kept = await showKept(item, alreadyGone);
     item.onDeleted?.(alreadyGone && !kept);
     return;
   }
@@ -312,23 +312,28 @@ function showAgain(keys: readonly string[]): void {
   publish();
 }
 
-/** How long the refresh and logging out wait to hear whether a train's own
- * journeys are gone, and how long before asking again. */
+/** How long the refresh and logging out wait to hear whether a train and its
+ * own journeys are gone, and how long before asking again. */
 const STILL_THERE_WAIT_MS = 2_000;
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Shows again those of a train's own journeys that the api kept when it
- * stopped tracking the train, and the train: one that was given another leg
- * since the page was made is no longer the train's own, and keeps the train
- * too. True if there was one. When it takes too long to tell, false for now,
- * and `onDeleted` runs once more if one turns up later. */
-async function showKept({ key, journeys, onDeleted }: Delivery): Promise<boolean> {
-  if (journeys.length === 0) return false;
+/** Shows again what the api kept when it stopped tracking a train: the train,
+ * if a journey that wasn't named uses it (a bigger one, or one made since the
+ * page was), and any of its own journeys that was given another leg
+ * meanwhile. True if there was one. When it takes too long to tell, false for
+ * now, and `onDeleted` runs once more if one turns up later. */
+async function showKept({ kind, id, journeys, onDeleted }: Delivery, trainGone: boolean): Promise<boolean> {
+  if (kind === 'journey') return false;
+  const asked = [
+    ...(trainGone ? [] : [{ kind, id }]),
+    ...journeys.map((journey) => ({ kind: 'journey' as const, id: journey })),
+  ];
+  if (asked.length === 0) return false;
   const kept = Promise.all(
-    journeys.map(async (id) => {
-      const there = await stillThere(id);
-      if (there) showAgain([key, deleteKey('journey', id)]);
+    asked.map(async (item) => {
+      const there = await stillThere(DELETES[item.kind].url(item.id));
+      if (there) showAgain([deleteKey(item.kind, item.id)]);
       return there;
     }),
   ).then((all) => all.includes(true));
@@ -339,8 +344,8 @@ async function showKept({ key, journeys, onDeleted }: Delivery): Promise<boolean
 
 /** Asks twice if it has to. With no answer then either it counts as there:
  * the refresh takes away one that is gone, but can't show one that is hidden. */
-async function stillThere(id: string, retry = true): Promise<boolean> {
-  const status = await fetch(DELETES.journey.url(id)).then(
+async function stillThere(url: string, retry = true): Promise<boolean> {
+  const status = await fetch(url).then(
     (response) => response.status,
     () => 0,
   );
@@ -348,7 +353,7 @@ async function stillThere(id: string, retry = true): Promise<boolean> {
   if (status === 404 || status === 401) return false;
   if (status === 200 || !retry) return true;
   await wait(STILL_THERE_WAIT_MS);
-  return stillThere(id, false);
+  return stillThere(url, false);
 }
 
 const isStored = (key: string) => storedDeletes().some((entry) => deleteKey(entry.kind, entry.id) === key);
@@ -388,8 +393,6 @@ export function resendStoredDeletes(onChanged: () => void, kept = false): void {
       id,
       journeys: journeys ?? [],
       hides: keysOf(kind, id, journeys),
-      // One that does is never stored.
-      keepsId: false,
       forEarlierPage: true,
       onDeleted: (alreadyGone: boolean) => {
         const outOfDate = kept || keysOf(kind, id, journeys).some((key) => offered.includes(key));

@@ -55,27 +55,33 @@ describe('DeleteTrainButton', () => {
   // Default `afterDelete` ('redirect') -- the by-id page's own behaviour.
   it('redirects to /journeys at once and DELETEs the tracked train after the undo window', async () => {
     const fetchMock = vi.mocked(fetch);
-    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    // The train is gone afterwards.
+    fetchMock.mockImplementation(
+      async (_, init) => new Response(null, { status: init?.method === 'DELETE' ? 204 : 404 }),
+    );
     await confirmWithFakeTimers();
 
     expect(pushMock).toHaveBeenCalledWith('/journeys');
     expect(screen.getByText('Stopped tracking this train')).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
     await expire();
-    expect(fetchMock).toHaveBeenCalledWith('/api/Train/42', { method: 'DELETE', keepalive: false });
+    expect(fetchMock).toHaveBeenCalledWith('/api/Train/42?journeys=', { method: 'DELETE', keepalive: false });
   });
 
   // `afterDelete="refresh"` -- stays put; the page refreshes once the
   // DELETE has been sent.
   it('stays put with afterDelete "refresh" and refreshes after the DELETE', async () => {
     const fetchMock = vi.mocked(fetch);
-    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    // The train is gone afterwards.
+    fetchMock.mockImplementation(
+      async (_, init) => new Response(null, { status: init?.method === 'DELETE' ? 204 : 404 }),
+    );
     await confirmWithFakeTimers({ afterDelete: 'refresh' });
 
     expect(pushMock).not.toHaveBeenCalled();
     expect(refreshMock).not.toHaveBeenCalled();
     await expire();
-    expect(fetchMock).toHaveBeenCalledWith('/api/Train/42', { method: 'DELETE', keepalive: false });
+    expect(fetchMock).toHaveBeenCalledWith('/api/Train/42?journeys=', { method: 'DELETE', keepalive: false });
     expect(refreshMock).toHaveBeenCalled();
     expect(pushMock).not.toHaveBeenCalled();
   });
