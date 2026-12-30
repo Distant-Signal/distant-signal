@@ -2,7 +2,14 @@ import { Button, Group, NativeSelect, Paper, Stack, Text, VisuallyHidden } from 
 import { TrackEmptyState } from '@/components/TrackEmptyState';
 import { SectionTitle } from '@/components/SectionTitle';
 import { ApiNotFoundError, getLineTrainsSummary, searchTrainsBetween } from '@/lib/api';
-import type { LineCatalogueStation, LineTrainSummary, LineTrainsSummary, TrainSearchResult } from '@/lib/types';
+import { noTrainsText } from '@/lib/noTrains';
+import type {
+  LineCatalogueStation,
+  LineTrainSummary,
+  LineTrainsSummary,
+  NoTrains,
+  TrainSearchResult,
+} from '@/lib/types';
 import { TextLink } from '@/components/TextLink';
 import { IssueFiltersHiddenInputs, IssueFiltersLink, IssueFiltersTextLink } from '@/components/KeepIssueFilters';
 import { ServiceModeBadge } from '@/components/ServiceModeBadge';
@@ -494,12 +501,15 @@ export async function LineTrainsResults({
   now = new Date(),
   params = NO_PARAMS,
   operatorName = (code: string) => code,
+  noTrains,
 }: {
   id: string;
   date: string;
   now?: Date;
   params?: LinePageParams;
   operatorName?: (code: string) => string;
+  /** The line's timetable for `date` has no trains (`lib/noTrains.ts`). */
+  noTrains?: NoTrains | undefined;
 }) {
   const liveView = params.at === null;
   const nowMinute = londonMinuteOfDay(now);
@@ -595,6 +605,18 @@ export async function LineTrainsResults({
   const own = sortByLineTime(summary.trains.filter((t) => t.scope !== 'shared'));
   const shared = summary.trains.filter((t) => t.scope === 'shared');
   const { running, upcoming } = splitRunning(own, liveView ? summary.running : null);
+  // Nothing to pick a time, a direction or a route from.
+  if (noTrains && own.length === 0 && running.length === 0) {
+    return (
+      <Stack gap="sm">
+        {header}
+        <Empty>{noTrainsText(noTrains)}</Empty>
+        {timetableLink}
+        <SharedGroup trains={shared} dateFor={dateFor} operatorName={operatorName} />
+        <HubLinks stations={stations} />
+      </Stack>
+    );
+  }
   const heading = params.dir ? directionLabel(params.dir, stations) : null;
 
   return (

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MantineProvider } from '@mantine/core';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
+import { londonDayKey } from '@/lib/dateFormat';
 import { theme } from '@/lib/theme';
 import {
   AllLinesTable,
@@ -1387,5 +1388,34 @@ describe('AllLinesTable order', () => {
     renderWithMantine(<AllLinesTable {...watchProps()} />);
     fireEvent.change(screen.getByRole('textbox', { name: 'Find a line' }), { target: { value: 'l' } });
     expect(rowNames()).toEqual(['Zulu', 'Delta', 'Kilo', 'Alpha']);
+  });
+});
+
+describe('AllLinesTable on a day without trains', () => {
+  const noTrains = { date: londonDayKey(new Date()), buses: false };
+  const good = { ...reports[0]!.lineStatuses[0]!, statusSeverity: 10 };
+  const rowOf = (name: string) => screen.getByRole('link', { name }).closest('tr') as HTMLElement;
+
+  it('says so in place of a good status, outside "Lines to watch", and beside a disruption', () => {
+    renderWithMantine(
+      <AllLinesTable
+        lines={lines}
+        reports={[
+          { ...reports[0]!, noTrains },
+          report({ id: 'gwr', name: 'Great Western Railway', lineStatuses: [good], noTrains }),
+        ]}
+        pinnedLineIds={[]}
+        tocs={tocs}
+      />,
+    );
+    const quiet = rowOf('Great Western Railway');
+    expect(within(quiet).getByText('No trains today').closest('[data-status-badge]')).not.toBeNull();
+    expect(within(quiet).queryByText('Good service')).not.toBeInTheDocument();
+    expect(within(quiet.closest('tbody') as HTMLElement).getByText(/^All other lines/)).toBeInTheDocument();
+
+    const disrupted = rowOf('West Coast Main Line');
+    expect(within(disrupted).getByText('Minor delays')).toBeInTheDocument();
+    expect(within(disrupted).getByText('No trains today.')).toBeInTheDocument();
+    expect(within(disrupted.closest('tbody') as HTMLElement).getByText(/^Lines to watch/)).toBeInTheDocument();
   });
 });

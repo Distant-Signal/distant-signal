@@ -5,6 +5,7 @@ import StationDisruptionPage, { generateMetadata } from './page';
 import { StationBrowseIndex } from '../StationBrowse';
 import * as api from '@/lib/api';
 import { ApiNotFoundError } from '@/lib/api';
+import { londonDayKey } from '@/lib/dateFormat';
 import { __resetStaleCacheForTests } from '@/lib/liveDataCache';
 import type {
   StationBoard,
@@ -584,6 +585,49 @@ describe('StationDisruptionPage -- outage behaviour', () => {
   });
 
   // A backend outage keeps the last-known content on screen instead of blanking the page.
+  describe('with lines without trains today', () => {
+    const noTrains = { date: londonDayKey(new Date()), nextDate: '2099-01-03', buses: true };
+    const good = (id: string, name: string) => {
+      const line = report(id, name);
+      return { ...line, lineStatuses: [{ ...line.lineStatuses[0]!, statusSeverity: 10, reason: 'Good Service' }] };
+    };
+    const row = (name: string) => screen.getByRole('link', { name: new RegExp(name) }).closest('li')!;
+
+    it('says so beside a disruption, and lists only the disruption', async () => {
+      vi.mocked(api.getStopPointDisruption).mockResolvedValue([
+        { ...report('lner-ecml', 'East Coast Main Line'), noTrains },
+        { ...good('weekly', 'Weekly'), noTrains },
+        good('c2c', 'Running'),
+      ]);
+      await renderPage();
+
+      expect(within(row('East Coast Main Line')).getByText('Severe delays')).toBeInTheDocument();
+      const text =
+        'No trains today. The next trains are on Sat 3 Jan. There are buses today along at least part of the line.';
+      expect(within(row('East Coast Main Line')).getByText(text)).toBeInTheDocument();
+      expect(within(row('Weekly')).getByText('No trains today')).toBeInTheDocument();
+      expect(screen.queryByText('Running')).toBeNull();
+      expect(screen.queryByText(/good service/i)).toBeNull();
+    });
+
+    it('doesn’t call the station’s service good when nothing is reported', async () => {
+      vi.mocked(api.getStopPointDisruption).mockResolvedValue([
+        { ...good('weekly', 'Weekly'), noTrains },
+        good('c2c', 'Running'),
+      ]);
+      await renderPage();
+
+      expect(screen.getByText('No issues reported on this station.')).toBeInTheDocument();
+      expect(screen.queryByText(/good service/i)).toBeNull();
+    });
+
+    it('has no disruptions when every line runs', async () => {
+      vi.mocked(api.getStopPointDisruption).mockResolvedValue([good('c2c', 'Running')]);
+      await renderPage();
+      expect(screen.getByText('No disruptions affecting this station.')).toBeInTheDocument();
+    });
+  });
+
   it('keeps rendering the last-known disruptions when the fetch fails', async () => {
     await renderPage();
     cleanup();

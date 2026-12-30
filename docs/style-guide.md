@@ -1378,8 +1378,19 @@ bar (a `header`, not a `nav`), the 8px Button-sm metrics and the grape wash.
   many cards states "Updated" once, not per card.
 - Delays: light badges, sentence case, "*n* min late" / "*n* min early" /
   "On time". A line that runs no trains says "No trains running", not
-  zero figures. Journey rollups rank untracked legs (done, planned, in
-  progress) < good < planned < awaiting < delayed < not in the timetable <
+  zero figures. A line with none in today's published timetable (the api's
+  `noTrains`; `lib/noTrains.ts`, `LineBadge`) says "No trains today" on a
+  gray badge in place of "Good service", with the next day that has some
+  beside it ("The next trains are on Sat 9 Jan."), not the badge's words
+  again. It counts as informational, not as good. A disruption keeps its own
+  badge, reason and place in every list, with the whole sentence beside it:
+  "No trains today. The next trains are on Sat 9 Jan." Several lines (a
+  mode's) get the gray badge only when none of them has trains and nothing is
+  reported on them. A station never gets it, as trains of a line we don't
+  list there may call: its card says "No issues reported" and "The lines we
+  track here have no trains today. Other trains may still call." Without `noTrains`
+  never say that there are no trains: we may just not have the timetable.
+  Journey rollups rank untracked legs (done, planned, in progress) < good < planned < awaiting < delayed < not in the timetable <
   unmatched < skipped < cancelled.
 - A tracked train is "Planned" (gray) until Network Rail's first report is
   due, and "Not in the timetable" (grape: check the UID or date) when it has
@@ -1536,7 +1547,7 @@ never "this app".
 
 - Sentence case for every heading, nav label, button, badge and page
   title. The only Title Case is an official status name named in running
-  text: "7 more lines are not at Good Service" (`severityLabel` in
+  text: "Every line is running a Good Service" (`severityLabel` in
   `lib/severity.ts`). On a badge the same status
   is sentence case ("Good service", `severityBadgeLabel`).
 - A page's h1 is its nav label: Journeys, Plan a journey, Trains, Status,

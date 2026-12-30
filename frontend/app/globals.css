@@ -2358,15 +2358,15 @@ a[data-text-link-tone='inherit'] {
    long group name) wraps its words; Mantine's would end in an ellipsis. A
    severity, delay or platform badge only wraps in `ds-wrap-badges`: elsewhere
    its row is always as wide as its text (see `[data-status-badge]` above). */
-.statusRow [data-state-badge],
-[data-clickable-card] [data-state-badge],
+.statusRow [data-state-badge]:not([data-status-badge]),
+[data-clickable-card] [data-state-badge]:not([data-status-badge]),
 .ds-wrap-badges :is([data-state-badge], [data-status-badge], [data-delay-badge], [data-platform-badge]) {
   height: auto;
   min-height: var(--badge-height);
 }
 
-.statusRow [data-state-badge] .mantine-Badge-label,
-[data-clickable-card] [data-state-badge] .mantine-Badge-label,
+.statusRow [data-state-badge]:not([data-status-badge]) .mantine-Badge-label,
+[data-clickable-card] [data-state-badge]:not([data-status-badge]) .mantine-Badge-label,
 .ds-wrap-badges
   :is([data-state-badge], [data-status-badge], [data-delay-badge], [data-platform-badge])
   .mantine-Badge-label {

@@ -6,6 +6,7 @@ import { cardOf } from '@/test/clickableCard';
 import { expectNoUnguardedNowrapBadges } from '@/test/shrinkGuard';
 import DashboardPage, { metadata } from './page';
 import * as api from '@/lib/api';
+import { londonDayKey } from '@/lib/dateFormat';
 import { __resetStaleCacheForTests } from '@/lib/liveDataCache';
 import type {
   JourneyDetail,
@@ -317,7 +318,7 @@ describe('DashboardPage', () => {
       report(),
     ]);
     renderWithMantine(await resolveAsync(await DashboardPage()));
-    expect(screen.getByText(/1 line not at Good Service right now/)).toBeInTheDocument();
+    expect(screen.getByText(/1 line with a problem right now/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Central/ })).toHaveAttribute('href', '/lines/central');
   });
 
@@ -474,7 +475,7 @@ describe('DashboardPage', () => {
     ]);
     renderWithMantine(await resolveAsync(await DashboardPage()));
     expect(screen.getByRole('heading', { name: 'Right now' })).toBeInTheDocument();
-    expect(screen.getByText(/1 line not at Good Service right now/)).toBeInTheDocument();
+    expect(screen.getByText(/1 line with a problem right now/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Central/ })).toHaveAttribute('href', '/lines/central');
   });
 
@@ -885,7 +886,7 @@ describe('DashboardPage', () => {
     ]);
     renderWithMantine(await resolveAsync(await DashboardPage()));
     expect(screen.getByRole('heading', { name: 'Right now', level: 2 })).toBeInTheDocument();
-    expect(screen.getByText(/1 line not at Good Service right now/)).toBeInTheDocument();
+    expect(screen.getByText(/1 line with a problem right now/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Central/ })).toHaveAttribute('href', '/lines/central');
   });
 
@@ -926,18 +927,52 @@ describe('DashboardPage', () => {
     it('counts the lines it is not showing and links to the full list', async () => {
       vi.mocked(api.getLineStatusForMode).mockResolvedValue(disruptedReports(12));
       renderWithMantine(await resolveAsync(await DashboardPage()));
-      expect(screen.getByText(/12 lines not at Good Service right now/)).toBeInTheDocument();
+      expect(screen.getByText(/12 lines with a problem right now/)).toBeInTheDocument();
       // Five cards, then the overflow line accounting for the other seven.
       expect(screen.getByRole('link', { name: /Line 05/ })).toBeInTheDocument();
       expect(screen.queryByRole('link', { name: /Line 06/ })).not.toBeInTheDocument();
-      expect(screen.getByText(/Showing the first 5\. 7 more lines are not at Good Service\./)).toBeInTheDocument();
-      expect(overflowLink(/7 more lines are not at Good Service/)).toHaveAttribute('href', '/lines');
+      expect(screen.getByText(/Showing the first 5\. 7 more lines have a problem\./)).toBeInTheDocument();
+      expect(overflowLink(/7 more lines have a problem/)).toHaveAttribute('href', '/lines');
     });
 
-    it('says "line is", not "lines are", when exactly one is hidden', async () => {
+    it('leaves out lines that are only closed for the night', async () => {
+      const closed = disruptedReports(11).map((line) => ({
+        ...line,
+        id: `closed-${line.id}`,
+        name: `Closed ${line.name}`,
+        lineStatuses: [{ ...line.lineStatuses[0]!, statusSeverity: 22, statusSeverityDescription: 'Service Closed' }],
+      }));
+      vi.mocked(api.getLineStatusForMode).mockResolvedValue([...closed, ...disruptedReports(1)]);
+      const { unmount } = renderWithMantine(await resolveAsync(await DashboardPage()));
+      expect(screen.getByText(/1 line with a problem right now/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Line 01' })).toBeInTheDocument();
+      expect(screen.queryByText(/Closed Line|Showing the first/)).not.toBeInTheDocument();
+      unmount();
+      __resetStaleCacheForTests();
+
+      vi.mocked(api.getLineStatusForMode).mockResolvedValue([...closed, report()]);
+      renderWithMantine(await resolveAsync(await DashboardPage()));
+      expect(screen.getByText('No line has a problem right now.')).toBeInTheDocument();
+      expect(screen.queryByText(/good service/i)).not.toBeInTheDocument();
+    });
+
+    it('counts "Exit only" and "No step free access" as problems', async () => {
+      const [first, second] = disruptedReports(2) as [LineStatusReport, LineStatusReport];
+      const status = (statusSeverity: number) => ({ ...first.lineStatuses[0]!, statusSeverity });
+      vi.mocked(api.getLineStatusForMode).mockResolvedValue([
+        { ...first, lineStatuses: [status(26), status(13)] },
+        { ...second, lineStatuses: [status(12)] },
+      ]);
+      renderWithMantine(await resolveAsync(await DashboardPage()));
+      expect(screen.getByText(/2 lines with a problem right now/)).toBeInTheDocument();
+      expect(screen.getByText('No step free access')).toBeInTheDocument();
+      expect(screen.getByText('Exit only')).toBeInTheDocument();
+    });
+
+    it('says "line has", not "lines have", when exactly one is hidden', async () => {
       vi.mocked(api.getLineStatusForMode).mockResolvedValue(disruptedReports(6));
       renderWithMantine(await resolveAsync(await DashboardPage()));
-      expect(screen.getByText(/Showing the first 5\. 1 more line is not at Good Service\./)).toBeInTheDocument();
+      expect(screen.getByText(/Showing the first 5\. 1 more line has a problem\./)).toBeInTheDocument();
     });
 
     it('hides the least severe lines, not an arbitrary five', async () => {
@@ -965,13 +1000,13 @@ describe('DashboardPage', () => {
         ...disruptedReports(4),
       ]);
       renderWithMantine(await resolveAsync(await DashboardPage()));
-      expect(screen.getByText(/6 lines not at Good Service right now/)).toBeInTheDocument();
+      expect(screen.getByText(/6 lines with a problem right now/)).toBeInTheDocument();
       // Four severe lines fill four of the five slots; the fifth goes to the
       // alphabetically-first mild line, and only "Abacus" is hidden.
       expect(screen.getByRole('link', { name: /Line 04/ })).toBeInTheDocument();
       expect(screen.getByRole('link', { name: /Aardvark/ })).toBeInTheDocument();
       expect(screen.queryByRole('link', { name: /Abacus/ })).not.toBeInTheDocument();
-      expect(screen.getByText(/Showing the first 5\. 1 more line is not at Good Service\./)).toBeInTheDocument();
+      expect(screen.getByText(/Showing the first 5\. 1 more line has a problem\./)).toBeInTheDocument();
     });
 
     it('shows no overflow line when the list is exactly full', async () => {
@@ -979,7 +1014,7 @@ describe('DashboardPage', () => {
       // rendered, nothing hidden.
       vi.mocked(api.getLineStatusForMode).mockResolvedValue(disruptedReports(5));
       renderWithMantine(await resolveAsync(await DashboardPage()));
-      expect(screen.getByText(/5 lines not at Good Service right now/)).toBeInTheDocument();
+      expect(screen.getByText(/5 lines with a problem right now/)).toBeInTheDocument();
       expect(screen.getByRole('link', { name: /Line 05/ })).toBeInTheDocument();
       expect(screen.queryByText(/Showing the first/)).not.toBeInTheDocument();
       // The anonymous branch's own "Browse all lines" is still there; what
@@ -1015,8 +1050,8 @@ describe('DashboardPage', () => {
         }),
       ]);
       renderWithMantine(await resolveAsync(await DashboardPage()));
-      expect(screen.getByText(/6 lines not at Good Service right now/)).toBeInTheDocument();
-      expect(screen.getByText(/Showing the first 5\. 1 more line is not at Good Service\./)).toBeInTheDocument();
+      expect(screen.getByText(/6 lines with a problem right now/)).toBeInTheDocument();
+      expect(screen.getByText(/Showing the first 5\. 1 more line has a problem\./)).toBeInTheDocument();
     });
 
     it('renders the overflow line in the authenticated zero-pinned-lines branch too', async () => {
@@ -1045,10 +1080,10 @@ describe('DashboardPage', () => {
       vi.mocked(api.getLineStatusForMode).mockResolvedValue(disruptedReports(7));
       renderWithMantine(await resolveAsync(await DashboardPage()));
       expect(screen.getByRole('heading', { name: 'Right now', level: 2 })).toBeInTheDocument();
-      expect(screen.getByText(/Showing the first 5\. 2 more lines are not at Good Service\./)).toBeInTheDocument();
+      expect(screen.getByText(/Showing the first 5\. 2 more lines have a problem\./)).toBeInTheDocument();
       // "Browse all lines" beside the "Your Lines" heading points at /lines
       // too, so this scopes to the overflow row's own copy of it.
-      expect(overflowLink(/2 more lines are not at Good Service/)).toHaveAttribute('href', '/lines');
+      expect(overflowLink(/2 more lines have a problem/)).toHaveAttribute('href', '/lines');
     });
   });
 
@@ -1242,6 +1277,37 @@ describe('DashboardPage -- pinned station line-coverage distinction', () => {
     expect(screen.queryByText('Not tracked')).not.toBeInTheDocument();
   });
 
+  it('says that a pinned station’s lines have no trains, never that the station has none', async () => {
+    const line = (id: string, statusSeverity = 10, without = true): LineStatusReport => {
+      const base = report();
+      return {
+        ...base,
+        id,
+        lineStatuses: [{ ...base.lineStatuses[0]!, statusSeverity }],
+        ...(without && { noTrains: { date: londonDayKey(new Date()), buses: false } }),
+      };
+    };
+    const stationCard = async (lines: LineStatusReport[]) => {
+      vi.mocked(api.getStopPointDisruption).mockResolvedValue(lines);
+      const { unmount } = renderWithMantine(await resolveAsync(await DashboardPage()));
+      const card = document.querySelector('[data-clickable-card]:has(a[href="/stations/RAY"])');
+      const text = card?.textContent ?? '';
+      unmount();
+      __resetStaleCacheForTests();
+      return text;
+    };
+    const sentence = 'The lines we track here have no trains today. Other trains may still call.';
+
+    const none = await stationCard([line('a'), line('b')]);
+    expect(none).toContain(`No issues reported${sentence}`);
+    expect(none).not.toMatch(/Good service|No trains today/);
+    expect(await stationCard([line('a')])).toContain('The line we track here has no trains today.');
+    expect(await stationCard([line('a'), line('b', 10, false)])).toContain('Good service');
+    const disrupted = await stationCard([line('a', 9), line('b')]);
+    expect(disrupted).toContain('Minor delays');
+    expect(disrupted).toContain(sentence);
+  });
+
   it('prefers fullCoverageStats over sampleStats in the pinned-station card subtitle (Decision 3)', async () => {
     vi.mocked(api.getStopPointDisruption).mockResolvedValue([
       {
@@ -1254,8 +1320,8 @@ describe('DashboardPage -- pinned station line-coverage distinction', () => {
         computedAt: '2026-09-03T00:00:00Z',
         lineStatuses: [
           {
-            statusSeverity: 10,
-            statusSeverityDescription: 'Good Service',
+            statusSeverity: 9,
+            statusSeverityDescription: 'Minor Delays',
             reason: '',
             dataQuality: 'trust-inferred',
             validityPeriods: [],

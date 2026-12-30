@@ -932,7 +932,9 @@ async function shootPage(page: Page, context: BrowserContext, name: string, path
       route.fulfill({ status: 404, contentType: 'text/plain', body: 'no timetable published' }),
     );
   }
-  await page.clock.setFixedTime(FIXED_NOW);
+  // The Lines table drops the api's "no trains today" when it is about
+  // another day than the browser's, and the api's day is the real one.
+  await page.clock.setFixedTime(name === 'lines' ? new Date() : FIXED_NOW);
   await page.goto(path, { waitUntil: 'networkidle' });
   await page.addStyleTag({ content: NO_MOTION_CSS });
   await page.evaluate(() => document.fonts.ready);

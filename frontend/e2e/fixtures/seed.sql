@@ -169,6 +169,58 @@ FROM generate_series(-1, 1) AS offset_days
 ON CONFLICT (line_id, service_date) DO NOTHING;
 
 -- ---------------------------------------------------------------------
+-- A line with no trains today, next tomorrow (no-trains.spec.ts): Heathrow
+-- Express, with an empty timetable yesterday and today, and no train in the
+-- planner's either. Tomorrow, so that the screenshots show no date. c2c's own
+-- above is as empty, but the planner's has a train, so for it the api says
+-- nothing.
+--
+-- The api only believes a day that has trains on at least half of the lines
+-- it knows, so two more run today. A line's trains only count with the api's
+-- fingerprint of its stations (ds-core's `derivation_fingerprint`): a change
+-- to theirs in ds-core's catalogue needs the same one here.
+-- ---------------------------------------------------------------------
+INSERT INTO line_status (line_id, name, mode_name, operators, statuses, computed_at, source)
+VALUES
+  ('heathrow-express', 'Heathrow Express', 'national-rail', '{HX}',
+   '[{"severity":10,"reason":"Good Service","validity":{"from_date":"2026-09-17T00:00:00Z","to_date":null,"is_now":true}}]'::jsonb,
+   NOW(), 'aggregator')
+ON CONFLICT (line_id) DO UPDATE SET
+  statuses = EXCLUDED.statuses, computed_at = EXCLUDED.computed_at;
+
+INSERT INTO schedule_line_population (line_id, service_date, population)
+SELECT line_id, pg_temp.e2e_london_today() + offset_days, '[]'::jsonb
+FROM (VALUES ('heathrow-express', -1), ('heathrow-express', 0),
+             ('gwr-henley-branch', 0), ('gwr-henbury-loop', 0)) AS days(line_id, offset_days)
+ON CONFLICT (line_id, service_date) DO NOTHING;
+
+INSERT INTO line_train_summaries
+  (line_id, service_date, uid, scope, direction, train_status, has_scope, derivation)
+SELECT line_id, pg_temp.e2e_london_today(), 'E2ENT1', 'line', 'down', 'P', TRUE,
+       encode(substring(sha256(convert_to('1|' || stations || '|', 'UTF8')) FROM 1 FOR 8), 'hex')
+FROM (VALUES ('gwr-henley-branch', 'HOT,SHI,TWY,WGV'),
+             ('gwr-henbury-loop', 'ASD,BBZ,BRI,FIT,LWH,SRD')) AS trains(line_id, stations)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO tiploc_crs (tiploc, crs, station_name, stanox, source_sequence)
+VALUES ('E2ENTP', 'PAD', 'E2E PADDINGTON', 'E2E01', 0), ('E2ENTH', 'HXX', 'E2E HEATHROW', 'E2E02', 0),
+       ('E2ENTB', 'BSO', 'E2E BASILDON', 'E2E03', 0), ('E2ENTS', 'PSE', 'E2E PITSEA', 'E2E04', 0)
+ON CONFLICT DO NOTHING;
+
+-- The planner's timetable: c2c's train, Heathrow Express's next, and one
+-- elsewhere for yesterday to be there.
+INSERT INTO schedule_calling_points_full
+  (service_date, uid, seq, tiploc, kind, public_arrival, public_departure, day_offset)
+SELECT pg_temp.e2e_london_today() + offset_days, uid, seq, tiploc, kind, arrival::time, departure::time, 0
+FROM (VALUES (-1, 'E2ENT2', 0, 'ELSEWHR', 'origin', NULL, '09:00'),
+             (0, 'E2ENT4', 0, 'E2ENTB', 'origin', NULL, '09:10'),
+             (0, 'E2ENT4', 1, 'E2ENTS', 'terminate', '09:15', NULL),
+             (1, 'E2ENT3', 0, 'E2ENTP', 'origin', NULL, '09:10'),
+             (1, 'E2ENT3', 1, 'E2ENTH', 'terminate', '09:25', NULL))
+     AS calls(offset_days, uid, seq, tiploc, kind, arrival, departure)
+ON CONFLICT DO NOTHING;
+
+-- ---------------------------------------------------------------------
 -- Stations with real accessibility payloads (captured production fixtures)
 -- ---------------------------------------------------------------------
 INSERT INTO stations (crs, name, latitude, longitude, station_operator, accessibility, fetched_at)

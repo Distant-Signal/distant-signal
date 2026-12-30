@@ -1,4 +1,5 @@
 import type { LineStatusReport } from './types';
+import { lineSeverityGroup } from './noTrains';
 import { severityGroup, severityRank, worstStatus, type SeverityGroup } from './severity';
 import { countryForReport, MERGED_TFL_LINE_IDS, type Country } from './modes';
 
@@ -77,8 +78,7 @@ export function buildNetworkStatusOverview(reports: LineStatusReport[]): Network
   const byCountry: NetworkStatusOverview['byCountry'] = {};
 
   for (const report of real) {
-    const group = severityGroup(worstStatus(report).statusSeverity);
-    counts[group] += 1;
+    counts[lineSeverityGroup(report)] += 1;
 
     if (report.modeName === 'national-rail') {
       byMode.nationalRail.push(report);

@@ -7,6 +7,7 @@ import {
   sampleRow,
   SNAPSHOT_NOTE,
 } from './linePreview';
+import { londonDayKey } from './dateFormat';
 import type { LineStatus, LineStatusReport } from './types';
 
 const TOCS = new Map([
@@ -150,5 +151,33 @@ describe('linePreviewVersion', () => {
       height: 630,
       type: 'image/png',
     });
+  });
+});
+
+describe('a line without trains today', () => {
+  const noTrains = { date: londonDayKey(new Date()), buses: false };
+
+  it('says so on the band, and beside a disruption in a row', () => {
+    const good = linePreviewCard('Chatham', lineReport({ noTrains }), [], TOCS);
+    expect(good.band).toMatchObject({ tone: 'informational', label: 'No trains today' });
+    const minor = linePreviewCard('Chatham', lineReport({ lineStatuses: [MINOR], noTrains }), [], TOCS);
+    expect(minor.band).toMatchObject({ tone: 'mild', label: 'Minor delays' });
+    expect(minor.rows).toContain('No trains today.');
+  });
+
+  it('puts the next trains first, and buses on a row of their own', () => {
+    const full = { ...noTrains, nextDate: '2099-01-03', buses: true };
+    expect(linePreviewCard('Chatham', lineReport({ noTrains: full }), [], TOCS).rows.slice(0, 2)).toEqual([
+      'The next trains are on Sat 3 Jan.',
+      'Buses today along at least part of the line',
+    ]);
+    const minor = linePreviewCard('Chatham', lineReport({ lineStatuses: [MINOR], noTrains: full }), [], TOCS);
+    expect(minor.rows[0]).toBe('No trains today. The next trains are on Sat 3 Jan.');
+  });
+
+  it('has its own image address', () => {
+    expect(linePreviewVersion('Chatham', lineReport({ noTrains }))).not.toBe(
+      linePreviewVersion('Chatham', lineReport()),
+    );
   });
 });

@@ -148,6 +148,17 @@ export function isGoodSeverity(severity: number): boolean {
   return SEVERITY_TABLE[severity]?.group === 'good';
 }
 
+/** Statuses that say something of a line, not that anything is wrong on it:
+ * Special Service, Service Closed (most of TfL's lines, every night) and
+ * Information. */
+const NOT_A_PROBLEM = new Set([0, 22, 26]);
+
+/** Whether `severity` means that something is wrong for a passenger. "Exit
+ * Only" and "No Step Free Access" rank as informational, but do. */
+export function isProblemSeverity(severity: number): boolean {
+  return !isGoodSeverity(severity) && !NOT_A_PROBLEM.has(severity);
+}
+
 export function severityLabel(severity: number): string {
   return SEVERITY_TABLE[severity]?.label ?? 'Unknown';
 }

@@ -1,9 +1,10 @@
 import { Text } from '@mantine/core';
-import { StatusBadge } from './StatusBadge';
+import { LineBadge } from './LineBadge';
 import { AiGeneratedBadge, ENRICHED_INCIDENT_SHORT_NOTE, isEnricherInfluenced } from './AiGeneratedBadge';
 import { LastUpdated } from './LastUpdated';
 import { UpcomingDisruptions } from './UpcomingDisruptions';
 import { runsNoTrains, worstStatus } from '@/lib/severity';
+import { noTrainsBesideBadge, noTrainsToday, showsNoTrains } from '@/lib/noTrains';
 import { representativeStatus, formatSampleSummary } from '@/lib/sampleStats';
 import type { LineStatusReport } from '@/lib/types';
 import { StatusCard } from './StatusCard';
@@ -14,21 +15,29 @@ import { BadgeRow } from './StateBadge';
 export function LineStatusCard({ report, showUpdated = true }: { report: LineStatusReport; showUpdated?: boolean }) {
   const worst = worstStatus(report);
   const representative = representativeStatus(report.lineStatuses);
+  const summary = noTrainsToday(report)
+    ? noTrainsBesideBadge(report)
+    : runsNoTrains(worst.statusSeverity)
+      ? 'No trains running'
+      : formatSampleSummary(representative);
   return (
     <StatusCard
       href={`/lines/${report.id}`}
       title={report.name}
-      badge={<StatusBadge severity={worst.statusSeverity} />}
-      reason={worst.reason}
+      badge={<LineBadge report={report} />}
+      // "Good Service" is the reason of a line with nothing reported.
+      reason={showsNoTrains(report) ? undefined : worst.reason}
     >
       {/* LEG-16: the worst status's severity and reason may have been
           shaped by the incident enricher's LLM. */}
       {'disruption' in worst && isEnricherInfluenced(worst.disruption.source) && (
         <BadgeRow ai={<AiGeneratedBadge note={ENRICHED_INCIDENT_SHORT_NOTE} />} />
       )}
-      <Text size="xs" c="dimmed">
-        {runsNoTrains(worst.statusSeverity) ? 'No trains running' : formatSampleSummary(representative)}
-      </Text>
+      {summary !== undefined && (
+        <Text size="xs" c="dimmed">
+          {summary}
+        </Text>
+      )}
       {/* A note, not a status: the badge above never reflects it. */}
       <UpcomingDisruptions upcoming={report.upcoming} compact />
       {showUpdated && <LastUpdated timestamp={report.computedAt} />}

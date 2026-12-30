@@ -590,3 +590,40 @@ describe('LineTrainsResults: buses and ferries', () => {
     expect(visibleText(row)).toMatch(/Ferry S00001/);
   });
 });
+
+describe('LineTrainsResults on a day without trains', () => {
+  it('says so, with no times or stations to pick, and keeps the timetable and the other trains', async () => {
+    const shared = train({ uid: 'S1', scope: 'shared', lineDue: { time: '14:10', dayOffset: 0 } });
+    vi.mocked(api.getLineTrainsSummary).mockResolvedValue(summary({ trains: [shared] }));
+    renderWithMantine(
+      await LineTrainsResults({
+        id: ID,
+        date: DATE,
+        now: NOW,
+        params: parseLinePageParams({}),
+        noTrains: { date: DATE, nextDate: '2026-10-10', buses: false },
+      }),
+    );
+    expect(screen.getByText('No trains today. The next trains are on Sat 10 Oct.')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByText(/No live departure data/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /timetable/i })).toBeInTheDocument();
+    expect(screen.getByText('Also running along part of this line (1)')).toBeInTheDocument();
+  });
+
+  it('lists a train that runs anyway', async () => {
+    vi.mocked(api.getLineTrainsSummary).mockResolvedValue(
+      summary({ trains: [train({ uid: 'A1', lineDue: { time: '14:10', dayOffset: 0 } })] }),
+    );
+    renderWithMantine(
+      await LineTrainsResults({
+        id: ID,
+        date: DATE,
+        now: NOW,
+        params: parseLinePageParams({}),
+        noTrains: { date: DATE, buses: false },
+      }),
+    );
+    expect(screen.queryByText(/No trains today/)).not.toBeInTheDocument();
+  });
+});

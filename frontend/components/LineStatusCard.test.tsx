@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { screen } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
+import { londonDayKey } from '@/lib/dateFormat';
 import { LineStatusCard } from './LineStatusCard';
 import type { LineStatusReport } from '@/lib/types';
 
@@ -220,5 +221,24 @@ describe('LineStatusCard', () => {
   it('shows no AI badge when the worst status has no Knowledgebase source', () => {
     const { container } = renderWithMantine(<LineStatusCard report={report} />);
     expect(container.querySelector('[data-ai-badge]')).toBeNull();
+  });
+});
+
+describe('LineStatusCard on a day without trains', () => {
+  const noTrains = { date: londonDayKey(new Date()), buses: false };
+
+  it('says so in place of "Good service"', () => {
+    const good = { ...report.lineStatuses[0]!, statusSeverity: 10, reason: 'Good Service' };
+    renderWithMantine(<LineStatusCard report={{ ...report, lineStatuses: [good], noTrains }} />);
+    // Once: a screen reader reads the badge and the text in a row.
+    expect(screen.getByText(/No trains today/).closest('[data-status-badge]')).not.toBeNull();
+    expect(screen.queryByText(/good service/i)).not.toBeInTheDocument();
+  });
+
+  it('keeps a disruption’s badge and reason, with it beside', () => {
+    renderWithMantine(<LineStatusCard report={{ ...report, noTrains }} />);
+    expect(screen.getByText('Minor delays')).toBeInTheDocument();
+    expect(screen.getByText('Signal failure')).toBeInTheDocument();
+    expect(screen.getByText('No trains today.')).toBeInTheDocument();
   });
 });

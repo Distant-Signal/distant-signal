@@ -946,3 +946,19 @@ describe('IssueList', () => {
     expect(other.container.querySelector('[data-ai-badge]')).toBeNull();
   });
 });
+
+describe('IssueList of a line without trains today', () => {
+  it('says nothing is reported, and not "Good service"', () => {
+    const good: LineStatus = {
+      statusSeverity: 10,
+      statusSeverityDescription: 'Good Service',
+      reason: 'Good Service',
+      dataQuality: 'ldbws-inferred',
+      sampleAvailability: { state: 'no-coverage' },
+      fullCoverageAvailability: { state: 'not-enabled' },
+      validityPeriods: [{ fromDate: new Date(NOW).toISOString(), toDate: null, isNow: true }],
+    };
+    renderWithMantine(<IssueList items={[{ status: good }]} now={NOW} noTrains />);
+    expect(screen.getByText('No issues reported on this line.')).toBeInTheDocument();
+  });
+});

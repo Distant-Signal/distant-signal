@@ -25,6 +25,7 @@ import { ServiceRow, ServiceRowList } from '@/components/ServiceRow';
 import classes from '../LineTrains.module.css';
 import { TimetableMore, type TimetableQuery } from './TimetableMore';
 import { describeFailure } from '@/lib/failure';
+import { noTrainsText } from '@/lib/noTrains';
 import { lineCardImage } from '@/lib/lineCardImage';
 import { pageMetadata, previewImageAlt } from '@/lib/pageMetadata';
 import { DataCredits, TRAIN_CREDITS } from '@/components/DataCredits';
@@ -193,6 +194,68 @@ function DirectionChips({ id, params, page }: { id: string; params: TimetablePag
   );
 }
 
+/** Why no train is listed: the line has none that day, the filters match
+ * none, or (with no filters) we found none of its own: other lines' trains
+ * may run along it, or the timetable may be incomplete, so that doesn't say
+ * that there are no trains. */
+function NoTimetableTrains({
+  id,
+  params,
+  page,
+  today,
+  busesListed,
+}: {
+  id: string;
+  params: TimetablePageParams;
+  page: LineTimetablePage;
+  today: string;
+  busesListed: boolean;
+}) {
+  const link = (href: string, label: string) => (
+    <TextLink href={href} inline underline="always">
+      {label}
+    </TextLink>
+  );
+  const others = timetableHref(id, { date: params.date, scope: 'shared' });
+  // It is about the line's own list. Other trains along the line, the buses
+  // among them, may be there under other filters.
+  if (page.noTrains && params.scope !== 'shared') {
+    return (
+      <Empty>
+        {noTrainsText(page.noTrains, { today: page.noTrains.date === today })}
+        {busesListed && <> {link(others, 'Show the buses')}</>}
+      </Empty>
+    );
+  }
+  const narrowed = [params.dir, params.from, params.to, params.at, params.after].some((value) => value !== null);
+  // Clearing keeps the list of other trains, unless that itself is empty.
+  const cleared = narrowed ? params.scope : null;
+  return narrowed || params.scope === 'shared' ? (
+    <Empty>
+      No trains match these filters.{' '}
+      {link(timetableHref(id, { date: params.date, scope: cleared }), 'Clear the filters')}
+    </Empty>
+  ) : (
+    <Empty>
+      We couldn&apos;t find any of this line&apos;s own trains in this day&apos;s timetable.{' '}
+      {link(others, 'Show other trains along it')}
+    </Empty>
+  );
+}
+
+/** Whether the list of other trains along the line has the buses that
+ * `noTrains` is about. It leaves out those whose way along the line wasn't
+ * recognised, and may then have none to show. */
+async function otherTrainsHaveBuses(id: string, date: string): Promise<boolean> {
+  try {
+    const { trains } = await getLineTimetable(id, { date, scope: 'shared', limit: TIMETABLE_PAGE_SIZE });
+    return trains.some(({ serviceMode }) => serviceMode === 'bus' || serviceMode === 'replacementBus');
+  } catch (err) {
+    log.warn('Bus timetable fetch failed.', { line_id: id, error: err });
+    return false;
+  }
+}
+
 type Loaded = { page: LineTimetablePage } | { error: 'unpublished' | 'unavailable' };
 
 /** `/lines/{id}/timetable`: the line's full day, cursor-paged
@@ -259,6 +322,7 @@ export default async function LineTimetablePage({
     );
   }
   const { page } = loaded;
+  const busesListed = page.noTrains?.buses === true && tp.scope !== 'shared' && (await otherTrainsHaveBuses(id, date));
   const stations = page.stations;
   const fromName = page.from ? stationName(page.from, stations) : null;
   const toName = page.to ? stationName(page.to, stations) : null;
@@ -284,7 +348,7 @@ export default async function LineTimetablePage({
         {formatDate(`${date}T12:00:00Z`)} · {timeMeaning} · {TIMES_IN_UK_LOCAL_TIME}
       </Text>
       <Filters id={id} params={tp} date={date} today={today} stations={stations} />
-      <DirectionChips id={id} params={tp} page={page} />
+      {!(page.noTrains && tp.scope !== 'shared') && <DirectionChips id={id} params={tp} page={page} />}
 
       <Stack gap="xs">
         <Group justify="space-between" gap="xs" wrap="wrap">
@@ -308,12 +372,7 @@ export default async function LineTimetablePage({
           </Text>
         )}
         {page.trains.length === 0 ? (
-          <Empty>
-            No trains match these filters.{' '}
-            <TextLink href={timetableHref(id, { date: tp.date })} inline underline="always">
-              Clear the filters
-            </TextLink>
-          </Empty>
+          <NoTimetableTrains id={id} params={tp} page={page} today={today} busesListed={busesListed} />
         ) : (
           <>
             <ServiceRowList aria-label="Trains">

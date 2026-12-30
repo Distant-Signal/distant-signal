@@ -21,7 +21,7 @@ import {
 import { forMetadata } from '@/lib/metadataPreview';
 import { withStaleFallback } from '@/lib/liveDataCache';
 import { LineStatusRow, LineStatusRowItem, LineStatusRowList } from '@/components/LineStatusRow';
-import { StatusBadge } from '@/components/StatusBadge';
+import { LineBadge } from '@/components/LineBadge';
 import { IssueList } from '@/components/IssueList';
 import { PinToggle } from '@/components/PinToggle';
 import { InlineList } from '@/components/InlineList';
@@ -38,7 +38,8 @@ import { RecentlyCleared } from '@/components/RecentlyCleared';
 import { FoldedRecentlyCleared } from '@/components/FoldedRecentlyCleared';
 import { StationFold } from '@/components/StationFold';
 import { worstStatus, severityRank } from '@/lib/severity';
-import { dedupeStationIssues } from '@/lib/stationIssues';
+import { dedupeStationIssues, hasIssue, linesToMention } from '@/lib/stationIssues';
+import { noTrainsBesideBadge, noTrainsToday } from '@/lib/noTrains';
 import { representativeStatus, formatSampleSummary } from '@/lib/sampleStats';
 import type { LineStatusReport, Preferences, StationAccessibilityData, StationOperatorSampleStats } from '@/lib/types';
 import { pageMetadata, previewImageAlt } from '@/lib/pageMetadata';
@@ -126,7 +127,7 @@ interface StationDisruptions {
 async function fetchStationDisruptions(crs: string): Promise<StationDisruptions> {
   try {
     const reports = await withStaleFallback(`stopPointDisruption:${crs}`, () => getStopPointDisruption(crs));
-    return { reports, coverage: 'covered' };
+    return { reports: linesToMention(reports), coverage: 'covered' };
   } catch (err) {
     if (err instanceof ApiNotFoundError) {
       return { reports: [], coverage: 'none' };
@@ -424,7 +425,10 @@ export default async function StationDisruptionPage({
   // eslint-disable-next-line react-hooks/purity -- server component: one timestamp per request, passed down so SSR and hydration agree
   const now = Date.now();
 
-  const items = dedupeStationIssues(reports);
+  // A line that is only there for its missing trains adds nothing to a list of
+  // issues; without any, the list says so.
+  const withIssues = reports.filter(hasIssue);
+  const items = dedupeStationIssues(withIssues.length > 0 ? withIssues : reports);
   // Worst first, then alphabetical — the previous order was whatever the
   // API iterated, which visibly differed between viewports on the same data.
   const orderedReports = [...reports].sort((a, b) => {
@@ -502,7 +506,7 @@ export default async function StationDisruptionPage({
       </PageHeader>
 
       {/* Only when a current disruption names this station by code. */}
-      <StationAffectedNotice reports={reports} crs={crs} stationName={stationName ?? crs} />
+      <StationAffectedNotice reports={withIssues} crs={crs} stationName={stationName ?? crs} />
 
       {/* Departures first: what most visitors came for. Only when the api
           answered with a board. */}
@@ -569,22 +573,35 @@ export default async function StationDisruptionPage({
                 are links now, which the review asked for and the previous
                 plain `Text` headings weren't. */}
             <LineStatusRowList label="Lines at this station" columns={2}>
-              {orderedReports.map((report) => (
-                <LineStatusRowItem key={report.id}>
-                  <LineStatusRow
-                    href={`/lines/${report.id}`}
-                    name={report.name}
-                    badge={<StatusBadge severity={worstStatus(report).statusSeverity} />}
-                  >
-                    <Text size="xs" c="dimmed">
-                      {formatSampleSummary(representativeStatus(report.lineStatuses))}
-                    </Text>
-                  </LineStatusRow>
-                </LineStatusRowItem>
-              ))}
+              {orderedReports.map((report) => {
+                const summary = noTrainsToday(report)
+                  ? noTrainsBesideBadge(report)
+                  : formatSampleSummary(representativeStatus(report.lineStatuses));
+                return (
+                  <LineStatusRowItem key={report.id}>
+                    <LineStatusRow
+                      href={`/lines/${report.id}`}
+                      name={report.name}
+                      badge={<LineBadge report={report} />}
+                    >
+                      {summary !== undefined && (
+                        <Text size="xs" c="dimmed">
+                          {summary}
+                        </Text>
+                      )}
+                    </LineStatusRow>
+                  </LineStatusRowItem>
+                );
+              })}
             </LineStatusRowList>
             <Divider />
-            <IssueList items={items} now={now} subject="station" urlPrefix="issue" />
+            <IssueList
+              items={items}
+              now={now}
+              subject="station"
+              noTrains={reports.some((report) => noTrainsToday(report) !== undefined)}
+              urlPrefix="issue"
+            />
           </>
         )}
 
