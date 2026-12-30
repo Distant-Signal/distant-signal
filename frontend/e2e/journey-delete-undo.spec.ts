@@ -106,4 +106,38 @@ test.describe('undoing a journey delete (logged in)', () => {
     await page.goto('/privacy');
     await expect.poll(() => status(request, journeyId as string), { timeout: 5_000 }).toBe(404);
   });
+
+  test.describe('when the browser drops the DELETE', () => {
+    // It would serve the scripts the test blocks.
+    test.use({ serviceWorkers: 'block' });
+
+    test('a DELETE the browser dropped is sent by the next page, which never shows the journey', async ({
+      page,
+      request,
+    }) => {
+      journeyId = await createJourney(request, 'E2E dropped on leaving');
+      const row = page.locator(`main a[href="/journeys/${journeyId}"]`);
+      // What Chromium sometimes does with a request made as the page goes.
+      await page.addInitScript(() => {
+        const send = window.fetch;
+        window.fetch = (input, init) =>
+          init?.keepalive && init.method === 'DELETE' ? new Promise(() => {}) : send(input, init);
+      });
+      await confirmDelete(page, journeyId);
+
+      // With no JavaScript yet, the server's list has it, but hidden.
+      await page.route('**/_next/static/**/*.js', (route) => route.abort());
+      await page.goto('/journeys');
+      await expect(row).toHaveCount(1);
+      await expect(row).toBeHidden();
+      expect(await status(request, journeyId)).toBe(200);
+
+      await page.unroute('**/_next/static/**/*.js');
+      await page.goto('/journeys');
+      await expect(row).toBeHidden();
+      await expect.poll(() => status(request, journeyId as string), { timeout: 5_000 }).toBe(404);
+      await expect(page.getByRole('alert').filter({ hasText: "Couldn't" })).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => sessionStorage.getItem('ds-unfinished-deletes'))).toBe('[]');
+    });
+  });
 });

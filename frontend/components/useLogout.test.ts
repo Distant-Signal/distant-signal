@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { clearBrowserAccountData, forgetThisDevicePush } from '@/lib/browserAccountData';
+import { resetPendingDeletes, scheduleDelete } from '@/lib/pendingDeletes';
 import { useLogout } from './useLogout';
 
 const refresh = vi.fn();
@@ -43,6 +44,14 @@ describe('useLogout', () => {
     expect(calls).toEqual(['forget push', 'fetch /api/auth/logout', 'clear storage']);
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(result.current.loggingOut).toBe(false);
+  });
+
+  it('first finishes a delete that could still be undone, while there is a session', async () => {
+    scheduleDelete({ kind: 'journey', id: 'j_1', message: 'Journey deleted' });
+    const { result } = renderHook(() => useLogout());
+    await act(() => result.current.logout());
+    expect(calls).toEqual(['fetch /api/Journeys/j_1', 'forget push', 'fetch /api/auth/logout', 'clear storage']);
+    resetPendingDeletes();
   });
 
   it('still clears and refreshes when the logout request fails', async () => {

@@ -1,4 +1,5 @@
 import { clearBrowserAccountData, forgetThisDevicePush } from './browserAccountData';
+import { settlePendingDeletes } from './pendingDeletes';
 
 /** "Log out everywhere": the request and what follows a 2xx.
  *
@@ -28,9 +29,11 @@ export function safeEndSessionUrl(value: unknown): string | null {
   return url.href;
 }
 
-/** Sends the request. First stops this device's push notifications, as
- * logging out does, while the session still exists to authorise it. */
+/** Sends the request. First finishes any delete still in its undo window and
+ * stops this device's push notifications, as logging out does, while the
+ * session still exists to authorise them. */
 export async function requestLogoutEverywhere(): Promise<Response> {
+  await settlePendingDeletes();
   await forgetThisDevicePush();
   return fetch('/api/auth/logout-everywhere', { method: 'POST' });
 }

@@ -143,7 +143,7 @@ describe('DeleteTrainButton', () => {
 
   // DS-124: stopping tracking deletes the train's own one-leg journey.
   it("says the train's own journey goes too", async () => {
-    renderWithMantine(<DeleteTrainButton trackingId="42" sharedGroupCount={1} deletesJourney />);
+    renderWithMantine(<DeleteTrainButton trackingId="42" sharedGroupCount={1} ownJourneys={['j_1']} />);
     fireEvent.click(screen.getByRole('button', { name: 'Stop tracking' }));
     await waitFor(() => screen.getByRole('button', { name: 'Confirm stop tracking' }));
     expect(screen.getByText('Its journey is deleted too.')).toBeInTheDocument();

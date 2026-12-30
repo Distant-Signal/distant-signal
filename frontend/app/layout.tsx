@@ -17,6 +17,8 @@ import { LoginConsentProvider } from '@/components/LoginConsentNote';
 import { LEGAL_CONFIG, legalPagesPublished, legalPagesVisible } from '@/lib/legal';
 import { AppMantineProvider } from '@/components/AppMantineProvider';
 import { ConnectivityMonitor } from '@/components/ConnectivityMonitor';
+import { StoredDeletes } from '@/components/StoredDeletes';
+import { STORED_DELETES_SCRIPT } from '@/lib/storedDeletes';
 import { PendingDeleteToasts } from '@/components/PendingDeleteToasts';
 import { ConnectedAppNotice } from '@/components/ConnectedAppNotice';
 import { PersonalTokenNotice } from '@/components/PersonalTokenNotice';
@@ -154,6 +156,7 @@ async function NavBarWithSession({ freshness }: { freshness: DataFreshness | nul
       {/* `getSessionOrLoggedOut()` returns `LOGGED_OUT_SESSION` itself only
           when the check failed; a real answer is a fresh object. A failed
           check is not a logout, so it must not wipe the visitor's secrets. */}
+      <StoredDeletes accountId={session === LOGGED_OUT_SESSION ? undefined : session.id} />
       <BrowserSecretsGuard signedIn={session === LOGGED_OUT_SESSION ? null : session.authenticated} />
     </>
   );
@@ -251,6 +254,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             doesn't pop in after hydration (lib/prideMode.ts). Same nonce
             as ColorSchemeScript above. */}
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: PRIDE_MODE_SCRIPT }} />
+        {/* Hides journeys whose delete is about to be sent again
+            (lib/storedDeletes.ts), before the first paint. */}
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: STORED_DELETES_SCRIPT }} />
         <a href="#main-content" className="skip-link">
           Skip to content
         </a>

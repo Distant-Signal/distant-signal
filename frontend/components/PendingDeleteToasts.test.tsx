@@ -17,8 +17,6 @@ function schedule(id: number) {
       kind: 'journey',
       id: String(id),
       message: 'Journey deleted',
-      url: `/api/Journeys/${String(id)}`,
-      failure: ['delete', 'the journey'],
     });
   });
 }

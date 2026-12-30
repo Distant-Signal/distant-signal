@@ -2,6 +2,7 @@
 
 import type { Ref } from 'react';
 import { ConfirmActionButton, type ConfirmActionButtonHandle } from './ConfirmActionButton';
+import { DELETES } from '@/lib/pendingDeletes';
 
 /** Direct, one-click "delete this journey" action on `/journeys/[id]`
  * (feature request: "journeys should be mutable ... you should be able to
@@ -65,14 +66,13 @@ export function DeleteJourneyButton({
       label="Delete journey"
       actionName="delete journey"
       title="Delete this journey?"
-      request={() => fetch(`/api/Journeys/${journeyId}`, { method: 'DELETE' })}
-      failure={['delete', 'the journey']}
+      request={() => fetch(DELETES.journey.url(journeyId), { method: 'DELETE' })}
+      failure={DELETES.journey.failure}
       loginPrompt="Log in to delete this journey"
       deferred={{
         kind: 'journey',
         id: journeyId,
         message: 'Journey deleted',
-        url: `/api/Journeys/${journeyId}`,
         afterSchedule: (router) => router.push('/journeys'),
       }}
     >

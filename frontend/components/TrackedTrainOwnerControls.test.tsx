@@ -8,7 +8,7 @@ import { TrackedTrainOwnerControls } from './TrackedTrainOwnerControls';
 
 interface DeleteProps {
   inJourney?: boolean;
-  deletesJourney?: boolean;
+  ownJourneys?: string[];
   trackingId?: string;
 }
 
@@ -32,7 +32,7 @@ describe.each(ID_SHAPES)('TrackedTrainOwnerControls (%s)', (_name, shape) => {
   it('is in a journey when a bigger journey than its own one-leg one has it', () => {
     const props = render({ journeyIds: [1, 2], singleLegJourneyIds: [1] });
     expect(props?.inJourney).toBe(true);
-    expect(props?.deletesJourney).toBe(true);
+    expect(props?.ownJourneys).toEqual([testPublicId(1)]);
     expect(props?.trackingId).toBe(testTrackingId(5));
     expect(screen.getByRole('link', { name: 'Open journey' })).toHaveAttribute('href', `/journeys/${testPublicId(1)}`);
   });
@@ -40,7 +40,7 @@ describe.each(ID_SHAPES)('TrackedTrainOwnerControls (%s)', (_name, shape) => {
   it('is in no journey when its own one-leg journey is the only one', () => {
     const props = render({ journeyIds: [1], singleLegJourneyIds: [1] });
     expect(props?.inJourney).toBe(false);
-    expect(props?.deletesJourney).toBe(true);
+    expect(props?.ownJourneys).toEqual([testPublicId(1)]);
   });
 
   it('is in a journey for any journey when the api sent no one-leg list', () => {
@@ -48,6 +48,6 @@ describe.each(ID_SHAPES)('TrackedTrainOwnerControls (%s)', (_name, shape) => {
     const { singleLegJourneyIds: _ids, singleLegJourneyPublicIds: _publicIds, ...withoutOwn } = train;
     renderWithMantine(<TrackedTrainOwnerControls train={shape(withoutOwn)} />);
     expect(deleteProps.latest?.inJourney).toBe(true);
-    expect(deleteProps.latest?.deletesJourney).toBe(false);
+    expect(deleteProps.latest?.ownJourneys).toBeUndefined();
   });
 });

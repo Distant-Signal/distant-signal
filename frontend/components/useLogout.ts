@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { clearBrowserAccountData, forgetThisDevicePush } from '@/lib/browserAccountData';
+import { settlePendingDeletes } from '@/lib/pendingDeletes';
 
 /** The log-out action, as a hook rather than as a component — the
  * counterpart to `useLoginHref.ts`, and for the same reason: the control
@@ -25,7 +26,8 @@ import { clearBrowserAccountData, forgetThisDevicePush } from '@/lib/browserAcco
  * person to log in on this browser can't use the previous user's grant.
  * And stops this device's push notifications (`forgetThisDevicePush`),
  * which the api's logout leaves in place, so the next person on a shared
- * device doesn't get the previous user's alerts. */
+ * device doesn't get the previous user's alerts. A journey or train still
+ * in its undo window is deleted first (`settlePendingDeletes`). */
 export function useLogout() {
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -33,7 +35,8 @@ export function useLogout() {
   async function logout() {
     setLoggingOut(true);
     try {
-      // First, while the session still exists to authorise the delete.
+      // First, while the session still exists to authorise the deletes.
+      await settlePendingDeletes();
       await forgetThisDevicePush();
       await fetch('/api/auth/logout', { method: 'POST' });
     } catch {
