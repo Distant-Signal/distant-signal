@@ -26,7 +26,7 @@ import { legRef } from './publicId';
 import { ID_SHAPES } from '@/test/zeroNumericIds';
 import { trainLeg, untrackedLeg } from '@/test/journeyFixtures';
 import { replanSuggestion, suggestionSet, trainSuggestionLeg, openBreakSummary } from '@/test/replanFixtures';
-import type { RevisionLeg } from './types';
+import type { ReplanSuggestionLeg, RevisionLeg } from './types';
 import { REVISION_LEG_DEFAULTS } from '@/test/apiDefaults';
 
 const facts: BreakTitleFacts = {
@@ -212,6 +212,25 @@ describe('suggestion rows', () => {
       ],
     });
     expect(suggestionLegLines(walk)).toEqual(["Walk, Euston to King's Cross"]);
+  });
+
+  it('words a platform walk as the journey page does', () => {
+    const walk = {
+      kind: 'untracked' as const,
+      transitMode: 'walk' as const,
+      originName: 'London St Pancras International (SPL)',
+      destinationName: 'London St Pancras International (STP)',
+      lineName: null,
+      originStopId: null,
+      destinationStopId: null,
+      plannedDeparture: '2026-09-17T09:00:00Z',
+      plannedArrival: '2026-09-17T09:15:00Z',
+    };
+    const lines = (legs: ReplanSuggestionLeg[]) => suggestionLegLines(replanSuggestion({ legs }));
+    const train = trainSuggestionLeg();
+    expect(lines([train, walk, train])[1]).toBe('Change platforms at London St Pancras International');
+    expect(lines([walk, train])[0]).toBe('Walk to the platforms at London St Pancras International');
+    expect(lines([train, walk])[1]).toBe('Walk from the platforms at London St Pancras International');
   });
 });
 

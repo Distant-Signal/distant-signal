@@ -169,9 +169,10 @@ export function suggestionSummary(
 }
 
 /** The legs of a suggestion in words, one per leg: "10:04 York to
- * Newcastle, LNER (GR)", "Walk, Euston to King's Cross". */
+ * Newcastle, LNER (GR)", "Walk, Euston to King's Cross", "Change
+ * platforms at London St Pancras International". */
 export function suggestionLegLines(suggestion: ReplanSuggestion): string[] {
-  return suggestion.legs.map((leg) => {
+  return suggestion.legs.map((leg, index, legs) => {
     const origin = legOriginName(leg);
     const destination = legDestinationName(leg);
     const route = origin && destination ? `${origin} to ${destination}` : (origin ?? destination ?? '');
@@ -181,6 +182,8 @@ export function suggestionLegLines(suggestion: ReplanSuggestion): string[] {
         .filter(Boolean)
         .join(', ');
     }
+    const platforms = platformWalkText(leg, { previous: legs[index - 1], next: legs[index + 1] });
+    if (platforms) return platforms;
     const mode = transitModeLabel(leg.transitMode);
     const what = leg.lineName ? `${mode}: ${leg.lineName}` : mode;
     return route ? `${what}, ${route}` : what;
