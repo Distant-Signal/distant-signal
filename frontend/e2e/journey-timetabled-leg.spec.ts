@@ -96,6 +96,8 @@ test.describe('timetabled legs', () => {
     const page = await context.newPage();
     await page.goto('/journeys');
     await api(page, 'DELETE', `/Journeys/${journeyId}`);
+    // This runs again if the same worker gets the other test later.
+    journeyId = null;
     await context.close();
   });
 
