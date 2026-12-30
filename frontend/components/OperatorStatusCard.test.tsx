@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
+import { londonDayKey } from '@/lib/dateFormat';
 import { OperatorStatusCard } from './OperatorStatusCard';
-import type { OperatorSummary } from '@/lib/types';
+import type { LineStatusReport, OperatorSummary } from '@/lib/types';
 import { OPERATOR_SUMMARY_DEFAULTS } from '@/test/apiDefaults';
 
 // PinToggle calls useRouter() from next/navigation, which throws
@@ -226,5 +227,81 @@ describe('OperatorStatusCard', () => {
       );
       expect(screen.getByText('Signal failure')).toBeInTheDocument();
     });
+  });
+});
+
+describe('OperatorStatusCard with lines without trains today', () => {
+  const good: OperatorSummary = { ...operator, worstSeverity: 10, reason: 'Good Service' };
+  const line = (id: string, without = true): LineStatusReport => ({
+    $type: 'DistantSignal.LineStatusReport',
+    attribution: [],
+    id,
+    name: id,
+    modeName: 'national-rail',
+    operators: ['VT'],
+    computedAt: '2026-07-15T09:00:00Z',
+    lineStatuses: [],
+    ...(without && { noTrains: { date: londonDayKey(new Date()), buses: false } }),
+  });
+  const sentence = 'The lines we track for this operator have no trains today. Its other trains may still run.';
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('says so of its lines, never of the operator, when none of them has any', () => {
+    renderWithMantine(<OperatorStatusCard operator={good} reports={[line('wcml'), line('ecml')]} pinned={false} />);
+    expect(screen.getByText('No issues reported')).toBeInTheDocument();
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+    expect(screen.queryByText(/^No trains today|good service|running normally|Avg delay/i)).not.toBeInTheDocument();
+  });
+
+  it('speaks of a single line as one', () => {
+    renderWithMantine(
+      <OperatorStatusCard operator={{ ...good, lineIds: ['wcml'] }} reports={[line('wcml')]} pinned={false} />,
+    );
+    expect(
+      screen.getByText('The line we track for this operator has no trains today. Its other trains may still run.'),
+    ).toBeInTheDocument();
+  });
+
+  it('counts them when only some have none', () => {
+    renderWithMantine(
+      <OperatorStatusCard operator={good} reports={[line('wcml'), line('ecml', false)]} pinned={false} />,
+    );
+    expect(screen.getByText('Good service')).toBeInTheDocument();
+    expect(screen.getByText('2 lines, none affected. 1 has no trains today.')).toBeInTheDocument();
+    expect(screen.queryByText(sentence)).toBeNull();
+  });
+
+  it('never says that none has any while a line has no report', () => {
+    renderWithMantine(<OperatorStatusCard operator={good} reports={[line('wcml'), line('other')]} pinned={false} />);
+    expect(screen.getByText('Good service')).toBeInTheDocument();
+    expect(screen.queryByText(sentence)).toBeNull();
+  });
+
+  it('keeps a disruption, with it beside', () => {
+    renderWithMantine(<OperatorStatusCard operator={operator} reports={[line('wcml'), line('ecml')]} pinned={false} />);
+    expect(screen.getByText('Minor delays')).toBeInTheDocument();
+    expect(screen.getByText('Signal failure')).toBeInTheDocument();
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+  });
+
+  it('counts them beside a disruption when only some have none', () => {
+    renderWithMantine(
+      <OperatorStatusCard operator={operator} reports={[line('wcml', false), line('ecml')]} pinned={false} />,
+    );
+    expect(screen.getByText('Signal failure')).toBeInTheDocument();
+    expect(screen.getByText('Worst of 2 lines · 1 has no trains today')).toBeInTheDocument();
+    expect(screen.queryByText(sentence)).toBeNull();
+  });
+
+  it('reads as before without the reports', () => {
+    renderWithMantine(<OperatorStatusCard operator={good} pinned={false} />);
+    expect(screen.getByText('2 lines, all running normally')).toBeInTheDocument();
   });
 });

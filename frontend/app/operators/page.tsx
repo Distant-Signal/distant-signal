@@ -1,9 +1,10 @@
 import { Stack, Text, Title } from '@mantine/core';
 import type { Metadata } from 'next';
-import { getAllOperators, getPreferences, getSessionOrLoggedOut } from '@/lib/api';
+import { getAllOperators, getLineStatusForMode, getPreferences, getSessionOrLoggedOut } from '@/lib/api';
 import { withStaleFallback } from '@/lib/liveDataCache';
 import { OperatorStatusCard } from '@/components/OperatorStatusCard';
 import { SearchableList } from '@/components/SearchableList';
+import { DISPLAYED_MODES_PARAM } from '@/lib/modes';
 import { severityRank } from '@/lib/severity';
 import type { OperatorSummary, Preferences } from '@/lib/types';
 import { OWN_PREVIEW_IMAGE, pageMetadata } from '@/lib/pageMetadata';
@@ -48,8 +49,13 @@ export default async function OperatorsPage({
 } = {}) {
   const { q } = (await searchParams) ?? {};
   const initialQuery = Array.isArray(q) ? q[0] : q;
-  const [operators, preferences, viewerIsAnonymous] = await Promise.all([
+  const [operators, reports, preferences, viewerIsAnonymous] = await Promise.all([
     withStaleFallback('allOperators', () => getAllOperators()),
+    // Only for which lines have no trains today, which the summaries don't
+    // say: without it the cards read as they would on any other day.
+    withStaleFallback(`lineStatusForMode:${DISPLAYED_MODES_PARAM}`, () =>
+      getLineStatusForMode(DISPLAYED_MODES_PARAM),
+    ).catch(() => []),
     getPreferences().catch(() => NO_PREFERENCES),
     // `getSessionOrLoggedOut()` (`lib/api.ts`) already degrades a failed
     // check to the logged-out `SessionInfo` shape (logging it first) --
@@ -88,6 +94,7 @@ export default async function OperatorsPage({
             node: (
               <OperatorStatusCard
                 operator={operator}
+                reports={reports}
                 pinned={pinnedSet.has(operator.code)}
                 needsAccountHint={viewerIsAnonymous}
               />

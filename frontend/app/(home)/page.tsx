@@ -660,6 +660,7 @@ async function SessionHome() {
               <OperatorStatusCard
                 key={operator.code}
                 operator={operator}
+                reports={allReports}
                 pinned
                 // `LineStatusCard` (the "Your Lines" card just above) has no
                 // pin control of its own, so this card goes without one too

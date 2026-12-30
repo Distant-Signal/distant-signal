@@ -1,11 +1,13 @@
 import { Group, Text } from '@mantine/core';
+import { StateBadge } from './StateBadge';
 import { StatusBadge } from './StatusBadge';
 import { LastUpdated } from './LastUpdated';
 import { PinToggle } from './PinToggle';
 import { TextLink } from './TextLink';
+import { noTrainsToday } from '@/lib/noTrains';
 import { formatOperatorSampleSummary } from '@/lib/operatorStats';
 import { isGoodSeverity } from '@/lib/severity';
-import type { OperatorSummary } from '@/lib/types';
+import type { LineStatusReport, OperatorSummary } from '@/lib/types';
 import { StatusCard } from './StatusCard';
 
 /** The "Worst of N lines · {name}" qualifier under the reason text: a rollup's
@@ -24,16 +26,18 @@ import { StatusCard } from './StatusCard';
  * lines") without a name or a link, rather than rendering nothing. Says "N
  * lines, all running normally" instead of "Worst of N" when nothing is
  * actually wrong -- "worst of" reads
- * as an accusation when every line is Good Service. */
-function RollupScopeLine({ operator }: { operator: OperatorSummary }) {
+ * as an accusation when every line is Good Service. A line without trains
+ * today isn't running normally, so it says how many have none. */
+function RollupScopeLine({ operator, withoutTrains }: { operator: OperatorSummary; withoutTrains: number }) {
   const lineCount = operator.lineIds.length;
   if (lineCount === 0) return null;
   const linesWord = lineCount === 1 ? 'line' : 'lines';
+  const none = `${withoutTrains} ${withoutTrains === 1 ? 'has' : 'have'} no trains today`;
 
   if (isGoodSeverity(operator.worstSeverity)) {
     return (
       <Text size="xs" c="dimmed">
-        {lineCount} {linesWord}, all running normally
+        {lineCount} {linesWord}, {withoutTrains === 0 ? 'all running normally' : `none affected. ${none}.`}
       </Text>
     );
   }
@@ -49,6 +53,8 @@ function RollupScopeLine({ operator }: { operator: OperatorSummary }) {
           </TextLink>
         </>
       ) : null}
+      {/* With none on any line, the card says so below. */}
+      {withoutTrains > 0 && withoutTrains < lineCount && ` · ${none}`}
     </Text>
   );
 }
@@ -71,12 +77,15 @@ function RollupScopeLine({ operator }: { operator: OperatorSummary }) {
  * links must not hear "History" nine times over. */
 export function OperatorStatusCard({
   operator,
+  reports = [],
   pinned,
   needsAccountHint = false,
   showPin = true,
   dedupedLineId,
 }: {
   operator: OperatorSummary;
+  /** The lines' own reports, for the ones without trains today. */
+  reports?: readonly LineStatusReport[];
   pinned: boolean;
   needsAccountHint?: boolean;
   /** Whether the pin star renders at all. Defaults to `true` -- every
@@ -98,14 +107,34 @@ export function OperatorStatusCard({
 }) {
   const reasonAlreadyShownAbove = dedupedLineId !== undefined && dedupedLineId === operator.worstLineId;
 
+  // By the lines' own reports: the summary doesn't say. A line with no report
+  // isn't counted, as nothing says that it has no trains.
+  const withoutTrains = reports.filter(
+    (report) => operator.lineIds.includes(report.id) && noTrainsToday(report) !== undefined,
+  ).length;
+  const noTrains = withoutTrains > 0 && withoutTrains === operator.lineIds.length;
+  // Not "No trains today", as on the lines themselves (`LineBadge`): the
+  // operator may run trains on lines we don't list. A disruption keeps its
+  // badge and reason.
+  const showsNone = noTrains && isGoodSeverity(operator.worstSeverity);
+
+  const linesWithout =
+    withoutTrains === 1 ? 'The line we track for this operator has' : 'The lines we track for this operator have';
+
   const showCrossReference = reasonAlreadyShownAbove && Boolean(operator.worstLineName);
 
   return (
     <StatusCard
       title={operator.name}
-      badge={<StatusBadge severity={operator.worstSeverity} />}
+      badge={
+        showsNone ? (
+          <StateBadge tone="neutral">No issues reported</StateBadge>
+        ) : (
+          <StatusBadge severity={operator.worstSeverity} />
+        )
+      }
       reason={
-        showCrossReference ? (
+        showsNone ? undefined : showCrossReference ? (
           <>
             See{' '}
             <TextLink href={`/lines/${operator.worstLineId}`} underline="always" inline size="sm">
@@ -147,9 +176,11 @@ export function OperatorStatusCard({
         </>
       }
     >
-      {!showCrossReference && <RollupScopeLine operator={operator} />}
+      {!showsNone && !showCrossReference && <RollupScopeLine operator={operator} withoutTrains={withoutTrains} />}
       <Text size="xs" c="dimmed">
-        {formatOperatorSampleSummary(operator)}
+        {noTrains
+          ? `${linesWithout} no trains today. Its other trains may still run.`
+          : formatOperatorSampleSummary(operator)}
       </Text>
     </StatusCard>
   );

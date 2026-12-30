@@ -1395,12 +1395,14 @@ bar (a `header`, not a `nav`), the 8px Button-sm metrics and the grape wash.
   badge, reason and place in every list, with the whole sentence beside it:
   "No trains today. The next trains are on Sat 9 Jan." Several lines (a
   mode's) get the gray badge only when none of them has trains and nothing is
-  reported on them. A station never gets it, as trains of a line we don't
-  list there may call: its card says "No issues reported" and "The lines we
-  track here have no trains today. Other trains may still call." Without `noTrains`
-  never say that there are no trains: we may just not have the timetable.
-  Journey rollups rank untracked legs (done, planned, in progress) < good < planned < awaiting < delayed < not in the timetable <
-  unmatched < skipped < cancelled.
+  reported on them. A station or an operator never gets it, as there may be
+  trains on lines we don't list: its card says "No issues reported", and "The
+  lines we track here have no trains today. Other trains may still call." or
+  "The lines we track for this operator have no trains today. Its other
+  trains may still run." Without `noTrains` never say that there are no
+  trains: we may just not have the timetable. Journey rollups rank untracked
+  legs (done, planned, in progress) < good < planned < awaiting < delayed <
+  not in the timetable < unmatched < skipped < cancelled.
 - A tracked train is "Planned" (gray) until Network Rail's first report is
   due, and "Not in the timetable" (grape: check the UID or date) when it has
   no timetable and no report. An untracked leg (Tube, bus, walk) says
