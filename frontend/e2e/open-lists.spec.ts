@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { SESSION_COOKIE, sessionState, waitUntilHydrated } from './a11y-helpers';
+import { openFilters, stopsMoving } from './filters';
 import { setTextSize } from './narrow';
 
 // What a field opens, outside the filters panel (list-filters.spec.ts covers
@@ -224,9 +225,11 @@ test.describe('open lists', () => {
 
   test('an empty station list field takes no Escape of its own to close the filters', async ({ page }) => {
     await page.goto('/trains?station=KGX');
-    await page.getByRole('button', { name: 'Filters' }).click();
+    await openFilters(page);
     const panel = page.getByRole('dialog', { name: 'Filters' });
     await panel.getByRole('button', { name: /Advanced options/ }).click();
+    await expect(panel.getByRole('combobox', { name: 'Starts at' })).toBeVisible();
+    await stopsMoving(page);
     const field = panel.getByRole('combobox', { name: 'Call at (in order)', exact: true });
     await field.click();
     await expect(field).toHaveAttribute('aria-expanded', 'false');

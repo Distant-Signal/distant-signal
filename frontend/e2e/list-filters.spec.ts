@@ -1,5 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-import { settleTransitions, waitUntilHydrated } from './a11y-helpers';
+import { test, expect } from '@playwright/test';
+import { openFilters, stopsMoving } from './filters';
 import { logInAs } from './missFixtures';
 import { brokenWords, cutText, setTextSize } from './narrow';
 
@@ -14,24 +14,6 @@ const REAL_LINE_ID = process.env.E2E_REAL_LINE_ID ?? 'lner-ecml';
 const REAL_STATION_CRS = process.env.E2E_REAL_STATION_CRS ?? 'KGX';
 const SESSION_COOKIE = process.env.E2E_SESSION_COOKIE;
 const PHONE = { width: 390, height: 844 };
-
-/** Waits for what was just opened to stop moving, which it starts to a frame or
- * two after it is drawn. A press on a field that is still moving can go down on
- * it and up on something else, and be lost. */
-async function stopsMoving(page: Page) {
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  await settleTransitions(page);
-}
-
-/** Opens the Filters panel, on a phone a sheet that slides up. */
-async function openFilters(page: Page) {
-  const trigger = page.getByRole('button', { name: 'Filters' });
-  await waitUntilHydrated(trigger);
-  await trigger.click();
-  const panel = page.getByRole('dialog', { name: 'Filters' });
-  await expect(panel).toBeVisible();
-  await stopsMoving(page);
-}
 
 test.describe('/incidents', () => {
   test('searches as you type, counts the matches and keeps it all in the URL', async ({ page }) => {
@@ -269,6 +251,7 @@ for (const { path, field, screen, viewport, text } of [
     if (path === '/trains') {
       await dialog.getByRole('button', { name: /Advanced options/ }).click();
       await expect(dialog.getByRole('combobox', { name: 'Starts at' })).toBeVisible();
+      await stopsMoving(page);
     }
     const combobox = dialog.getByRole('combobox', { name: field, exact: true });
     await combobox.click();
@@ -305,6 +288,7 @@ for (const { path, field, screen, viewport, text } of [
       // Enough fields for the laptop's panel to scroll.
       await panel.getByRole('button', { name: /Advanced options/ }).click();
       await expect(panel.getByRole('combobox', { name: 'Starts at' })).toBeVisible();
+      await stopsMoving(page);
     }
     const date = panel.getByRole('button', { name: field, exact: true });
     await date.click();
