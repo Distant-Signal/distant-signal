@@ -19,6 +19,12 @@ describe('BrowserSecretsGuard', () => {
     expect(localStorage.getItem('ds-pride')).toBe('on');
   });
 
+  it('leaves the draft of a regular journey, which needs no account', () => {
+    sessionStorage.setItem('ds:regular-journey-draft', '{}');
+    render(<BrowserSecretsGuard signedIn={false} />);
+    expect(sessionStorage.getItem('ds:regular-journey-draft')).toBe('{}');
+  });
+
   it('keeps the secrets for a logged-in visitor and migrates legacy ones', () => {
     sessionStorage.setItem('ds-mcp-oauth:tokens', '{}');
     localStorage.setItem('ds-anthropic-api-key', 'sk-ant-old');

@@ -251,6 +251,7 @@ describe('RegularJourneyForm', () => {
     window.sessionStorage.setItem(
       'ds:regular-journey-draft',
       JSON.stringify({
+        at: Date.now(),
         originCrs: 'WOK',
         destinationCrs: 'WAT',
         target: { kind: 'arrive_by', time: '08:30', dayOffset: 0 },
@@ -282,6 +283,7 @@ describe('RegularJourneyForm', () => {
     window.sessionStorage.setItem(
       'ds:regular-journey-draft',
       JSON.stringify({
+        at: Date.now(),
         originCrs: 'WOK',
         destinationCrs: 'WAT',
         target: { kind: 'arrive_by', time: '08:30', dayOffset: 0 },
@@ -300,6 +302,7 @@ describe('RegularJourneyForm', () => {
   });
 
   const DRAFT = JSON.stringify({
+    at: Date.now(),
     originCrs: 'WOK',
     destinationCrs: 'WAT',
     target: { kind: 'depart_after', time: '07:45', dayOffset: 0 },
@@ -382,6 +385,7 @@ describe('RegularJourneyForm', () => {
     window.sessionStorage.setItem(
       'ds:regular-journey-draft',
       JSON.stringify({
+        at: Date.now(),
         originCrs: 'WOK',
         destinationCrs: 'WAT',
         target: { kind: 'depart_after', time: '07:45', dayOffset: 0 },
@@ -651,6 +655,7 @@ describe('RegularJourneyForm', () => {
     window.sessionStorage.setItem(
       'ds:regular-journey-draft',
       JSON.stringify({
+        at: Date.now(),
         originCrs: 'WOK',
         destinationCrs: 'WAT',
         target: { kind: 'depart_after', time: '07:45', dayOffset: 0 },

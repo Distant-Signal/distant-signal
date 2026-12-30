@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   dayMostChangesText,
   dayOverridesSummary,
@@ -11,10 +11,13 @@ import {
   queryOptionsFromPlan,
   regularJourneyCards,
   regularOccurrenceStarted,
+  saveRegularJourneyDraft,
+  takeRegularJourneyDraft,
   targetLabel,
   trainChoicesQuery,
   usualItineraryFromPlan,
   usualTrainSummary,
+  type RegularJourneyDraft,
 } from './regularJourneys';
 import type { JourneyTemplateListItem, TripPlanItinerary } from './types';
 import { ITINERARY_DEFAULTS, plannedTrainLeg, TEMPLATE_TARGET_DEFAULTS, testTemplateId } from '@/test/apiDefaults';
@@ -338,5 +341,31 @@ describe('dayOverridesSummary', () => {
         { weekday: 7, target: { kind: 'arrive_by', time: '13:00:00', dayOffset: 0 } },
       ]),
     ).toBe('Fridays: leave after 06:45, Sundays: arrive by 13:00');
+  });
+});
+
+describe('the draft of a regular journey', () => {
+  const draft: RegularJourneyDraft = {
+    originCrs: 'WOK',
+    destinationCrs: 'WAT',
+    target: { kind: 'depart_after', time: '07:45', dayOffset: 0 },
+    planOptions: null,
+    usualItinerary: { legs: [] },
+    usualSummary: null,
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it('is read once, as it was saved', () => {
+    saveRegularJourneyDraft(draft);
+    expect(takeRegularJourneyDraft()).toEqual(draft);
+    expect(takeRegularJourneyDraft()).toBeNull();
+  });
+
+  it('is not used after 5 minutes, and is gone once looked for', () => {
+    vi.useFakeTimers();
+    saveRegularJourneyDraft(draft);
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(takeRegularJourneyDraft()).toBeNull();
+    expect(window.sessionStorage.length).toBe(0);
   });
 });

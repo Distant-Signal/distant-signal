@@ -15,7 +15,8 @@ import { migrateLegacySecrets } from '@/lib/secretStorage';
  * - Not logged in (the session expired, or the visitor logged out
  *   elsewhere): clears them. The grant is bound to the identity that
  *   approved it, so it must not carry over to the next person on a shared
- *   browser.
+ *   browser. The draft of a regular journey stays: it is made logged out
+ *   too, and its form may be the page now loading.
  * - `null` (the session check itself failed, so the state is unknown):
  *   leaves everything alone, so a transient api error does not wipe the
  *   key and the chat connection.
@@ -27,7 +28,7 @@ export function BrowserSecretsGuard({ signedIn }: { signedIn: boolean | null }) 
     if (signedIn === null) return;
     settlePressedLoginOption(signedIn);
     if (signedIn) migrateLegacySecrets();
-    else clearBrowserAccountData();
+    else clearBrowserAccountData({ keepDraft: true });
   }, [signedIn]);
   return null;
 }

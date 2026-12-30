@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import { KEPT_SKIP_KEY, keepSkip } from '@/lib/keptSkip';
 import { finishLogoutEverywhere } from '@/lib/logoutEverywhere';
+import { REGULAR_JOURNEY_DRAFT_KEY } from '@/lib/regularJourneys';
 import { renderWithMantine } from '@/test/render';
 import { DELETE_ACCOUNT_CONFIRMATION, DeleteAccountButton } from './DeleteAccountButton';
 import { useLogout } from './useLogout';
@@ -23,6 +24,7 @@ describe('what a tab keeps of a regular journey', () => {
     sessionStorage.clear();
     keepSkip('r_1', { dates: ['2026-11-10'], templateIds: ['r_1'] });
     expect(sessionStorage.getItem(KEPT_SKIP_KEY)).not.toBeNull();
+    sessionStorage.setItem(REGULAR_JOURNEY_DRAFT_KEY, '{}');
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -50,5 +52,6 @@ describe('what a tab keeps of a regular journey', () => {
   ])('is cleared by %s', async (_how, leave) => {
     await leave();
     expect(sessionStorage.getItem(KEPT_SKIP_KEY)).toBeNull();
+    expect(sessionStorage.getItem(REGULAR_JOURNEY_DRAFT_KEY)).toBeNull();
   });
 });

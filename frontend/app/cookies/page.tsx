@@ -4,7 +4,9 @@ import { LegalPage, LegalSection, requireLegalPages } from '@/components/LegalPa
 import { AnalyticsOptIn } from '@/components/AnalyticsOptIn';
 import { TextLink } from '@/components/TextLink';
 import { legalPageMetadata } from '@/lib/legal';
+import { CONNECTED_APP_NOTICE_PREFIX, PERSONAL_TOKEN_NOTICE_PREFIX } from '@/lib/dismissedNotices';
 import { KEPT_SKIP_KEY } from '@/lib/keptSkip';
+import { REGULAR_JOURNEY_DRAFT_KEY } from '@/lib/regularJourneys';
 import { ANALYTICS_OPT_IN_STORAGE_KEY, OFFLINE_PENDING_STORAGE_KEY } from '@/lib/usageAnalytics';
 import { LAST_LOGIN_OPTION_KEY, PRESSED_LOGIN_OPTION_KEY } from '@/lib/lastLoginOption';
 import { withAbsoluteTitle } from '@/lib/pageMetadata';
@@ -24,7 +26,8 @@ import { STORED_DELETES_KEY } from '@/lib/storedDeletes';
 // Keep the list in sync with the code: cookie names in crates/api/src/auth.rs,
 // storage keys in components/PrideMode.tsx, components/ServiceWorkerRegister.tsx,
 // lib/anthropicKey.ts, lib/mcpOAuthProvider.ts, lib/usageAnalytics.ts,
-// lib/storedDeletes.ts, lib/lastLoginOption.ts, lib/keptSkip.ts and
+// lib/storedDeletes.ts, lib/lastLoginOption.ts, lib/keptSkip.ts,
+// lib/regularJourneys.ts, lib/dismissedNotices.ts and
 // public/offline.html.
 // ============================================================================
 
@@ -103,11 +106,30 @@ const LOCAL_STORAGE: readonly StorageItem[] = [
       'Until the delete is finished or fails, you log out, or you close the tab. If a later page finished it, the note stays, marked as finished, until you log out or close the tab. It is not used after 5 minutes.',
   },
   {
+    name: REGULAR_JOURNEY_DRAFT_KEY,
+    purpose:
+      'Only when you make a planned route into a regular journey: carries its stations, time, trains and options to the form, and notes when you did.',
+    lasts:
+      'Usually a moment, until the form opens. Otherwise until you log out or close the tab. It is not used after 5 minutes.',
+  },
+  {
     name: KEPT_SKIP_KEY,
     purpose:
       'Only when you skip a date of a regular journey: notes which journey and dates and the time, so that you can still undo it if your connection drops and the page has to load again.',
     lasts:
       'Usually a moment, until the page has updated. Otherwise until you open that regular journey again, log out or close the tab. It is not used after 5 minutes.',
+  },
+  {
+    name: `${CONNECTED_APP_NOTICE_PREFIX}*`,
+    purpose:
+      'Only when you dismiss the notice that an app was connected to your account: notes which app and when it was connected, so that the notice stays hidden.',
+    lasts: 'Until you clear it. It stays when you log out.',
+  },
+  {
+    name: `${PERSONAL_TOKEN_NOTICE_PREFIX}*`,
+    purpose:
+      'Only when you dismiss the notice that an API token was created: notes which token by its reference, never the token itself, so that the notice stays hidden.',
+    lasts: 'Until you clear it. It stays when you log out.',
   },
   {
     name: ANALYTICS_OPT_IN_STORAGE_KEY,
