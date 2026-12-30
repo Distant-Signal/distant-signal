@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { londonDate } from './dates';
 import { scanPageBothSchemes } from './a11y-helpers';
 
 // Station board and search states that had unit tests only, on the seed's
@@ -7,9 +8,10 @@ import { scanPageBothSchemes } from './a11y-helpers';
 //
 //  - a platform group's board (ZQP): the member rows' labels ("Crossrail
 //    platforms" from a member's name, "Other platforms" for a member that has
-//    none), a booked row whose time has passed ("No live information"), a row
-//    with no operator ("Unknown operator") and the line under the board when
-//    there are more trains (`hasMore`);
+//    none), a row with no operator ("Unknown operator") and the line under the
+//    board when there are more trains (`hasMore`);
+//  - a booked row whose time has passed ("No live information"), on the board of
+//    Evermoor (ZQE), which has a train every five minutes;
 //  - a member's board (ZQX) and its link to the group's;
 //  - the mode badge (Metro, Underground, Bus) on a station search result that
 //    is not a National Rail station, in the dropdown /stations shares with
@@ -30,12 +32,22 @@ import { scanPageBothSchemes } from './a11y-helpers';
 
 const GROUP = 'ZQP';
 const MEMBER = 'ZQX';
+const EVERY_FIVE_MINUTES = 'ZQE';
 const BOARD_REQUIRED = process.env.E2E_BOARD_STATION_CRS !== undefined;
 const MORE_TRAINS = 'There are more trains after these. Use Later trains to see them.';
+
+/** London's clock, `HH:MM`. */
+const LONDON_CLOCK = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/London',
+  hour: '2-digit',
+  minute: '2-digit',
+});
 
 interface ApiRow {
   uid: string;
   serviceDate: string;
+  scheduled: string;
+  dayOffset: number;
   stationCrs: string;
   stationLabel: string | null;
   operator: string | null;
@@ -125,23 +137,31 @@ for (const { name, viewport } of VIEWPORTS) {
     });
 
     test('a booked row whose time has passed has no live information', async ({ page, request }) => {
-      const api = await boardOf(request, GROUP);
-      // Booked a minute before the seeding and kept by the api until 15
-      // minutes after: a stack run longer than that after its seeding has
-      // lost it, which is the seed's bounded clock, not a defect.
-      const past = api.departures.find((row) => row.uid === 'E2EQD00');
-      expect(past, 'E2EQD00 (booked a minute before the seeding) is still on the board').toBeDefined();
-      expect(past?.status, 'no live word for it').toBe('booked');
+      // A train every five minutes, so one has always just gone. The newest of
+      // those: the api drops a booked row 15 minutes after its time.
+      const now = Date.parse(`${londonDate()}T${LONDON_CLOCK.format(new Date())}Z`);
+      const time = (row: ApiRow) => Date.parse(`${row.serviceDate}T${row.scheduled}Z`) + row.dayOffset * 86_400_000;
+      const { departures } = await boardOf(request, EVERY_FIVE_MINUTES);
+      const rows = departures.toSorted((a, b) => time(a) - time(b));
+      const past = rows.findLast((row) => time(row) < now);
+      const ahead = rows.findLast((row) => time(row) > now);
+      expect(past?.status, 'no live word for the train that has gone').toBe('booked');
+      expect(ahead?.status, 'nor for the last one shown').toBe('booked');
 
-      await page.goto(`/stations/${GROUP}`);
-      const status = rowOf(page, api, 'E2EQD00').locator('td').nth(4);
+      await page.goto(`/stations/${EVERY_FIVE_MINUTES}`);
+      const statusOf = (row: ApiRow) =>
+        page
+          .locator('#board tbody tr')
+          .filter({ has: page.locator(`a[href="/train/${row.uid}/${row.serviceDate}"]`) })
+          .locator('td')
+          .nth(4);
+      const status = statusOf(past!);
       await expect(status).toContainText('No live information');
       await expect(status.locator('[data-tone]')).toHaveAttribute('data-tone', 'neutral');
       await expect(status.locator('[data-icon="clock"]')).toHaveCount(1);
       // A booked row still ahead is "Booked": the word is the only difference.
-      const ahead = rowOf(page, api, 'E2EQD01').locator('td').nth(4);
-      await expect(ahead).toContainText('Booked');
-      await expect(ahead).not.toContainText('No live information');
+      await expect(statusOf(ahead!)).toContainText('Booked');
+      await expect(statusOf(ahead!)).not.toContainText('No live information');
     });
 
     test('says once there are more trains after the ten shown', async ({ page, request }) => {

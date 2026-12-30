@@ -1314,7 +1314,9 @@ ON CONFLICT (station_id) DO UPDATE SET polled_at = EXCLUDED.polled_at, departure
 -- §9): A101 is reporting, 5 min late, seen at Connolly, Drogheda and
 -- Belfast (a live code the catalogue's Belfast Grand Central doesn't carry,
 -- so that call is named from the live station list and not linked); D802
--- has no report yet. Seen NOW(), so neither reads as "not seen recently".
+-- has no report yet. A train counts as "not seen recently" half an hour after
+-- it was last seen, so these are last seen half a day ahead of the seeding: a
+-- long run, or a second one on the same stack, still finds them reporting.
 INSERT INTO island_of_ireland_live_stations (code, name, latitude, longitude, fetched_at)
 VALUES
   ('CNLLY', 'Dublin Connolly', 53.3531, -6.2461, NOW()),
@@ -1327,9 +1329,9 @@ INSERT INTO island_of_ireland_trains
    late_minutes, last_location, first_seen_at, last_seen_at, changed_at)
 VALUES
   ('republic-of-ireland', 'A101', '2026-09-17', 'Dublin Connolly', 'Belfast Grand Central', '08:00', '10:10',
-   'En Route', 5, 'Departed Dublin Connolly', NOW() - INTERVAL '90 minutes', NOW(), NOW()),
+   'En Route', 5, 'Departed Dublin Connolly', NOW() - INTERVAL '90 minutes', NOW() + INTERVAL '12 hours', NOW()),
   ('republic-of-ireland', 'D802', '2026-09-17', 'Dublin Connolly', 'Drogheda', '08:10', '08:55',
-   'No Information', 0, NULL, NOW() - INTERVAL '60 minutes', NOW(), NOW())
+   'No Information', 0, NULL, NOW() - INTERVAL '60 minutes', NOW() + INTERVAL '12 hours', NOW())
 ON CONFLICT (network, train_code, train_date) DO UPDATE SET
   status = EXCLUDED.status, late_minutes = EXCLUDED.late_minutes, last_location = EXCLUDED.last_location,
   last_seen_at = EXCLUDED.last_seen_at, changed_at = EXCLUDED.changed_at;
@@ -1355,7 +1357,7 @@ INSERT INTO island_of_ireland_trains
   (network, train_code, train_date, origin, destination, origin_time, destination_time, status,
    late_minutes, last_location, first_seen_at, last_seen_at, changed_at)
 SELECT 'republic-of-ireland', 'A102', pg_temp.e2e_dublin_today() + n, 'Dublin Connolly', 'Drogheda',
-   '09:00', '09:45', 'En Route', 2, 'Departed Dublin Connolly', NOW() - INTERVAL '30 minutes', NOW(), NOW()
+   '09:00', '09:45', 'En Route', 2, 'Departed Dublin Connolly', NOW() - INTERVAL '30 minutes', NOW() + INTERVAL '12 hours', NOW()
 FROM generate_series(0, 1) AS d (n)
 ON CONFLICT (network, train_code, train_date) DO UPDATE SET
   last_seen_at = EXCLUDED.last_seen_at, changed_at = EXCLUDED.changed_at;
@@ -2114,9 +2116,9 @@ ON CONFLICT DO NOTHING;
 -- ZQP's own board has twelve booked rows (no Darwin data, so every one is
 -- `booked`) and the page asks for ten, so `hasMore` is true:
 --   E2EQD00  at ZQP, booked a minute before the seeding: no live word that
---            it left, so "No live information". The api keeps a booked row
---            on the board until 15 minutes after its time, which outlasts a
---            suite (about 7 minutes in CI), and drops it after that; the
+--            it left, so "No live information" in the visual baseline. The
+--            api drops a booked row 15 minutes after its time, so no test
+--            may need this one (Evermoor, below, always has such a row); the
 --            other eleven keep `hasMore` true either way
 --   E2EQD01  at ZQX ("Crossrail platforms")
 --   E2EQD02  at ZQY ("Other platforms")
@@ -2216,6 +2218,36 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO darwin_calls (rid, tiploc, wtd, ssd, departure_at)
 SELECT service_date::text || '-' || uid, tiploc, '00:00', service_date, '00:00' FROM e2e_next_day_dep
+ON CONFLICT DO NOTHING;
+
+-- Evermoor (ZQE, TIPLOC E2EEVER) has a booked train every five minutes, all
+-- day and until 00:55 the next, on the seeding's London date and the one after,
+-- with no Darwin data. So whenever a suite runs, however long after the seeding,
+-- its board has a train whose time has just passed with no live word, and others
+-- still to come.
+INSERT INTO stations (crs, name, latitude, longitude, station_operator, accessibility, fetched_at)
+VALUES ('ZQE', 'Evermoor', NULL, NULL, NULL, '{}'::jsonb, NOW())
+ON CONFLICT (crs) DO NOTHING;
+
+INSERT INTO tiploc_crs (tiploc, crs, station_name, stanox, source_sequence)
+VALUES ('E2EEVER', 'ZQE', 'EVERMOOR', 'E2EEV-ZQE', 1)
+ON CONFLICT (tiploc) DO NOTHING;
+
+CREATE TEMP TABLE e2e_ever_dep AS
+SELECT pg_temp.board_sdate() + n AS service_date, 'E2V' || lpad(mins::text, 4, '0') AS uid,
+       TIME '00:00' + mins * INTERVAL '1 minute' AS booked, mins / 1440 AS day_offset
+FROM generate_series(0, 1) AS n
+CROSS JOIN generate_series(0, 1495, 5) AS mins;
+
+INSERT INTO schedule_destination_departures
+  (service_date, destination_crs, scheduled, train_uid, origin_crs, true_origin_crs,
+   day_offset, public_departure, operator_atoc)
+SELECT service_date, 'ZBE', booked, uid, 'ZQE', 'ZQE', day_offset, booked, 'SW' FROM e2e_ever_dep
+ON CONFLICT DO NOTHING;
+
+INSERT INTO schedule_calling_points_full
+  (service_date, uid, seq, tiploc, kind, booked_departure, public_departure, day_offset, can_board, can_alight, platform)
+SELECT service_date, uid, 1, 'E2EEVER', 'origin', booked, booked, day_offset, TRUE, FALSE, '1' FROM e2e_ever_dep
 ON CONFLICT DO NOTHING;
 
 -- The three non-rail stops' timetabled trains: all the search reads is that
