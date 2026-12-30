@@ -126,17 +126,8 @@ export type SetTemplatePausedUntilRequest = Api.SetTemplatePausedUntilRequest;
 export type AddTemplateExtraDateRequest = Api.AddTemplateExtraDateRequest;
 export type RegularPlan = Api.RegularPlan;
 export type RegularPlanOption = Api.RegularPlanOption;
-/** `search`: what was searched; `planOptions` only for the journey's owner. */
-export interface JourneyRepeatSearch {
-  origin: string;
-  destination: string;
-  planOptions: PlanOptions | null;
-}
-/** `changeLimit` and `search` are absent from an older api. */
-export type JourneyRepeat = Api.JourneyRepeatResponse & {
-  changeLimit?: number | null;
-  search?: JourneyRepeatSearch | null;
-};
+export type JourneyRepeatSearch = Api.JourneyRepeatSearch;
+export type JourneyRepeat = Api.JourneyRepeatResponse;
 export type JourneyRepeatUnsupported = Api.JourneyRepeatUnsupported;
 export type MissingTimetable = Api.MissingTimetable;
 export type MissingTimetableReason = Api.MissingTimetableReason;
