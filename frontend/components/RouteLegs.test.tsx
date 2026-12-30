@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
 import { ITINERARY_DEFAULTS, plannedTrainLeg } from '@/test/apiDefaults';
-import { RAIL_TRAM_RAIL, REPLACEMENT_BUS_LEG, TRAIN_FROM_MCV, TRAIN_INTO_MAN } from '@/test/transitPlanFixtures';
+import {
+  RAIL_TRAM_RAIL,
+  REPLACEMENT_BUS_LEG,
+  TRAIN_FROM_MCV,
+  TRAIN_INTO_MAN,
+  TRAM_LEG,
+} from '@/test/transitPlanFixtures';
 import type { TripPlanItinerary, TripPlanLeg, TripPlanLegLive } from '@/lib/types';
 import { RouteLegs } from './RouteLegs';
 
@@ -44,12 +50,17 @@ const train = (from: string | null, to: string, departs: string, arrives: string
   });
 
 /** The words of each leg in the list. */
-function show(legs: TripPlanLeg[], fields: Partial<TripPlanItinerary> = {}): (string | null)[] {
+function show(
+  legs: TripPlanLeg[],
+  fields: Partial<TripPlanItinerary> = {},
+  props: Partial<Parameters<typeof RouteLegs>[0]> = {},
+): (string | null)[] {
   const { unmount } = renderWithMantine(
     <RouteLegs
       itinerary={{ ...ITINERARY_DEFAULTS, legs, changeCount: 1, totalDurationMinutes: 114, ...fields }}
       stationNames={NAMES}
       operatorName={(code) => (code === 'EM' ? 'East Midlands Railway' : 'Northern')}
+      {...props}
     />,
   );
   const items = within(screen.getByRole('list', { name: 'Legs' })).getAllByRole('listitem');
@@ -244,5 +255,136 @@ describe('RouteLegs', () => {
     ]);
     expect(first).toBe('Walk to Manchester Piccadilly, about 14 min');
     expect(last).toBe('Tube (Victoria line) to London Kings Cross, about 17 min');
+  });
+
+  it('says how an access ride is worked out, where it changes and which stops it uses', () => {
+    const tube = (id: string, name: string) => ({
+      id,
+      name,
+      modes: ['tube'],
+      lines: [{ id: 'piccadilly', name: 'Piccadilly' }],
+    });
+    const heathrow = tube('940GZZLUHR4', 'Heathrow Terminal 4');
+    const actonTown = tube('940GZZLUACT', 'Acton Town');
+    const [, ride] = show(
+      [
+        train('SPT', 'KGX', '10:00', '12:02'),
+        {
+          kind: 'transfer',
+          mode: 'TUBE',
+          line: 'Piccadilly',
+          originCrs: 'KGX',
+          destinationCrs: null,
+          minutes: 45,
+          destinationStop: heathrow,
+          access: {
+            end: 'destination',
+            basis: 'line',
+            distanceMetres: 20_100,
+            changeAt: actonTown,
+            boardStop: tube('940GZZLUPAH', 'Paddington (H&C Line)'),
+          },
+        },
+      ],
+      {},
+      {
+        stopAccess: {
+          origin: null,
+          destination: {
+            stop: heathrow,
+            candidates: [
+              {
+                crs: 'KGX',
+                mode: 'TUBE',
+                minutes: 45,
+                basis: 'line',
+                line: 'Piccadilly',
+                distanceMetres: 20_100,
+                stopCount: 17,
+                changeAt: actonTown,
+              },
+            ],
+          },
+        },
+      },
+    );
+    expect(ride).toBe(
+      'Tube (Piccadilly line) to Heathrow Terminal 4 (Tube), change at Acton Town, about 45 min' +
+        'Estimated time for about 20.1 km along the line, 17 stops' +
+        'Board at Paddington (H&C Line).',
+    );
+  });
+
+  it('says that a walk is an estimate', () => {
+    const [toStation, , instead] = show([
+      {
+        kind: 'transfer',
+        mode: 'WALK',
+        originCrs: null,
+        destinationCrs: 'SPT',
+        minutes: 12,
+        originStop: { id: '940GZZLURSM', name: 'Ruislip', modes: ['tube'], lines: [] },
+        access: { end: 'origin', basis: 'walk', distanceMetres: 650 },
+      },
+      train('SPT', 'EUS', '10:00', '12:02'),
+      { kind: 'transfer', mode: 'WALK', originCrs: 'EUS', destinationCrs: 'KGX', minutes: 12, estimatedWalk: true },
+    ]);
+    expect(toStation).toBe('Walk to Stockport, about 12 minEstimated walk: the station is about 0.7 km away');
+    expect(instead).toBe('Walk to London Kings Cross, about 12 minEstimated walk, instead of the Tube');
+  });
+
+  // DS-239: "Walk to Vauxhall" from Vauxhall would be a walk to where they are.
+  it('says which kind of station a walk goes to', () => {
+    const walk = (stop: { id: string; name: string; modes?: string[] }): TripPlanLeg => ({
+      kind: 'transfer',
+      mode: 'WALK',
+      originCrs: 'KGX',
+      destinationCrs: null,
+      minutes: 4,
+      transitWalk: { network: 'tfl', stop, towardsStop: true, walkMinutes: 2, estimated: true },
+    });
+    const to = (stop: { id: string; name: string; modes?: string[] }) =>
+      show([train('SPT', 'KGX', '10:00', '12:02'), walk(stop)])[1];
+    expect(to({ id: '940GZZLUVXL', name: 'Vauxhall', modes: ['tube'] })).toMatch(/^Walk to Vauxhall \(Tube\)/);
+    // From its id, when the api sends no modes.
+    expect(to({ id: '940GZZDLSTD', name: 'Stratford' })).toMatch(/^Walk to Stratford \(DLR\)/);
+    expect(to({ id: '940GZZCRWMB', name: 'Wimbledon', modes: ['tram'] })).toMatch(/^Walk to Wimbledon \(tram\)/);
+  });
+
+  it('says how a group to pass through was met, under the leg that did', () => {
+    const [first, , second] = show(
+      [train('SPT', 'SHF', '11:20', '12:02'), train('SHF', 'LDS', '12:15', '13:14')],
+      {},
+      {
+        viaPasses: [
+          { crs: 'group:LON', matchedCrs: 'EUS', segment: 0, leg: 0, how: 'call' },
+          { crs: 'KGX', matchedCrs: 'KGX', segment: 0, leg: 1, how: 'pass' },
+        ],
+        groups: [{ group: 'LON', code: 'group:LON', name: 'London Terminals', members: [] }],
+      },
+    );
+    expect(first).toContain('Calls at London Euston (one of the London Terminals)');
+    expect(second).toContain('Passes through London Kings Cross without stopping');
+  });
+
+  it("shows a disruption on a tram's line", () => {
+    const [ride] = show([
+      {
+        ...TRAM_LEG,
+        notices: [
+          {
+            kind: 'disruption',
+            lineId: 'metrolink:blue',
+            severity: 9,
+            description: 'Minor Delays',
+            message: 'Disruption reported on the Blue Line',
+            reason: 'A fault with the overhead wires at Market Street',
+          },
+        ],
+      },
+    ]);
+    expect(ride).toContain(
+      'Minor delaysDisruption reported on the Blue LineA fault with the overhead wires at Market Street',
+    );
   });
 });

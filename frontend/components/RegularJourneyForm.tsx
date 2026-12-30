@@ -19,7 +19,7 @@ import {
 import { TimeInput } from '@mantine/dates';
 import { DateInput, DatePickerInput } from '@/components/LazyDateFields';
 import { BankHolidaySwitch, useBankHolidayDivision } from './BankHolidaySwitch';
-import { ItineraryOption } from './ItineraryOption';
+import { DepartureOption } from './DepartureOption';
 import { LoginPromptModal } from './LoginPromptModal';
 import { StationBufferField } from './StationBufferField';
 import { StationField } from './StationField';
@@ -50,7 +50,12 @@ import {
   stationNameToSave,
   type PlanStationNames,
 } from '@/lib/planStationNames';
+import { operatorName, operatorOnlyLabel } from '@/lib/plannerOperators';
+import { useStationGroups } from '@/lib/stationGroups';
+import { isGroupCode } from '@/lib/stationLabel';
 import { fetchTripPlan, TripPlanError } from '@/lib/tripPlan';
+import { itineraryKey } from '@/lib/tripPlanPaging';
+import { serviceMinutes } from '@/lib/tripPlanTiming';
 import {
   isoWeekdayOf,
   isoWeekdayOfKey,
@@ -64,6 +69,7 @@ import type {
   CreateJourneyTemplateRequest,
   DayOverrideRequest,
   PlanOptions,
+  PlannerOperatorCatalogue,
   PreviewDatesRequest,
   PreviewDatesResponse,
   StationBufferPrefill,
@@ -138,7 +144,7 @@ function TargetFields({
 }
 
 /** The trains `/Trips/plan` found for one direction, in departure
- * order, to pick the usual one from (`ItineraryOption`, as on Plan a
+ * order, to pick the usual one from (`DepartureOption`, as on Plan a
  * journey), with Earlier trains and Later trains to page. The usual
  * train is marked by its trains and times (`isUsualOption`), so it stays
  * selected after another search. */
@@ -151,6 +157,7 @@ function TrainChoices({
   onPage,
   paging,
   note,
+  operatorCatalogue,
 }: {
   plan: TripPlanResponse;
   date: string;
@@ -162,7 +169,10 @@ function TrainChoices({
   paging: boolean;
   /** Why the last Earlier or Later search changed nothing. */
   note: string | null;
+  operatorCatalogue: PlannerOperatorCatalogue | null | undefined;
 }) {
+  const groups = useStationGroups(plan.via.some(isGroupCode));
+  const nameOfOperator = (code: string) => operatorName(code, operatorCatalogue);
   const segment = plan.segments.length === 1 ? plan.segments[0] : undefined;
   if (!segment) {
     return (
@@ -192,17 +202,32 @@ function TrainChoices({
           Earlier trains
         </Button>
       )}
-      {segment.itineraries.map((itinerary, index) => (
-        <ItineraryOption
-          key={index}
-          itinerary={itinerary}
-          selected={isUsualOption(itinerary, usual)}
-          onSelect={() => onSelect(itinerary)}
-          needsTrain
-          stationNames={stationNames}
-          stopAccess={plan.access}
-        />
-      ))}
+      {segment.itineraries.map((itinerary, index) => {
+        const journey = plan.journeys[index];
+        return (
+          <DepartureOption
+            // Its own on each page, so that no card opens in another's place.
+            key={itineraryKey([itinerary])}
+            itinerary={itinerary}
+            selected={isUsualOption(itinerary, usual)}
+            onSelect={() => onSelect(itinerary)}
+            refusal={
+              itinerary.legs.some((leg) => leg.kind === 'train')
+                ? null
+                : "This route has no train, so it can't be your usual train."
+            }
+            setOff={journey && { minutes: serviceMinutes(journey.departure), serviceDate: date }}
+            extraChangeMinutes={plan.appliedExtraChangeMinutes}
+            initiallyOpen={segment.itineraries.length === 1}
+            stationNames={stationNames}
+            viaPasses={journey?.viaSatisfiedBy}
+            groups={groups}
+            stopAccess={plan.access}
+            operatorName={operatorCatalogue ? nameOfOperator : undefined}
+            operatorOnlyLabel={(operators) => operatorOnlyLabel(operators, nameOfOperator)}
+          />
+        );
+      })}
       {later && (
         <Button
           variant="default"
@@ -230,6 +255,7 @@ function UsualTrainPicker({
   usual,
   onPick,
   disabledReason,
+  operatorCatalogue,
 }: {
   label: string;
   /** What to search: `null` while the form can't say yet. */
@@ -244,6 +270,7 @@ function UsualTrainPicker({
   usual: UsualPick | null;
   onPick: (pick: UsualPick) => void;
   disabledReason: string | null;
+  operatorCatalogue: PlannerOperatorCatalogue | null | undefined;
 }) {
   const [plan, setPlan] = useState<TripPlanResponse | null>(null);
   const [planDate, setPlanDate] = useState<string | null>(null);
@@ -341,6 +368,7 @@ function UsualTrainPicker({
           onPage={plan.count !== undefined ? (bound, direction) => void page(bound, direction) : undefined}
           paging={paging}
           note={note}
+          operatorCatalogue={operatorCatalogue}
         />
       )}
     </Stack>
@@ -380,6 +408,7 @@ function DayOverridesField({
   baseKind,
   trainLabel,
   waitReason,
+  operatorCatalogue,
 }: {
   drafts: DayOverrideDraft[];
   onChange: (drafts: DayOverrideDraft[]) => void;
@@ -392,6 +421,7 @@ function DayOverridesField({
   trainLabel: string;
   /** Why no row can search yet (no stations, no usual train there). */
   waitReason: string;
+  operatorCatalogue: PlannerOperatorCatalogue | null | undefined;
 }) {
   const [nextKey, setNextKey] = useState(1);
   const unused = (except: DayOverrideDraft | null) =>
@@ -468,6 +498,7 @@ function DayOverridesField({
               usual={draft.usual}
               onPick={(usual) => update(draft, { usual })}
               disabledReason={reason}
+              operatorCatalogue={operatorCatalogue}
             />
           </Stack>
         );
@@ -695,11 +726,15 @@ function DatesPreviewLine({ preview }: { preview: DatesPreview | null }) {
 export function RegularJourneyForm({
   recurrenceEnabled = false,
   dayOverridesEnabled = false,
+  operatorCatalogue,
 }: {
   /** Offer every few weeks and chosen dates (`regularJourneyRecurrenceEnabled`). */
   recurrenceEnabled?: boolean;
   /** Offer a different time on some days (`regularJourneyDayOverridesEnabled`). */
   dayOverridesEnabled?: boolean;
+  /** `GET /Trips/operators`, for the trains' operator names; `null` when the
+   * read failed. */
+  operatorCatalogue?: PlannerOperatorCatalogue | null | undefined;
 } = {}) {
   const router = useRouter();
   const [originCrs, setOriginCrs] = useState('');
@@ -1010,6 +1045,7 @@ export function RegularJourneyForm({
           usual={usual}
           onPick={setUsual}
           disabledReason={searchReason}
+          operatorCatalogue={operatorCatalogue}
         />
       </Stack>
       {overrideDays.length > 0 && (
@@ -1032,6 +1068,7 @@ export function RegularJourneyForm({
           baseKind={kind}
           trainLabel="Your usual train"
           waitReason="Choose two different stations first."
+          operatorCatalogue={operatorCatalogue}
         />
       )}
       <Switch
@@ -1061,6 +1098,7 @@ export function RegularJourneyForm({
             usual={returnUsual}
             onPick={setReturnUsual}
             disabledReason={usual ? 'Choose a time for the return first.' : 'Pick your usual train there first.'}
+            operatorCatalogue={operatorCatalogue}
           />
           {overrideDays.length > 0 && (
             <DayOverridesField
@@ -1076,6 +1114,7 @@ export function RegularJourneyForm({
               baseKind={returnKind}
               trainLabel="Your usual train back"
               waitReason={stationsSet ? 'Pick your usual train there first.' : 'Choose two different stations first.'}
+              operatorCatalogue={operatorCatalogue}
             />
           )}
         </Stack>

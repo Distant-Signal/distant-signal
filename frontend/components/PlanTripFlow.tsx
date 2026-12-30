@@ -7,7 +7,6 @@ import { GatedButton } from '@/components/GatedButton';
 import { useRouter } from 'next/navigation';
 import { PlanTripForm } from './PlanTripForm';
 import { DepartureOption } from './DepartureOption';
-import { ItineraryOption } from './ItineraryOption';
 import { useNeedsLogin } from './useNeedsLogin';
 import { LoginPromptModal } from './LoginPromptModal';
 import {
@@ -19,7 +18,7 @@ import {
   type TripPlanQuery,
 } from '@/lib/tripPlan';
 import { planPageSearch, type PlanFormInitial } from '@/lib/tripPlanUrl';
-import { listsDepartures, loadMore, PlanSession, searchPlan } from '@/lib/planSearch';
+import { loadMore, PlanSession, searchPlan } from '@/lib/planSearch';
 import {
   isDone,
   listPlan,
@@ -671,42 +670,29 @@ export function PlanTripFlow({
         joinNames(operatorNames(preferEntries?.length ? preferEntries : plan.preferOperator, nameOfOperator), 'or'),
       )
     : null;
-  // A plain search from one place to another lists departures, to compare
-  // at a glance. "Compare options", and the parts of a trip with stops to
-  // call at, keep the card that opens on its legs.
-  const showsDepartures = answeredQuery !== null && listsDepartures(answeredQuery) && plan?.segments.length === 1;
 
   function renderOption(segmentIndex: number, itinerary: TripPlanItinerary, index: number) {
     const journey = plan?.journeys[index];
-    const props = {
-      itinerary,
-      selected: selections[segmentIndex]?.itinerary === itinerary,
-      onSelect: () => selectItinerary(segmentIndex, itinerary),
-      stationNames,
-      viaPasses: journey?.viaSatisfiedBy?.filter((via) => via.segment === segmentIndex),
-      waypointStops: journey?.waypointSatisfiedBy?.filter((stop) => stop.segment === segmentIndex),
-      groups,
-      stopAccess: plan?.access,
-      operatorName: operatorCatalogue ? nameOfOperator : undefined,
-    };
-    const entry = list?.entries[index];
-    if (!showsDepartures) {
-      // The save sends every part of the journey, so it is judged whole.
-      const parts = plan?.segments.flatMap((segment) => segment.itineraries[index] ?? []) ?? [];
-      return (
-        <ItineraryOption
-          {...props}
-          operatorOnlyLabel={operatorOnly}
-          tripRefusal={journey ? saveRefusal(parts) : undefined}
-        />
-      );
-    }
+    // The journey's own departure is its first part's.
+    const entry = list && segmentIndex === 0 ? shownEntries(list)[index] : undefined;
+    // The save sends every part of the journey, so it is judged whole.
+    const parts = plan?.segments.flatMap((segment) => segment.itineraries[index] ?? []) ?? [];
     return (
       <DepartureOption
-        {...props}
-        setOff={entry && { minutes: entry.departure, serviceDate: list.serviceDate }}
-        extraChangeMinutes={plan.appliedExtraChangeMinutes}
-        initiallyOpen={plan.segments[segmentIndex]?.itineraries.length === 1}
+        itinerary={itinerary}
+        selected={selections[segmentIndex]?.itinerary === itinerary}
+        onSelect={() => selectItinerary(segmentIndex, itinerary)}
+        refusal={journey ? saveRefusal(parts) : undefined}
+        setOff={entry && list ? { minutes: entry.departure, serviceDate: list.serviceDate } : undefined}
+        extraChangeMinutes={plan?.appliedExtraChangeMinutes}
+        initiallyOpen={plan?.segments[segmentIndex]?.itineraries.length === 1}
+        stationNames={stationNames}
+        viaPasses={journey?.viaSatisfiedBy?.filter((via) => via.segment === segmentIndex)}
+        waypointStops={journey?.waypointSatisfiedBy?.filter((stop) => stop.segment === segmentIndex)}
+        groups={groups}
+        stopAccess={plan?.access}
+        operatorName={operatorCatalogue ? nameOfOperator : undefined}
+        operatorOnlyLabel={operatorOnly}
       />
     );
   }

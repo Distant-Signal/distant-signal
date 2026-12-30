@@ -519,7 +519,7 @@ export function waypointSatisfiedLabel(stop: Pick<TripPlanWaypointSatisfied, 'ho
 }
 
 /** How a route passed one of the visitor's "Pass through" stations, as the
- * itinerary card says it: "Passes through Stafford without stopping" vs
+ * route's card says it: "Passes through Stafford without stopping" vs
  * "Calls at Stafford". */
 export function viaSatisfiedLabel(via: Pick<TripPlanViaSatisfied, 'crs' | 'how'>, name: string | undefined): string {
   const station = name ?? via.crs;

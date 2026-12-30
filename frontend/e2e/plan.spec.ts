@@ -582,29 +582,32 @@ test('Compare options and its cap on changes fit a 320px phone with 200% text', 
   await openLongNamesOnSmallPhone(page, '&results=options');
   const cards = page.locator('[data-plan-entry]');
   await expect(cards).toHaveCount(1);
-  // Both long names, on the closed fold's button and on the train's own line.
+  // Both long names, on the card and in its legs, open as it is the only one.
   // A name in what is folded away proves nothing.
-  const walk = cards.getByRole('button', { name: /^Walk to Llanfairpwllgwyn/ });
-  const train = cards.getByText(/ZOA · Llanfairpwllgwyn to ZOS · Penrhyndeudraeth/);
+  const summary = cards.locator('[data-departure-summary]');
+  const legs = cards.getByRole('list', { name: 'Legs' });
+  const walk = legs.getByText(/^Walk to Llanfairpwllgwyn/);
+  const train = legs.getByText('Penrhyndeudraeth', { exact: true }).first();
+  await expect(summary).toContainText(/Walk to Llanfairpwllgwyn.*Change at Penrhyndeudraeth/);
   await expect(walk).toBeVisible();
   await expect(train).toBeVisible();
-  await expect(cards.locator('[data-status-badge]')).toHaveText('Minor delays');
+  await expect(summary.locator('[data-status-badge]')).toHaveText('Minor delays');
   await page.getByRole('button', { name: /^Advanced options/ }).click();
   const cap = page.getByRole('combobox', { name: 'Most changes between trains' });
   // Both measured at once, as the page may be scrolling to the results.
-  const legsUnderRadio = () =>
+  const textUnderRadio = () =>
     cards.evaluate((card) => {
       const radio = card.querySelector('input[type="radio"]')!.getBoundingClientRect();
-      const firstLeg = card.querySelector('[data-collapsed-legs]')!.getBoundingClientRect();
-      return firstLeg.top >= radio.bottom;
+      const text = card.querySelector('[data-departure-summary]')!.getBoundingClientRect();
+      return text.top >= radio.bottom;
     });
-  await expect.poll(legsUnderRadio).toBe(false);
+  await expect.poll(textUnderRadio).toBe(false);
   await setTextSize(page, 200);
   await expect(async () => {
     expect(await largeTextProblems(page)).toEqual([]);
     expect(await cutText(cards)).toEqual([]);
     // There is little room beside the radio now.
-    expect(await legsUnderRadio()).toBe(true);
+    expect(await textUnderRadio()).toBe(true);
   }).toPass({ timeout: 5_000 });
   await expect(walk).toBeVisible();
   await expect(train).toBeVisible();
@@ -685,14 +688,15 @@ test('compare options lists another route besides the fastest, labelled', async 
 
   const cards = page.locator('[data-plan-entry]');
   await expect(cards).toHaveCount(2);
-  await expect(cards.nth(0).getByText(/^08:00 .*09:00$/)).toBeVisible();
+  await expect(cards.nth(0).getByText('08:00 to 09:00', { exact: true })).toBeVisible();
   await expect(cards.nth(0).getByText('Fastest', { exact: true })).toBeVisible();
-  await expect(cards.nth(1).getByText(/^08:05 .*09:20$/)).toBeVisible();
+  await expect(cards.nth(1).getByText('08:05 to 09:20', { exact: true })).toBeVisible();
   await expect(cards.nth(1).getByText(/^Via /)).toBeVisible();
 });
 
 /** Compare options from ZOA to ZOD, as the api answers `count=5`: three routes
- * that differ, then two later trains. A page from after those has one more. */
+ * that differ, the third with a change, then two later trains. A page from after
+ * those has one more. */
 async function mockCompare(page: Page): Promise<URLSearchParams[]> {
   const sent: URLSearchParams[] = [];
   type Row = [uid: string, departs: string, arrives: string, minutes: number, label: Api.OptionLabel];
@@ -718,10 +722,10 @@ async function mockCompare(page: Page): Promise<URLSearchParams[]> {
             ...SEGMENT_DEFAULTS,
             originCrs: 'ZOA',
             destinationCrs: 'ZOD',
-            itineraries: rows.map(([uid, departs, arrives, minutes, label]) => ({
-              ...trainItinerary(uid, 'GR', `${departs}:00`, `${arrives}:00`, minutes),
-              labels: [label],
-            })),
+            itineraries: rows.map(([uid, departs, arrives, minutes, label]) => {
+              const direct = trainItinerary(uid, 'GR', `${departs}:00`, `${arrives}:00`, minutes);
+              return { ...(label.kind === 'alternative' ? changingAtZoc(direct) : direct), labels: [label] };
+            }),
           },
         ],
         journeys: rows.map(([, departs, arrives, totalDurationMinutes, label]) => ({
@@ -737,6 +741,81 @@ async function mockCompare(page: Page): Promise<URLSearchParams[]> {
   });
   return sent;
 }
+
+/** `direct`'s train as two, with a change at ZOC: 08:42 to platform 5, and on
+ * from platform 11 at 08:50, but the first is 3 minutes late. */
+function changingAtZoc(direct: TripPlanItinerary): TripPlanItinerary {
+  const [leg] = direct.legs;
+  if (leg?.kind !== 'train') throw new Error('fixture');
+  return {
+    ...direct,
+    changeCount: 1,
+    legs: [
+      {
+        ...leg,
+        destinationCrs: 'ZOC',
+        scheduledArrival: '08:42:00',
+        publicArrival: '08:42:00',
+        bookedDeparturePlatform: '2',
+        bookedArrivalPlatform: '5',
+        live: {
+          status: 'Late',
+          cancelled: false,
+          delayMinutes: 3,
+          arrivalDelayMinutes: 3,
+          reason: null,
+          reasonSource: null,
+          platform: null,
+          observedAt: null,
+          interchangeFeasible: null,
+        },
+      },
+      {
+        ...leg,
+        trainUid: `${leg.trainUid}B`,
+        originCrs: 'ZOC',
+        scheduledDeparture: '08:50:00',
+        publicDeparture: '08:50:00',
+        bookedDeparturePlatform: '11',
+        bookedArrivalPlatform: '1',
+      },
+    ],
+  };
+}
+
+test('Compare options gives the time to change, and the platforms under Details, by keyboard too', async ({ page }) => {
+  await mockCompare(page);
+  await openPlan(page, 'origin=ZOA&destination=ZOD&date=2026-09-17&departAfter=07:30&results=options');
+  await findRoutes(page);
+  const cards = page.locator('[data-plan-entry]');
+  await expect(cards).toHaveCount(5);
+  // Direct trains have no Details.
+  await expect(cards.getByRole('button', { name: /^Details/ })).toHaveCount(1);
+  const card = cards.nth(2);
+  const radio = card.getByRole('radio', { name: /^08:10 to 09:40.*1 change.*3 min late.*Change at .+, 5 min/ });
+  await expect(radio).toHaveAccessibleDescription(/^Via /);
+  const details = card.getByRole('button', { name: /^Details of the 08:10 to 09:40, Change at / });
+  const legs = card.getByRole('list', { name: 'Legs' });
+  await expect(details).toHaveAttribute('aria-expanded', 'false');
+  await expect(legs).toBeHidden();
+
+  await radio.focus();
+  await page.keyboard.press('Tab');
+  await expect(details).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(legs.getByText('5 min to change (was 8 min)', { exact: true })).toBeVisible();
+  await expect(legs.locator('[data-platform-badge]')).toContainText([
+    'Platform 2',
+    'Platform 5',
+    'Platform 11',
+    'Platform 1',
+  ]);
+  await expect(radio).not.toBeChecked();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Space');
+  await expect(radio).toBeChecked();
+  await expect(legs).toBeVisible();
+});
 
 test('Compare options lists later departures under their own heading, and tracks one', async ({ page }) => {
   const sent = await mockCompare(page);
@@ -774,6 +853,7 @@ for (const width of [320, 390, 1366]) {
     await findRoutes(page);
     const cards = page.locator('[data-plan-entry]');
     await expect(cards).toHaveCount(5);
+    await cards.getByRole('button', { name: /^Details/ }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     const { violations } = await new AxeBuilder({ page })
       .include('[data-plan-entry]')

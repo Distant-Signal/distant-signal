@@ -1,10 +1,10 @@
-/* A plain search's result card (`DepartureOption`). The summary is a row of
+/* A planner route's card (`DepartureOption`). The summary is a row of
    fixed columns from `sm` up, so the cards compare down the list, and two
    lines below that: times and duration, then the badges. A media query, not
    a container one: a container would hold the card's stretched target. */
 
 /* Large text on a small phone: with less than 9rem beside the radio, the text
-   goes under it, as in `ItineraryOption`. */
+   goes under it. */
 .body {
   display: flex;
   flex-wrap: wrap;

@@ -6,6 +6,7 @@ import { londonToday } from '@/lib/londonWallClock';
 import { nextDateOnWeekday } from '@/lib/templateRecurrence';
 import type { TripPlanResponse } from '@/lib/types';
 import { ITINERARY_DEFAULTS, SEGMENT_DEFAULTS, TRIP_PLAN_DEFAULTS, plannedTrainLeg } from '@/test/apiDefaults';
+import { TRAM_ONLY } from '@/test/transitPlanFixtures';
 
 const pushMock = vi.fn();
 vi.mock('next/navigation', () => ({
@@ -571,6 +572,57 @@ describe('RegularJourneyForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Later trains' }));
     expect(await screen.findByText('No later trains that day.')).toBeInTheDocument();
     expect(trainAt('09:18')).toBeInTheDocument();
+  });
+
+  it('opens a chosen route with a change, and none in its place on the next page', async () => {
+    const changing = (rows: [string, string, string][]) => {
+      const plan = trains(rows);
+      plan.segments[0]!.itineraries.forEach((itinerary, i) => {
+        const [uid, departs, arrives] = rows[i]!;
+        const leg = (from: string, to: string, times: object) =>
+          plannedTrainLeg({
+            trainUid: `${uid}${to}`,
+            serviceDate: '2099-01-05',
+            originCrs: from,
+            destinationCrs: to,
+            scheduledDeparture: `${departs}:00`,
+            scheduledArrival: `${arrives}:00`,
+            ...times,
+          });
+        itinerary.legs = [
+          leg('WOK', 'SUR', { scheduledArrival: `${departs}:30` }),
+          leg('SUR', 'WAT', { scheduledDeparture: `${arrives}:00` }),
+        ];
+      });
+      return plan;
+    };
+    routeFetch({}, { WOK: (url) => json(changing(url.includes('departAfter=08%3A49') ? LATER : MORNING)) }, () =>
+      json({ templateId: 5, returnTemplateId: null }),
+    );
+    renderWithMantine(<RegularJourneyForm />);
+    fillOutbound();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Find trains' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Find trains' }));
+    await screen.findByText(/Pick the one you usually take\./);
+    const opened = () => screen.getAllByRole('button', { name: /^Details/, expanded: true });
+    fireEvent.click(trainAt('07:48'));
+    expect(opened()).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Later trains' }));
+    await screen.findByRole('radio', { name: /^09:03/ });
+    expect(screen.queryByRole('button', { name: /^Details/, expanded: true })).not.toBeInTheDocument();
+  });
+
+  it("can't take a route without a train as the usual one", async () => {
+    const tram = trains(MORNING.slice(0, 2));
+    tram.segments[0]!.itineraries[1] = TRAM_ONLY;
+    routeFetch({}, { WOK: json(tram) }, () => json({}));
+    renderWithMantine(<RegularJourneyForm />);
+    fillOutbound();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Find trains' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Find trains' }));
+    expect(await screen.findByText("This route has no train, so it can't be your usual train.")).toBeInTheDocument();
+    expect(trainAt('08:14')).toBeDisabled();
+    expect(trainAt('07:48')).toBeEnabled();
   });
 
   it('shows the usual train from Plan a journey picked among the trains found', async () => {

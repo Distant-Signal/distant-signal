@@ -16,13 +16,14 @@ import {
 } from '@/lib/departureSummary';
 import { stationInSentence } from '@/lib/planStationNames';
 import { CANCELLED_LABEL } from '@/lib/serviceStatus';
+import { optionLabelText, waypointSatisfiedLabel } from '@/lib/tripPlan';
+import { BEST_LABELS } from '@/lib/tripPlanPaging';
 import { saveRefusal } from '@/lib/tripPlanSave';
 import type { TripPlanItinerary } from '@/lib/types';
 import { ClickableCard, selectableCardRadioProps, StaticCard } from './ClickableCard';
 import { DelayBadge } from './DelayBadge';
-import type { ItineraryLegsProps } from './ItineraryOption';
 import { LegPlatform } from './LegPlatform';
-import { ReasonNote, RouteLegs, ViaPasses } from './RouteLegs';
+import { groupStationLabel, ReasonNote, RouteLegs, ViaPasses, type RouteProps } from './RouteLegs';
 import { StateBadge } from './StateBadge';
 import { ServiceModeBadge } from './ServiceModeBadge';
 import { StatusBadge } from './StatusBadge';
@@ -70,20 +71,33 @@ function ChangesBadge({ itinerary }: { itinerary: TripPlanItinerary }) {
   );
 }
 
-/** One departure of a plain search on /plan: a summary to compare (times,
- * duration, changes, anything wrong), which is the radio's label. One train
- * from end to end says the rest under it. Any other route has its legs behind
- * "Details": choosing the card opens them, so the visitor sees what they are
- * about to track; nothing closes on its own, which would move the cards under
- * the pointer. */
+function MayNotWorkNote() {
+  return (
+    <Text size="xs" c="var(--mantine-color-red-light-color)">
+      Live data says this route may no longer work
+    </Text>
+  );
+}
+
+/** The card of a planner route, wherever routes are listed to choose from: a
+ * summary to compare (times, duration, changes, anything wrong), which is the
+ * radio's label. What a "Compare options" route is, any warning and where it
+ * stopped for a "Call at" group are on the closed card too, and describe the
+ * radio. One train from end to end says the rest under it. Any other route has
+ * its legs behind "Details": choosing the card opens them, so the visitor sees
+ * what they are about to track; nothing closes on its own, which would move the
+ * cards under the pointer. */
 export function DepartureOption({
   selected,
   onSelect,
   setOff,
   extraChangeMinutes,
   initiallyOpen = false,
+  operatorOnlyLabel,
+  refusal: givenRefusal,
+  waypointStops = [],
   ...legs
-}: ItineraryLegsProps & {
+}: RouteProps & {
   selected: boolean;
   onSelect: () => void;
   /** The journey's own departure, as the list has it. */
@@ -92,16 +106,35 @@ export function DepartureOption({
   extraChangeMinutes?: number | undefined;
   /** Open to start with: the only result has nothing to be compared with. */
   initiallyOpen?: boolean | undefined;
+  /** Words an `operatorOnly` label ("LNER only"). */
+  operatorOnlyLabel?: ((operators: string[]) => string) | undefined;
+  /** Why the route can't be chosen, `null` when it can. Without it, whether it
+   * can be saved on its own (`saveRefusal`). */
+  refusal?: string | null | undefined;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const detailsId = useId();
+  const labelsId = useId();
+  const warningId = useId();
   const factsId = useId();
   const { itinerary, stationNames, operatorName } = legs;
   const only = itinerary.legs.length === 1 ? itinerary.legs[0] : undefined;
   const train = only?.kind === 'train' ? only : undefined;
   const trainNotes = train ? directTrainNotes(itinerary, train) : [];
-  const hasFacts = Boolean(train && (trainNotes.length > 0 || train.live?.reason?.trim() || legs.viaPasses?.length));
-  const refusal = saveRefusal([itinerary]);
+  const mayBeOff = mayNotWork(itinerary, extraChangeMinutes);
+  // One train that is cancelled has its badge.
+  const trainOff = train !== undefined && mayBeOff && !train.live?.cancelled;
+  const hasTrainFacts = Boolean(
+    train && (trainNotes.length > 0 || trainOff || train.live?.reason?.trim() || legs.viaPasses?.length),
+  );
+  const hasFacts = hasTrainFacts || waypointStops.length > 0;
+  const labels = itinerary.labels ?? [];
+  const describedBy = [
+    labels.length > 0 && labelsId,
+    itinerary.exceedsRecommendedChanges && warningId,
+    hasFacts && factsId,
+  ].filter(Boolean);
+  const refusal = givenRefusal === undefined ? saveRefusal([itinerary]) : givenRefusal;
   const canChoose = refusal === null;
   const times = departureTimes(itinerary, setOff, extraChangeMinutes);
   const state = journeyState(itinerary, extraChangeMinutes);
@@ -131,6 +164,15 @@ export function DepartureOption({
 
   const content = (
     <>
+      {labels.length > 0 && (
+        <Group id={labelsId} gap={4} mb="xs" className="ds-wrap-badges" data-option-labels>
+          {labels.map((label, index) => (
+            <StateBadge key={index} tone={BEST_LABELS.has(label.kind) ? 'action' : 'neutral'}>
+              {optionLabelText(label, (code) => stationInSentence(code, stationNames), operatorOnlyLabel, operatorName)}
+            </StateBadge>
+          ))}
+        </Group>
+      )}
       <Radio
         {...(canChoose && selectableCardRadioProps)}
         classNames={{
@@ -144,7 +186,7 @@ export function DepartureOption({
           onSelect();
         }}
         disabled={!canChoose}
-        {...(hasFacts && { 'aria-describedby': factsId })}
+        {...(describedBy.length > 0 && { 'aria-describedby': describedBy.join(' ') })}
         label={
           <Box className={classes.summary} data-departure-summary>
             <Text fw={600} className={classes.times}>
@@ -174,7 +216,7 @@ export function DepartureOption({
       />
       <Box className={classes.details}>
         {itinerary.exceedsRecommendedChanges && (
-          <Text size="xs" c="orange">
+          <Text id={warningId} size="xs" c="orange">
             More train changes than usually recommended
           </Text>
         )}
@@ -183,19 +225,24 @@ export function DepartureOption({
             {refusal}
           </Text>
         )}
-        {train ? (
-          hasFacts && (
-            <Box id={factsId} mt={4} data-departure-facts>
-              {trainNotes.map((note) => (
-                <Text key={note} size="xs" c="dimmed">
-                  {note}
-                </Text>
-              ))}
-              <ReasonNote reason={train.live?.reason} />
-              <ViaPasses {...legs} />
-            </Box>
-          )
-        ) : (
+        {hasFacts && (
+          <Box id={factsId} mt={4} data-departure-facts>
+            {trainOff && <MayNotWorkNote />}
+            {trainNotes.map((note) => (
+              <Text key={note} size="xs" c="dimmed">
+                {note}
+              </Text>
+            ))}
+            {train && <ReasonNote reason={train.live?.reason} />}
+            {train && <ViaPasses {...legs} />}
+            {waypointStops.map((stop, index) => (
+              <Text key={index} size="xs" c="dimmed">
+                {waypointSatisfiedLabel(stop, groupStationLabel(stop, legs))}
+              </Text>
+            ))}
+          </Box>
+        )}
+        {!train && (
           <>
             <Button
               variant="subtle"
@@ -227,10 +274,10 @@ export function DepartureOption({
               <VisuallyHidden> of {detailsOf}</VisuallyHidden>
             </Button>
             <Box id={detailsId} hidden={!open} mt="xs" data-departure-details>
-              {mayNotWork(itinerary, extraChangeMinutes) && (
-                <Text size="xs" c="var(--mantine-color-red-light-color)" mb="xs">
-                  Live data says this route may no longer work
-                </Text>
+              {mayBeOff && (
+                <Box mb="xs">
+                  <MayNotWorkNote />
+                </Box>
               )}
               <RouteLegs {...legs} extraChangeMinutes={extraChangeMinutes} />
             </Box>

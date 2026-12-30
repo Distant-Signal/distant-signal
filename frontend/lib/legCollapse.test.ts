@@ -2,17 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   collapsedLegsLabel,
   groupCollapsibleLegs,
-  isInertTransfer,
   isInertWalkLeg,
   shownLegPosition,
   shownLegs,
   journeyCollapsedLabel,
-  transferRunLabel,
 } from './legCollapse';
 import { testLegId } from '@/test/apiDefaults';
 import { trainLeg, untrackedLeg } from '@/test/journeyFixtures';
-import { TUBE_LEG, WALK_TO_TRAM } from '@/test/transitPlanFixtures';
-import type { JourneyLegDetail, TripPlanLeg } from './types';
+import type { JourneyLegDetail } from './types';
 
 const walk = (id: number, overrides: Partial<JourneyLegDetail> = {}) =>
   untrackedLeg(id, 'Euston', 'Kings Cross', '2026-09-17T08:00:00Z', '2026-09-17T08:06:00Z', {
@@ -132,32 +129,6 @@ describe('journeyCollapsedLabel', () => {
 
   it('leaves the minutes out when a leg has no times', () => {
     expect(journeyCollapsedLabel([walk(1, { plannedArrival: null })])).toBe('Walk to Kings Cross');
-  });
-});
-
-describe('isInertTransfer and transferRunLabel', () => {
-  const change: TripPlanLeg = {
-    kind: 'transfer',
-    mode: 'TRANSFER',
-    originCrs: 'EUS',
-    destinationCrs: 'EUS',
-    minutes: 4,
-  };
-  const names = new Map([['EUS', 'London Euston']]);
-
-  it('folds walks and plain transfers only', () => {
-    expect(isInertTransfer(WALK_TO_TRAM)).toBe(true);
-    expect(isInertTransfer(change)).toBe(true);
-    expect(isInertTransfer(TUBE_LEG)).toBe(false);
-    expect(isInertTransfer({ ...WALK_TO_TRAM, access: {} as never })).toBe(false);
-  });
-
-  it('labels a run with its total and the station it reaches', () => {
-    expect(transferRunLabel([change], names)).toBe('Transfer to London Euston, 4 min');
-    expect(transferRunLabel([WALK_TO_TRAM], names)).toBe('Walk to Piccadilly tram stop, 6 min');
-    expect(transferRunLabel([{ ...WALK_TO_TRAM, destinationCrs: 'EUS' }, change], names)).toBe(
-      'Walk and transfer to London Euston, 10 min',
-    );
   });
 });
 
