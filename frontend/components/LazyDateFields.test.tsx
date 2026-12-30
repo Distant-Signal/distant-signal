@@ -85,4 +85,24 @@ describe('LazyDateFields', () => {
     fireEvent.keyDown(field, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('still brings a date and time past its maxDate back when the calendar closes', async () => {
+    const onChange = vi.fn();
+    const onDropdownClose = vi.fn();
+    renderWithMantine(
+      <DateTimePicker
+        label="Date"
+        value="2026-10-24 18:00:00"
+        maxDate="2026-10-24 12:00:00"
+        onChange={onChange}
+        onDropdownClose={onDropdownClose}
+      />,
+    );
+    const field = await screen.findByRole('button', { name: 'Date' }, LOAD);
+    fireEvent.click(field);
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.querySelector('[data-dates-dropdown] button')!, { key: 'Escape' });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('2026-10-24 12:00:00');
+    expect(onDropdownClose).toHaveBeenCalledTimes(1);
+  });
 });
