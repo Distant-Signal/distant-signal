@@ -3,6 +3,7 @@ import { screen } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
 import OperatorsPage, { metadata } from './page';
 import * as api from '@/lib/api';
+import { londonDayKey } from '@/lib/dateFormat';
 import { __resetStaleCacheForTests } from '@/lib/liveDataCache';
 import type { OperatorSummary, Preferences, SessionInfo } from '@/lib/types';
 import { OPERATOR_SUMMARY_DEFAULTS } from '@/test/apiDefaults';
@@ -12,6 +13,7 @@ vi.mock('@/lib/api', async () => {
   return {
     ...actual,
     getAllOperators: vi.fn(),
+    getLineStatusForMode: vi.fn(),
     getPreferences: vi.fn(),
     // `getSessionOrLoggedOut`, not `getSession`: the page now calls the
     // former (`lib/api.ts` centralizes the "degrade to logged-out, but log
@@ -100,6 +102,7 @@ describe('OperatorsPage', () => {
     __resetStaleCacheForTests();
     vi.stubGlobal('fetch', vi.fn());
     vi.mocked(api.getAllOperators).mockResolvedValue(operators);
+    vi.mocked(api.getLineStatusForMode).mockResolvedValue([]);
     vi.mocked(api.getPreferences).mockResolvedValue(preferences);
     vi.mocked(api.getSessionOrLoggedOut).mockResolvedValue(sessionInfo);
   });
@@ -114,6 +117,34 @@ describe('OperatorsPage', () => {
     for (const operator of operators) {
       expect(screen.getByText(operator.name)).toBeInTheDocument();
     }
+  });
+
+  it('says which operator’s lines have no trains today, from the lines', async () => {
+    const operator = { ...operators[0]!, worstSeverity: 10, reason: 'Good Service', lineIds: ['only'] };
+    vi.mocked(api.getAllOperators).mockResolvedValue([operator]);
+    vi.mocked(api.getLineStatusForMode).mockResolvedValue([
+      {
+        $type: 'DistantSignal.LineStatusReport',
+        attribution: [],
+        id: 'only',
+        name: 'Only',
+        modeName: 'national-rail',
+        operators: [operator.code],
+        computedAt: '2026-09-22T00:00:00Z',
+        lineStatuses: [],
+        noTrains: { date: londonDayKey(new Date()), buses: false },
+      },
+    ]);
+    await renderPage();
+    expect(
+      screen.getByText('The line we track for this operator has no trains today. Its other trains may still run.'),
+    ).toBeInTheDocument();
+  });
+
+  it('still lists the operators when the lines can’t be read', async () => {
+    vi.mocked(api.getLineStatusForMode).mockRejectedValue(new Error('down'));
+    await renderPage();
+    expect(screen.getByText(operators[0]!.name)).toBeInTheDocument();
   });
 
   it('renders the empty-state text when getAllOperators resolves to an empty array', async () => {
