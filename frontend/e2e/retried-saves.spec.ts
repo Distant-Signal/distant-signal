@@ -141,7 +141,14 @@ test.describe('a save sent again after its answer was lost', () => {
     await page.goto('/plan?mode=untracked');
     const saves = await loseFirstAnswer(page, /\/api\/Journeys$/);
     await page.getByRole('radio', { name: 'Tube, bus or walk' }).check({ force: true });
-    await page.getByRole('textbox', { name: 'Leaves', exact: true }).fill('09:00');
+    const leaves = page.getByRole('textbox', { name: 'Leaves', exact: true });
+    // Retried: a time filled in before hydration is lost. The form has it once
+    // it can be cleared.
+    await expect(async () => {
+      await leaves.fill('');
+      await leaves.fill('09:00');
+      await expect(page.getByRole('button', { name: 'Clear leaves' })).toBeVisible({ timeout: 1000 });
+    }).toPass();
     await page.getByRole('textbox', { name: 'Arrives', exact: true }).fill('09:20');
     try {
       await saveTwice(page, 'Start journey', saves);
