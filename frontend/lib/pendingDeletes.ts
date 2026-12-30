@@ -267,6 +267,12 @@ async function attempt(item: Delivery, keepalive: boolean, storedAt: number | nu
   latest.delete(key);
   if (storedAt !== null) forgetStoredDelete(key, message === null && item.forEarlierPage);
   if (message === null) {
+    // A newer request for it may have failed, and said so, before this answer.
+    if (failures.some((f) => f.key === key)) {
+      failures = failures.filter((f) => f.key !== key);
+      for (const hidden of item.hides) deleted.add(hidden);
+      publish();
+    }
     item.onDeleted?.(alreadyGone);
     return;
   }

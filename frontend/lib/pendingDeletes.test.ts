@@ -288,6 +288,21 @@ describe('pendingDeletes', () => {
       expect([...getPendingDeletes().hidden]).toEqual([]);
     });
 
+    it('says nothing any more once an older request got through after all', async () => {
+      const sent = answers();
+      const onDeleted = vi.fn();
+      scheduleDelete(journey(1, { onDeleted }));
+      flushPendingDeletes();
+      resendStoredDeletes(() => {});
+      await sent[1]?.answer(500);
+      expect(getPendingDeletes().failures).toEqual(failed);
+      expect(getPendingDeletes().hidden.has('journey:1')).toBe(false);
+      await sent[0]?.answer(204);
+      expect(getPendingDeletes().failures).toEqual([]);
+      expect(getPendingDeletes().hidden.has('journey:1')).toBe(true);
+      expect(onDeleted).toHaveBeenCalledOnce();
+    });
+
     it('logging out waits for a delete already sent', async () => {
       const sent = answers();
       scheduleDelete(journey(1));
