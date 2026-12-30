@@ -59,8 +59,10 @@ async function confirmDelete(page: import('@playwright/test').Page, id: string) 
   await chooseJourneyAction(page, 'Delete journey');
   await expect(page.getByRole('dialog')).toContainText('You can undo for a few seconds');
   await page.getByRole('button', { name: 'Confirm delete journey' }).click();
-  await expect(page).toHaveURL(/\/journeys$/);
+  // Shown at once, on this page, for ten seconds: looked for first, as
+  // /journeys can take longer than that to load on a busy runner.
   await expect(page.getByRole('status', { name: 'Notifications' })).toContainText('Journey deleted');
+  await expect(page).toHaveURL(/\/journeys$/);
 }
 
 test.describe('undoing a journey delete (logged in)', () => {
