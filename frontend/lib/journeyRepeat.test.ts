@@ -1,5 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { canPlanAgain, laterOptionsText, pendingText, repeatPath, unsupportedText } from './journeyRepeat';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  canPlanAgain,
+  laterOptionsText,
+  noServiceText,
+  pendingText,
+  planWithoutLimitHref,
+  repeatPath,
+  repeatReasonText,
+  unsupportedText,
+} from './journeyRepeat';
 import { JOURNEY_LEG_DEFAULTS } from '@/test/apiDefaults';
 import type { JourneyLegDetail, MissingTimetable } from './types';
 
@@ -70,6 +79,112 @@ describe('repeatPath', () => {
       '/api/Journeys/j_7/repeat?basis=current&date=2026-11-08&time=08%3A20',
     );
     expect(repeatPath('j_7', 'repeat', null, '8:2')).toBe('/api/Journeys/j_7/repeat');
+  });
+});
+
+/** 08:30 in London on 9 November 2026. */
+function atHalfPastEight() {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-11-09T08:30:00Z') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+}
+
+describe('planWithoutLimitHref', () => {
+  atHalfPastEight();
+  const at = { date: '2026-11-10', time: '07:50' };
+
+  it('has what was searched, without the limit', () => {
+    const planOptions = {
+      via: 'CLJ,VXH',
+      avoid: 'RDG',
+      avoidStop: 'SUR',
+      avoidChange: 'BSK',
+      avoidOperator: 'GW',
+      maxChanges: 1,
+    };
+    const href = planWithoutLimitHref(at, { origin: 'WOK', destination: 'WAT', planOptions });
+    const [path, search] = href.split('?');
+    expect(path).toBe('/plan');
+    expect(Object.fromEntries(new URLSearchParams(search))).toEqual({
+      origin: 'WOK',
+      destination: 'WAT',
+      date: '2026-11-10',
+      departAfter: '07:50',
+      via: 'CLJ,VXH',
+      avoid: 'RDG',
+      avoidStop: 'SUR',
+      avoidChange: 'BSK',
+      avoidOperator: 'GW',
+    });
+  });
+
+  it('has the ends alone for someone it is shared with', () => {
+    expect(planWithoutLimitHref(at, { origin: '9400ZZMAECC', destination: 'WAT', planOptions: null })).toBe(
+      '/plan?origin=9400ZZMAECC&destination=WAT&date=2026-11-10&departAfter=07%3A50',
+    );
+  });
+
+  it('starts now when the time asked for has passed today', () => {
+    const from = (time: string) =>
+      new URLSearchParams(
+        planWithoutLimitHref(
+          { date: '2026-11-09', time },
+          { origin: 'WOK', destination: 'WAT', planOptions: null },
+        ).split('?')[1],
+      );
+    expect(from('07:50').get('date')).toBe('2026-11-09');
+    expect(from('07:50').get('departAfter')).toBe('08:30');
+    expect(from('08:45').get('departAfter')).toBe('08:45');
+  });
+});
+
+describe('a limit on changes', () => {
+  atHalfPastEight();
+  it('is in why the quickest way was picked, and only that', () => {
+    const best = (changeLimit?: number | null) =>
+      repeatReasonText({ reason: 'best', ...(changeLimit === undefined ? {} : { changeLimit }) });
+    expect(best()).toBe('The quickest way from your time.');
+    expect(best(null)).toBe('The quickest way from your time.');
+    expect(best(0)).toBe('The quickest way from your time with no train changes.');
+    expect(best(2)).toBe('The quickest way from your time with at most 2 train changes.');
+    expect(repeatReasonText({ reason: 'usual', changeLimit: 1 })).toBe('The same trains as before.');
+  });
+
+  it('is why nothing is offered', () => {
+    const text = (changeLimit: number | undefined, date = '2026-11-10') =>
+      noServiceText({ date, time: '07:50', ...(changeLimit === undefined ? {} : { changeLimit }) });
+    expect(text(undefined)).toBe("There's no way to make this journey that day. Try another date or time.");
+    expect(text(0)).toBe(
+      'Every route found for this time needs a train change, and we only look for ones without on this journey. Try an earlier time or another date.',
+    );
+    expect(text(2)).toBe(
+      'Every route found for this time needs more than 2 train changes, the most we look for on this journey. Try an earlier time or another date.',
+    );
+    // Today, when that time has passed.
+    expect(text(0, '2026-11-09')).toBe(
+      'Every route you can still catch needs a train change, and we only look for ones without on this journey. Try another date.',
+    );
+    expect(text(1, '2026-11-09')).toBe(
+      'Every route you can still catch needs more than 1 train change, the most we look for on this journey. Try another date.',
+    );
+    expect(text(undefined, '2026-11-09')).toBe(text(undefined));
+  });
+
+  it('is in what is said over the ways that leave later', () => {
+    const later = (status: 'no_service' | 'pending', changeLimit: number) =>
+      laterOptionsText({ status, time: '23:30', alternatives: [{} as never], missing: [], changeLimit }, true);
+    expect(later('no_service', 1)).toBe(
+      'Nothing with at most 1 train change leaves soon enough after 23:30. This leaves later.',
+    );
+    expect(later('no_service', 0)).toBe(
+      'Nothing without a train change leaves soon enough after 23:30. This leaves later.',
+    );
+    expect(later('pending', 2)).toContain(
+      'We found nothing with at most 2 train changes that leaves soon enough after 23:30.',
+    );
   });
 });
 
