@@ -193,7 +193,9 @@ export function ListFilterBar({
   useEffect(() => {
     const sentinel = sentinelRef.current;
     if (!sticky || !sentinel || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(([entry]) => {
+    const observer = new IntersectionObserver((entries) => {
+      // A busy page hands over several at once, oldest first.
+      const entry = entries.at(-1);
       if (entry) setStuck(!entry.isIntersecting && entry.boundingClientRect.top < 0);
     });
     observer.observe(sentinel);
