@@ -37,6 +37,10 @@ export function LogInPrompt({ returnTo }: { returnTo: string }) {
         <Text size="sm" c="dimmed">
           Use the same one each time. A different one starts a separate account. We don&apos;t keep your email address.
         </Text>
+        {/* The login service's own name for that button. */}
+        <Text size="sm" c="dimmed">
+          The other option, Staff sign-in, is for our staff and people we have invited.
+        </Text>
       </Stack>
 
       <Stack gap="xs" component="section" aria-labelledby="with-account-heading">

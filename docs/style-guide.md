@@ -1616,7 +1616,8 @@ Case-insensitive unless marked:
 - "localStorage" (case-sensitive);
 - "CRS" (case-sensitive), which covers "CRS code";
 - "sign in" in any form: "sign in", "sign-in", "signin", "signed in",
-  "signing in", "signs in";
+  "signing in", "signs in"; except the exact "Staff sign-in", the login
+  service's own name for a button, where copy quotes it;
 - "--:--";
 - marketing words (`MARKETING`): "seamless", "seamlessly", "effortless",
   "effortlessly", "powerful", "revolutionary", "supercharge",

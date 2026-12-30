@@ -42,7 +42,9 @@ const NODE_SCRIPT_FILES = [
 const FAILURE_COPY = /Something went wrong|Please try again|Could not |Request failed/;
 // Terminology (docs/style-guide.md, "Terminology"): "log in", not "sign in";
 // "station code", not "CRS". scripts/check-copy.py holds the same bans.
-const TERMINOLOGY_COPY = /\b[Ss]ign(ed|ing|s)?[- ]?ins?\b|\bCRS\b/;
+// Not "Staff sign-in": the login service's own name for a button, which the
+// log-in page quotes as it is.
+const TERMINOLOGY_COPY = /\b(?!(?<=Staff\s+)sign-in\b)[Ss]ign(ed|ing|s)?[- ]?ins?\b|\bCRS\b/;
 /** [character as a regex escape, why] */
 const BANNED_CHARACTERS = [
   [
