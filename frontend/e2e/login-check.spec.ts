@@ -18,8 +18,8 @@ const FRONTEND = join(__dirname, '..');
 const NO_BUILD = !process.env.CI && !existsSync(join(FRONTEND, '.next', 'BUILD_ID'));
 
 let checkFails = false;
-let proxy: Server;
-let frontend: ChildProcess;
+let proxy: Server | undefined;
+let frontend: ChildProcess | undefined;
 let base: string;
 
 async function listen(server: Server): Promise<number> {
@@ -73,9 +73,10 @@ test.describe('/account when the session check fails', () => {
   });
 
   test.afterAll(async () => {
-    frontend.kill();
-    proxy.closeAllConnections();
-    await new Promise((resolve) => proxy.close(resolve));
+    // Either is unset when `beforeAll` failed early, whose error should show.
+    frontend?.kill();
+    proxy?.closeAllConnections();
+    await new Promise<unknown>((resolve) => (proxy ? proxy.close(resolve) : resolve(undefined)));
   });
 
   test.describe('with a session', () => {
