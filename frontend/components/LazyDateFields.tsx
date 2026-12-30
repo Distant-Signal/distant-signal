@@ -1,7 +1,7 @@
 'use client';
 
-import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
-import { TextInput } from '@mantine/core';
+import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
+import { TextInput, useProps } from '@mantine/core';
 import type { DateInputProps, DatePickerInputProps, DatePickerType, DateTimePickerProps } from '@mantine/dates';
 
 // `@mantine/dates`' calendar fields (and the calendar, popover and dayjs
@@ -61,10 +61,32 @@ function FieldPlaceholder({ label, description, placeholder, required, withAster
   );
 }
 
+/** Focus stays in this field while its calendar is open, and a dialog closes
+ * on any Escape whose target isn't marked as handling it itself. Mantine
+ * marks its option lists and the pickers' calendars, not this field, so
+ * Escape on an open calendar closed the whole dialog. */
 export function DateInput(props: DateInputProps) {
+  // With the theme's own settings (`lib/listTheme.ts`), which a
+  // `popoverProps` passed on its own would replace.
+  const { popoverProps } = useProps('DateInput', null, props);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   return (
     <Suspense fallback={<FieldPlaceholder {...props} />}>
-      <LazyDateInput {...(props as AnyProps)} />
+      <LazyDateInput
+        {...(props as AnyProps)}
+        data-mantine-stop-propagation={calendarOpen || undefined}
+        popoverProps={{
+          ...popoverProps,
+          onOpen: () => {
+            setCalendarOpen(true);
+            popoverProps?.onOpen?.();
+          },
+          onClose: () => {
+            setCalendarOpen(false);
+            popoverProps?.onClose?.();
+          },
+        }}
+      />
     </Suspense>
   );
 }

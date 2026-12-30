@@ -1,10 +1,25 @@
 import { describe, it, expect, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { useState } from 'react';
+import { Modal } from '@mantine/core';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
 import { DateInput, DatePickerInput, DateTimePicker } from './LazyDateFields';
 
 // vitest.setup.ts swaps these wrappers for the real fields everywhere else.
 vi.unmock('@/components/LazyDateFields');
+
+function Dialog({ onClose }: { onClose: () => void }) {
+  const [opened, setOpened] = useState(true);
+  const close = () => {
+    setOpened(false);
+    onClose();
+  };
+  return (
+    <Modal opened={opened} onClose={close} title="Add a date">
+      <DateInput label="Date" />
+    </Modal>
+  );
+}
 
 // The first render imports @mantine/dates for real, which can be slow.
 const LOAD = { timeout: 10_000 };
@@ -32,5 +47,20 @@ describe('LazyDateFields', () => {
     expect(await screen.findByRole('button', { name: 'Scheduled departure' }, LOAD)).toHaveTextContent(
       'Pick date and time',
     );
+  });
+
+  it("closes only the calendar on a dialog's first Escape", async () => {
+    const onClose = vi.fn();
+    renderWithMantine(<Dialog onClose={onClose} />);
+    const field = await screen.findByRole('textbox', { name: 'Date', busy: false }, LOAD);
+    fireEvent.click(field);
+    await waitFor(() => expect(document.querySelector('[data-dates-dropdown]')).toBeInTheDocument());
+
+    fireEvent.keyDown(field, { key: 'Escape' });
+    await waitFor(() => expect(document.querySelector('[data-dates-dropdown]')).not.toBeInTheDocument());
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

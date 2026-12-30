@@ -9,6 +9,26 @@ import { setTextSize } from './narrow';
 
 const REAL_LINE_ID = process.env.E2E_REAL_LINE_ID ?? 'lner-ecml';
 const JOURNEY_ID = process.env.E2E_JOURNEY_ID ?? '1';
+// A regular journey of the seed's.
+const REGULAR_PATH = '/journeys/regular/900201';
+
+// A dialog's date fields, and what opens each dialog.
+const ESCAPE_DIALOGS = [
+  {
+    path: `/journeys/${JOURNEY_ID}`,
+    open: ['More actions for this journey', 'Add a leg'],
+    dialogName: 'Add a leg to this journey',
+    label: 'Service date',
+  },
+  {
+    path: `/journeys/${JOURNEY_ID}`,
+    open: ['More actions for this journey', 'Track this journey again'],
+    dialogName: 'Track this journey again',
+    label: 'Date',
+  },
+  { path: REGULAR_PATH, open: ['Pause until'], dialogName: 'Pause until a date?', label: 'Starts again on' },
+  { path: REGULAR_PATH, open: ['Add a date'], dialogName: 'Add a date', label: 'Date' },
+];
 
 /** Scrolls `field` just above the top of what it scrolls in. */
 async function scrollAway(field: Locator) {
@@ -67,6 +87,61 @@ test.describe('open lists', () => {
       await expect(option).toBeVisible();
       await scrollAway(field);
       await expect(option).toBeVisible();
+    });
+  }
+
+  test('/journeys/regular/new: with 200% text on a small phone, the last week of "Dates" can be reached', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/journeys/regular/new');
+    await setTextSize(page, 200);
+    const repeats = page.getByRole('combobox', { name: 'Repeats' });
+    await waitUntilHydrated(repeats);
+    await repeats.click();
+    await page.getByRole('option', { name: 'On dates I choose' }).click();
+    const field = page.getByRole('button', { name: 'Dates', exact: true });
+    await waitUntilHydrated(field);
+    await field.click();
+    const lastWeek = page.locator('[data-dates-dropdown] table tr').last().getByRole('button').first();
+    await expect(lastWeek).toBeVisible();
+    await scrollAway(field);
+    await expect(lastWeek).toBeVisible();
+    await lastWeek.scrollIntoViewIfNeeded();
+    await expect(lastWeek).toBeInViewport({ ratio: 1 });
+  });
+
+  for (const { path, open, dialogName, label } of ESCAPE_DIALOGS) {
+    test(`${dialogName}: Escape closes the calendar, then the dialog`, async ({ page }) => {
+      // "Track this journey again" shows its date once the routes have answered.
+      await page.route(/\/api\/Journeys\/[^/]+\/repeat/, (route) => route.fulfill({ status: 500 }));
+      await page.goto(path);
+      for (const name of open) {
+        const control = page
+          .getByRole('button', { name, exact: true })
+          .or(page.getByRole('menuitem', { name, exact: true }));
+        if (name === open[0]) await waitUntilHydrated(control);
+        await control.click();
+      }
+      const dialog = page.getByRole('dialog', { name: dialogName });
+      // The real field, not the stand-in shown while its calendar loads.
+      const field = dialog.locator('[data-dates-input]').and(dialog.getByLabel(label, { exact: true }));
+      await waitUntilHydrated(field);
+      const calendar = page.locator('[data-dates-dropdown] table');
+      // The dialog takes focus as it opens, which would close a calendar opened before that.
+      await expect(dialog.locator(':focus')).toHaveCount(1);
+      await field.click();
+      await expect(calendar).toBeVisible();
+
+      await page.keyboard.press('Escape');
+      await expect(calendar).toHaveCount(0);
+      await expect(field).toBeFocused();
+      // Not merely on its way out: a closing dialog is still drawn while it fades.
+      await page.waitForTimeout(400);
+      await expect(dialog).toBeVisible();
+
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
     });
   }
 
