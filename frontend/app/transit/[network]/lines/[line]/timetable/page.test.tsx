@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { cleanup, screen } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
-import { LINE, NETWORK, TFL_BRANCHED_LINE, TFL_NETWORK, TIMETABLE } from '@/test/transitFixtures';
+import { LINE, NETWORK, TFL_BRANCHED_LINE, TFL_LINE, TFL_NETWORK, TIMETABLE } from '@/test/transitFixtures';
 import * as api from '@/lib/api';
 import TransitTimetablePage from './page';
 
@@ -187,13 +187,35 @@ describe('/transit/[network]/lines/[line]/timetable', () => {
     vi.mocked(api.getTransitLineTimetable).mockResolvedValue({ ...TIMETABLE, trips: [] });
     vi.mocked(api.getTransitLine).mockResolvedValue({ ...LINE, frequency: empty });
     await render({ date: '2027-01-02' });
-    expect(api.getTransitLine).toHaveBeenLastCalledWith('metrolink', 'blue', '2027-01-02');
+    expect(api.getTransitLine).toHaveBeenCalledWith('metrolink', 'blue', '2027-01-02');
     expect(
       screen.getByText(
         'The timetable lists no departures on this line on this day. It can miss days when trams do run, so check with Manchester Metrolink before you travel.',
       ),
     ).toBeTruthy();
     expect(screen.queryByText('No scheduled departures in this window.')).toBeNull();
+  });
+
+  it('does not doubt the timetable on a day only this line has nothing', async () => {
+    // The Green line's Sunday: the Blue line runs.
+    const day = { date: '2027-01-10', outsideHorizon: false };
+    const running = TFL_LINE.frequency!.directions;
+    vi.mocked(api.getTransitLineTimetable).mockResolvedValue({ ...TIMETABLE, trips: [] });
+    vi.mocked(api.getTransitLine).mockImplementation((_network, line) =>
+      Promise.resolve({ ...LINE, frequency: { ...day, directions: line === 'green' ? running : [] } }),
+    );
+    await render({ date: '2027-01-10' });
+    expect(api.getTransitLine).toHaveBeenCalledWith('metrolink', 'green', '2027-01-10');
+    expect(screen.getByText('The timetable lists no departures on this line on this day.')).toBeTruthy();
+    // Nor when the other lines can't be read.
+    cleanup();
+    vi.mocked(api.getTransitLine).mockImplementation((_network, line) =>
+      line === 'green'
+        ? Promise.reject(new Error('down'))
+        : Promise.resolve({ ...LINE, frequency: { ...day, directions: [] } }),
+    );
+    await render({ date: '2027-01-10' });
+    expect(screen.getByText('The timetable lists no departures on this line on this day.')).toBeTruthy();
   });
 
   it('says when there are no departures or no published timetable', async () => {
