@@ -50,6 +50,9 @@ describe('AccountPage, logged out', () => {
     renderWithMantine(await AccountPage(NO_QUERY));
     expect(screen.getByRole('heading', { level: 1, name: 'Log in or sign up' })).toBeInTheDocument();
     expect(screen.getByText(/Discord, Google or personal Microsoft account/)).toBeInTheDocument();
+    expect(
+      screen.getByText('The other option, Staff sign-in, is for our staff and people we have invited.'),
+    ).toBeInTheDocument();
     expect(screen.getByText(/A different one starts a separate account/)).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'With an account' })).toHaveTextContent(/Delay Repay/);
     const without = screen.getByRole('region', { name: 'Without one' });

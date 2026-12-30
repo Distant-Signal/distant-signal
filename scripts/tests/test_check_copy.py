@@ -135,6 +135,8 @@ class BannedPhrases(unittest.TestCase):
             "You're signed in.",
             "Sign-in sessions",
             "after signing in",
+            "Staff sign in",
+            "our staff sign-in",
         ):
             with self.subTest(text=text):
                 self.assertTrue(
@@ -145,6 +147,7 @@ class BannedPhrases(unittest.TestCase):
             "You're logged in.",
             "Login sessions",
             "A design in grape.",
+            "The other option, Staff sign-in, is for staff.",
         ):
             with self.subTest(text=text):
                 self.assertEqual(findings(record(text=text)), [])

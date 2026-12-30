@@ -146,7 +146,12 @@ BANNED: Sequence[tuple[re.Pattern[str], str]] = (
     (re.compile(r"\blocalStorage\b"), '"localStorage" (say "saved in this browser")'),
     (re.compile(r"\bCRS\b"), '"CRS" or "CRS code" (say "station code")'),
     (
-        re.compile(r"\bsign(s|ed|ing)?[- ]?ins?\b", re.IGNORECASE),
+        # Not "Staff sign-in": the login service's own name for a button,
+        # which the log-in page quotes as it is.
+        re.compile(
+            r"\b(?!(?<=(?-i:Staff ))(?-i:sign-in)\b)sign(s|ed|ing)?[- ]?ins?\b",
+            re.IGNORECASE,
+        ),
         '"sign in" or "signed in" (say "log in", "logged in" or "login")',
     ),
     (
