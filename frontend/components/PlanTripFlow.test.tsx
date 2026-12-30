@@ -228,7 +228,7 @@ describe('PlanTripFlow', () => {
     fireEvent.click(radios[radios.length - 1]!);
     fireEvent.click(screen.getByRole('button', { name: 'Make this a regular journey' }));
 
-    expect(mockPush).toHaveBeenCalledWith('/journeys/regular/new');
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/journeys/regular/new'));
     const draft = JSON.parse(window.sessionStorage.getItem('ds:regular-journey-draft') ?? 'null') as Record<
       string,
       unknown
@@ -914,14 +914,14 @@ describe('PlanTripFlow', () => {
     if (save) fetchMock.mockResolvedValueOnce(save);
     vi.stubGlobal('fetch', fetchMock);
     const onCreated = vi.fn();
-    renderWithMantine(<PlanTripFlow onCreated={onCreated} />);
+    const { unmount } = renderWithMantine(<PlanTripFlow onCreated={onCreated} />);
     fireEvent.change(screen.getByRole('combobox', { name: 'From' }), { target: { value: 'KGX' } });
     fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'BRX' } });
     fireEvent.click(screen.getByText('Find routes'));
     await screen.findByRole('button', { name: 'Track this journey' });
     const routes = document.querySelectorAll('[data-plan-entry] input[type="radio"]');
     if (routes[0]) fireEvent.click(routes[0]);
-    return { fetchMock, onCreated };
+    return { fetchMock, onCreated, unmount };
   }
 
   const tubePlan: TripPlanResponse = {
@@ -1175,6 +1175,133 @@ describe('PlanTripFlow', () => {
 
   it('keeps the key when a refusal follows a lost answer', async () => {
     expect(new Set(await keysOfPresses('lost', 429, 500)).size).toBe(1);
+  });
+
+  // The api couldn't name the stations, and the search for each isn't done.
+  const unnamedWalkPlan: TripPlanResponse = {
+    ...singleSegmentPlan,
+    segments: [
+      {
+        ...singleSegmentPlan.segments[0]!,
+        itineraries: [
+          {
+            ...singleSegmentPlan.segments[0]!.itineraries[0]!,
+            legs: [
+              { kind: 'transfer', mode: 'WALK', originCrs: 'KGX', destinationCrs: 'EUS', minutes: 12 },
+              ...singleSegmentPlan.segments[0]!.itineraries[0]!.legs,
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  it("waits for a walk's station names before saving them", async () => {
+    let namesArrive = () => {};
+    stationNamesReady = new Promise((resolve) => (namesArrive = resolve));
+    const { fetchMock } = await pickOnlyRoute(unnamedWalkPlan, {
+      ok: true,
+      json: () => Promise.resolve({ journeyId: 42, legs: [] }),
+    });
+    const track = screen.getByRole('button', { name: 'Track this journey' });
+    fireEvent.click(track);
+    await waitFor(() => expect(track).toHaveAttribute('aria-disabled', 'true'));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    mockStationNames.set('KGX', 'London Kings Cross').set('EUS', 'London Euston');
+    namesArrive();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const body = JSON.parse((fetchMock.mock.calls[1]![1] as RequestInit).body as string) as { legs: object[] };
+    expect(body.legs[0]).toMatchObject({ originName: 'London Kings Cross', destinationName: 'London Euston' });
+  });
+
+  it('waits for them before making a regular journey, unless the page is left', async () => {
+    window.sessionStorage.clear();
+    mockPush.mockClear();
+    let namesArrive = () => {};
+    stationNamesReady = new Promise((resolve) => (namesArrive = resolve));
+    const { unmount } = await pickOnlyRoute(unnamedWalkPlan);
+    fireEvent.click(screen.getByRole('button', { name: 'Make this a regular journey' }));
+    expect(mockPush).not.toHaveBeenCalled();
+    mockStationNames.set('KGX', 'London Kings Cross').set('EUS', 'London Euston');
+    await act(async () => namesArrive());
+    await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
+    const draft = JSON.parse(window.sessionStorage.getItem('ds:regular-journey-draft') ?? 'null') as {
+      usualItinerary: { legs: object[] };
+    };
+    expect(draft.usualItinerary.legs[0]).toMatchObject({ destinationName: 'London Euston' });
+    unmount();
+
+    mockStationNames.clear();
+    stationNamesReady = new Promise((resolve) => (namesArrive = resolve));
+    const left = await pickOnlyRoute(unnamedWalkPlan);
+    fireEvent.click(screen.getByRole('button', { name: 'Make this a regular journey' }));
+    left.unmount();
+    await act(async () => namesArrive());
+    expect(mockPush).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves with the codes in a browser that cannot limit the wait', async () => {
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+      throw new TypeError('AbortSignal.timeout is not a function');
+    });
+    const { fetchMock } = await pickOnlyRoute(unnamedWalkPlan, {
+      ok: true,
+      json: () => Promise.resolve({ journeyId: 42, legs: [] }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Track this journey' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const body = JSON.parse((fetchMock.mock.calls[1]![1] as RequestInit).body as string) as { legs: object[] };
+    expect(body.legs[0]).toMatchObject({ destinationName: 'EUS' });
+  });
+
+  // `unnamedWalkPlan` and the same an hour later.
+  const twoUnnamedWalks: TripPlanResponse = {
+    ...unnamedWalkPlan,
+    segments: unnamedWalkPlan.segments.map((segment) => ({
+      ...segment,
+      itineraries: segment.itineraries.flatMap((itinerary) => [
+        itinerary,
+        {
+          ...itinerary,
+          legs: itinerary.legs.map((leg) =>
+            leg.kind === 'train'
+              ? { ...leg, trainUid: 'C11053', scheduledDeparture: '09:00:00', scheduledArrival: '09:50:00' }
+              : leg,
+          ),
+        },
+      ]),
+    })),
+  };
+  const chooseSecond = () => fireEvent.click(document.querySelectorAll('[data-plan-entry] input[type="radio"]')[1]!);
+
+  it('makes no regular journey of a route left for another during the wait', async () => {
+    mockPush.mockClear();
+    let namesArrive = () => {};
+    stationNamesReady = new Promise((resolve) => (namesArrive = resolve));
+    await pickOnlyRoute(twoUnnamedWalks);
+    const make = screen.getByRole('button', { name: 'Make this a regular journey' });
+    fireEvent.click(make);
+    chooseSecond();
+    mockStationNames.set('KGX', 'London Kings Cross').set('EUS', 'London Euston');
+    await act(async () => namesArrive());
+    expect(mockPush).not.toHaveBeenCalled();
+
+    // The button is ready for the new choice.
+    fireEvent.click(make);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
+    expect(window.sessionStorage.getItem('ds:regular-journey-draft')).toContain('C11053');
+  });
+
+  it('names the route a failed save was for with the names found for it', async () => {
+    let namesArrive = () => {};
+    stationNamesReady = new Promise((resolve) => (namesArrive = resolve));
+    await pickOnlyRoute(twoUnnamedWalks, new Response('', { status: 503 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Track this journey' }));
+    chooseSecond();
+    mockStationNames.set('KGX', 'London Kings Cross').set('EUS', 'London Euston');
+    await act(async () => namesArrive());
+    expect(await screen.findByText(/the 08:00 from London Euston, arriving 08:50/)).toBeInTheDocument();
   });
 
   it('with a stop to call at, judges the trip whole, not each part', async () => {

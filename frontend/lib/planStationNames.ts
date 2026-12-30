@@ -49,6 +49,36 @@ export function stationNameToSave(code: string, names: PlanStationNames): string
   return isTiplocCode(code) ? UNNAMED_STOP_LABEL : `${UNNAMED_STATION_LABEL} (${code})`;
 }
 
+/** How long a save waits for names, before it goes ahead with codes. */
+const SAVE_NAMES_WAIT_MS = 3000;
+
+/** `names`, with those `write` asks for and doesn't have looked up first: a
+ * plan can come without its names, and what is saved keeps a bare code for
+ * good. `null` when none is missing, so nothing needs waiting for. Never
+ * fails: a save goes ahead with the names there are. */
+export function findMissingNames(
+  names: PlanStationNames,
+  write: (nameFor: (code: string) => string | undefined) => void,
+): Promise<PlanStationNames> | null {
+  const missing = new Set<string>();
+  write((code) => {
+    const name = stationNameToSave(code, names);
+    if (name === undefined) missing.add(code);
+    return name;
+  });
+  if (missing.size === 0) return null;
+  return lookUpNames(names, [...missing]);
+}
+
+async function lookUpNames(names: PlanStationNames, codes: string[]): Promise<PlanStationNames> {
+  try {
+    return mergeStationNames(names, await getStationNames(codes, AbortSignal.timeout(SAVE_NAMES_WAIT_MS)));
+  } catch {
+    // An older browser has no `AbortSignal.timeout`.
+    return names;
+  }
+}
+
 /** The api's own words with the codes in them named: "No itinerary from BTN
  * to SPL" is "from Brighton to London St Pancras International", and "any of
  * group:LON" is "any of the London Terminals". A choice ("KGX|EUS") is joined
