@@ -3,6 +3,7 @@ import { addCalendarDays, londonToday } from './londonWallClock';
 import { formatDate, formatTime, formatWeekdayShortDate, londonDayKey } from './dateFormat';
 import type { ItineraryLegBody } from './tripPlanSave';
 import type { RegularPlan, RegularPlanOption } from './types';
+import { platformChangeStation } from './untrackedLeg';
 
 /** One planned option as the suggestion card names it: "08:12 Woking to
  * London Waterloo", with its arrival and changes. */
@@ -18,11 +19,15 @@ export interface PlanOptionSummary {
 export function summarisePlanOption(option: RegularPlanOption): PlanOptionSummary {
   const first = option.legs[0];
   const last = option.legs[option.legs.length - 1];
-  const from = first ? (first.kind === 'train' ? (first.originName ?? first.originCrs) : first.originName) : null;
+  const from = first
+    ? first.kind === 'train'
+      ? (first.originName ?? first.originCrs)
+      : (platformChangeStation(first) ?? first.originName)
+    : null;
   const to = last
     ? last.kind === 'train'
       ? (last.destinationName ?? last.destinationCrs)
-      : last.destinationName
+      : (platformChangeStation(last) ?? last.destinationName)
     : null;
   return {
     departs: formatTime(option.departure),

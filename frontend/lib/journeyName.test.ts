@@ -10,6 +10,7 @@ import {
   type JourneyNameLeg,
 } from './journeyName';
 import { JOURNEY_LIST_ITEM_DEFAULTS } from '@/test/apiDefaults';
+import type { JourneyListItem } from './types';
 
 function leg(
   originCrs: string | null,
@@ -123,6 +124,39 @@ describe('journey names', () => {
       'London Kings Cross (KGX), 17 Sep 2026',
     );
     expect(journeyRouteLabel(journeyNameInputFromLegs(null, [leg(null, 'Bank', null, null)]))).toBe('Bank');
+  });
+
+  // The api's lists have the station alone; the pages build the name from legs.
+  it('names a journey with a platform walk at an end as its list row does', () => {
+    const walk = (originName: string, destinationName: string): JourneyNameLeg => ({
+      ...leg(null, originName, null, destinationName),
+      transitMode: 'walk',
+    });
+    const stPancras = 'London St Pancras International';
+    const station = walk(`${stPancras} (SPL)`, `${stPancras} (STP)`);
+    const train = leg('STP', stPancras, 'LUT', 'Luton');
+    const row = (first: string, firstCrs: string | null, last: string, lastCrs: string | null) =>
+      journeyDisplayName(
+        journeyListItemNameInput({
+          ...JOURNEY_LIST_ITEM_DEFAULTS,
+          customName: null,
+          firstOriginCrs: firstCrs,
+          firstOriginName: first,
+          lastDestinationCrs: lastCrs,
+          lastDestinationName: last,
+          firstServiceDate: '2026-09-17',
+          legCount: 2,
+        } as JourneyListItem),
+      );
+    const page = (legs: JourneyNameLeg[]) => journeyDisplayName(journeyNameInputFromLegs(null, legs));
+
+    expect(page([station, train])).toBe(`${stPancras} to Luton (LUT), 17 Sep 2026`);
+    expect(page([station, train])).toBe(row(stPancras, null, 'Luton', 'LUT'));
+    const back = [leg('LUT', 'Luton', 'STP', stPancras), station];
+    expect(page(back)).toBe(`Luton (LUT) to ${stPancras}, 17 Sep 2026`);
+    expect(page(back)).toBe(row('Luton', 'LUT', stPancras, null));
+    // A place that only ends like a platform's is whole.
+    expect(page([walk('Depot (ABC)', 'Yard (DEF)')])).toBe('Depot (ABC) to Yard (DEF), 17 Sep 2026');
   });
 
   // Spec 2026-10-20 §2: a journey that starts with an untracked Tube leg
