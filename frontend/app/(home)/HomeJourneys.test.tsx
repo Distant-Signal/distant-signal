@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
 import { cardOf } from '@/test/clickableCard';
 import { expectNoUnguardedNowrapBadges } from '@/test/shrinkGuard';
@@ -19,6 +19,7 @@ import {
   type HomeJourney,
   type HomeLoneTrain,
 } from '@/lib/homeJourneys';
+import { resetPendingDeletes, scheduleDelete } from '@/lib/pendingDeletes';
 import { trackedTrainRowStatus } from '@/lib/trackedRowStatus';
 import type { JourneyDetail, JourneyLegDetail, TrackedTrainListItem } from '@/lib/types';
 import {
@@ -365,6 +366,42 @@ describe('CurrentJourneySection', () => {
       'href',
       `/journeys/${testPublicId(8)}`,
     );
+  });
+
+  it('leaves out journeys being deleted, and goes when none are left', () => {
+    const other = journey(8, 'Second trip');
+    const now = new Date('2026-09-17T10:00:00Z');
+    const remove = (id: string) =>
+      act(() => {
+        scheduleDelete({ kind: 'journey', id, message: 'Journey deleted' });
+      });
+    const both = renderWithMantine(<CurrentJourneySection current={journey()} alsoInProgress={[other]} now={now} />);
+    remove(testPublicId(8));
+    expect(screen.queryByRole('link', { name: /Second trip/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Current journey' })).toBeInTheDocument();
+    expect(screen.queryByText('Also in progress')).not.toBeInTheDocument();
+    remove(testPublicId(7));
+    expect(screen.queryByRole('region', { name: 'Current journey' })).not.toBeInTheDocument();
+    both.unmount();
+
+    renderWithMantine(<CurrentJourneySection current={other} alsoInProgress={[]} now={now} />);
+    expect(screen.queryByRole('region', { name: 'Current journey' })).not.toBeInTheDocument();
+    resetPendingDeletes();
+  });
+
+  it.each([
+    ['the only one', 1, true],
+    ['one of more than fit', MAX_UPCOMING_JOURNEYS + 1, false],
+  ])('says there are none upcoming while deleting %s', (_, count, saysNone) => {
+    const upcoming = Array.from({ length: count }, (_unused, index) => journey(20 + index, `Trip ${String(index)}`));
+    renderWithMantine(<UpcomingJourneysSection upcoming={upcoming} />);
+    expect(screen.queryByText('No upcoming journeys.')).not.toBeInTheDocument();
+    act(() => {
+      for (const { item } of upcoming.slice(0, MAX_UPCOMING_JOURNEYS))
+        scheduleDelete({ kind: 'journey', id: item.publicId, message: 'Journey deleted' });
+    });
+    expect(screen.queryAllByText('No upcoming journeys.')).toHaveLength(saysNone ? 1 : 0);
+    act(() => resetPendingDeletes());
   });
 
   it('shows an open break under the current journey, with its options for the owner', () => {

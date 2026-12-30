@@ -6,6 +6,7 @@ import { TextLink } from '@/components/TextLink';
 import { legalPageMetadata } from '@/lib/legal';
 import { ANALYTICS_OPT_IN_STORAGE_KEY, OFFLINE_PENDING_STORAGE_KEY } from '@/lib/usageAnalytics';
 import { withAbsoluteTitle } from '@/lib/pageMetadata';
+import { STORED_DELETES_KEY } from '@/lib/storedDeletes';
 
 // ============================================================================
 // DRAFT -- NOT LEGAL ADVICE -- REVIEW BEFORE PUBLISHING.
@@ -20,7 +21,8 @@ import { withAbsoluteTitle } from '@/lib/pageMetadata';
 // Do Not Track stop it entirely (lib/usageAnalytics.ts).
 // Keep the list in sync with the code: cookie names in crates/api/src/auth.rs,
 // storage keys in components/PrideMode.tsx, components/ServiceWorkerRegister.tsx,
-// lib/anthropicKey.ts, lib/mcpOAuthProvider.ts, lib/usageAnalytics.ts and
+// lib/anthropicKey.ts, lib/mcpOAuthProvider.ts, lib/usageAnalytics.ts,
+// lib/storedDeletes.ts and
 // public/offline.html.
 // ============================================================================
 
@@ -78,6 +80,13 @@ const LOCAL_STORAGE: readonly StorageItem[] = [
     purpose:
       'Only if you choose to use the AI chat: your own Claude API key, kept in your browser tab at your choice and never sent to us. You can remove it in Preferences.',
     lasts: 'Until you close the tab, remove it, log out, or delete your account.',
+  },
+  {
+    name: STORED_DELETES_KEY,
+    purpose:
+      'Only when you delete a journey or stop tracking a train: notes which one, your account and the time, so that it can be finished if you leave the page before we answer.',
+    lasts:
+      'Until the delete is finished or fails, you log out, or you close the tab. It is not used after 5 minutes. An empty list may stay until you close the tab.',
   },
   {
     name: ANALYTICS_OPT_IN_STORAGE_KEY,

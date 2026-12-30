@@ -5,10 +5,15 @@ import { deleteKey, getPendingDeletes, subscribePendingDeletes, type DeleteKind 
 
 const EMPTY = getPendingDeletes();
 
+const useHidden = () => useSyncExternalStore(subscribePendingDeletes, getPendingDeletes, () => EMPTY).hidden;
+
 /** Renders nothing while the journey or train is waiting out its undo
  * window, or once it is deleted, so a row disappears the moment the delete
  * is confirmed and comes back on Undo or if the delete fails. The page
- * itself is a Server Component and still lists the row until it refreshes. */
+ * itself is a Server Component and still lists the row until it refreshes.
+ *
+ * `data-deletable` lets `hideDeletedRows` (`lib/storedDeletes.ts`) hide the
+ * server's HTML too, before this runs. */
 export function HideWhenDeleted({
   kind,
   id,
@@ -17,12 +22,27 @@ export function HideWhenDeleted({
 }: {
   kind: DeleteKind;
   id: string;
-  /** Wraps the row in an `li` that goes with it, so a hidden row leaves no
-   * empty item in its list. */
+  /** Wraps the row in an `li` instead of a `div`. */
   listItem?: boolean;
   children: ReactNode;
 }) {
-  const { hidden } = useSyncExternalStore(subscribePendingDeletes, getPendingDeletes, () => EMPTY);
-  if (hidden.has(deleteKey(kind, id))) return null;
-  return listItem ? <li>{children}</li> : children;
+  const hidden = useHidden();
+  const key = deleteKey(kind, id);
+  if (hidden.has(key)) return null;
+  return listItem ? <li data-deletable={key}>{children}</li> : <div data-deletable={key}>{children}</div>;
+}
+
+/** Shows `fallback` once every one of `rows` is hidden, in place of a list
+ * that would be empty and the heading over it. */
+export function UnlessAllDeleted({
+  rows,
+  fallback = null,
+  children,
+}: {
+  rows: readonly { kind: DeleteKind; id: string }[];
+  fallback?: ReactNode;
+  children: ReactNode;
+}) {
+  const hidden = useHidden();
+  return rows.every(({ kind, id }) => hidden.has(deleteKey(kind, id))) ? fallback : children;
 }

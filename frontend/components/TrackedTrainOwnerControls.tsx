@@ -31,7 +31,7 @@ import { TextLink } from './TextLink';
  *
  * `journeyIds` and `singleLegJourneyIds` (DS-124) tell `DeleteTrainButton`
  * whether stopping tracking deletes the train's own one-leg journey
- * (`deletesJourney`) and whether another journey keeps the train
+ * (`ownJourneys`) and whether another journey keeps the train
  * (`inJourney`), and give the "Open journey" link: the train's own journey,
  * else the first journey it is in. From an older backend with no
  * `singleLegJourneyIds`, any journey keeps the train, as before.
@@ -102,7 +102,7 @@ export function TrackedTrainOwnerControls({
         sharedGroupCount={train.sharedGroupCount}
         afterDelete={afterDelete}
         inJourney={keptBy.length > 0}
-        deletesJourney={(ownJourneyRefs?.length ?? 0) > 0}
+        ownJourneys={ownJourneyRefs}
       />
     </>
   );

@@ -65,17 +65,19 @@ export interface ConfirmActionButtonProps {
   hideTrigger?: boolean | undefined;
   /** Makes the action an undoable delete (`lib/pendingDeletes.ts`): on
    * confirm the dialog closes, the row is hidden, a toast offers Undo and
-   * the `DELETE` to `url` is sent about 10 seconds later (at once if the
-   * page is hidden or closed). `request` and `onSuccess` are not used;
-   * `afterSchedule` runs right away (to navigate), the page refreshes once
-   * the delete is sent, and `failure` words a failed delete. */
+   * the `DELETE` (`DELETES`) is sent about 10 seconds later (at once if the
+   * page is hidden or closed). `request`, `failure` and `onSuccess` are not
+   * used; `afterSchedule` runs right away (to navigate), and the page
+   * refreshes once the delete is sent. */
   deferred?:
     | {
         kind: DeleteKind;
         id: string;
         /** The toast text: "Journey deleted". */
         message: string;
-        url: string;
+        /** See `ScheduleDeleteInput`. */
+        journeys?: readonly string[] | undefined;
+        keepsId?: boolean | undefined;
         afterSchedule?: ((router: AppRouter) => void) | undefined;
       }
     | undefined;
@@ -134,11 +136,9 @@ export const ConfirmActionButton = forwardRef<ConfirmActionButtonHandle, Confirm
     }
 
     function handleDeferred(plan: NonNullable<typeof deferred>) {
-      const { url, afterSchedule, ...rest } = plan;
+      const { afterSchedule, ...rest } = plan;
       scheduleDelete({
         ...rest,
-        url,
-        failure,
         onDeleted: () => router.refresh(),
         onRestored: () => router.refresh(),
       });

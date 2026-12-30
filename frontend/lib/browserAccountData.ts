@@ -1,6 +1,7 @@
 import { ANTHROPIC_API_KEY_STORAGE_KEY } from './anthropicKey';
 import { MCP_OAUTH_STORAGE_KEYS } from './mcpOAuthProvider';
 import { clearSecretStorage } from './secretStorage';
+import { keepStoredDeletesOf } from './storedDeletes';
 
 /** Browser-only data this app keeps for a signed-in visitor: the chat's
  * MCP OAuth client and tokens (`lib/mcpOAuthProvider.ts`, keys prefixed
@@ -20,9 +21,11 @@ export const BROWSER_ACCOUNT_KEYS: readonly string[] = [...MCP_OAUTH_STORAGE_KEY
  * `localStorage`: every {@link BROWSER_ACCOUNT_KEYS} entry plus any other
  * `ds-mcp-oauth:*` key a newer provider version may have written. Never
  * throws: storage may be blocked (private mode, disabled site data), in
- * which case nothing was stored. */
+ * which case nothing was stored. Also drops the deletes waiting to be sent
+ * again (`lib/storedDeletes.ts`). */
 export function clearBrowserAccountData(): void {
   clearSecretStorage();
+  keepStoredDeletesOf(null);
 }
 
 /** How long logging out waits for the server to forget this device. */

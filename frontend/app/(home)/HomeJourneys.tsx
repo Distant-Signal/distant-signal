@@ -8,6 +8,7 @@ import { JourneyStatusGroupBadge } from '@/components/JourneyStatusBadge';
 import { LeaveByCountdown } from '@/components/LeaveByCountdown';
 import { instantLateDepartureTimes, LateDepartureNote } from '@/components/LateDepartureNote';
 import { LoginControl } from '@/components/LoginControl';
+import { HideWhenDeleted, UnlessAllDeleted } from '@/components/HideWhenDeleted';
 import { SectionTitle } from '@/components/SectionTitle';
 import { StatusRow } from '@/components/StatusRow';
 import { TextLink } from '@/components/TextLink';
@@ -53,6 +54,7 @@ import {
   untrackedLegTitle,
   type UntrackedLegNeighbours,
 } from '@/lib/untrackedLeg';
+import type { DeleteKind } from '@/lib/storedDeletes';
 import type { JourneyDetail, JourneyLegDetail, SharedVia } from '@/lib/types';
 
 /* The logged-in home page's journey sections: "Current journey" (the one
@@ -391,13 +393,24 @@ export function HomeTrainRow({ entry }: { entry: HomeLoneTrain }) {
 
 /** One row of either section: a journey or a lone train. */
 function HomeEntryRow({ entry, now }: { entry: HomeEntry; now?: Date | undefined }) {
-  return isLoneTrain(entry) ? <HomeTrainRow entry={entry} /> : <HomeJourneyRow journey={entry} now={now} />;
+  return (
+    <HideWhenDeleted {...entryRef(entry)}>
+      {isLoneTrain(entry) ? <HomeTrainRow entry={entry} /> : <HomeJourneyRow journey={entry} now={now} />}
+    </HideWhenDeleted>
+  );
+}
+
+function entryRef(entry: HomeEntry): { kind: DeleteKind; id: string } {
+  return isLoneTrain(entry)
+    ? { kind: 'train', id: trackingRef(entry.train) }
+    : { kind: 'journey', id: journeyRef(entry.item) };
 }
 
 /** A React key unique across journeys and trains, whose ids are separate
  * spaces. */
 function entryKey(entry: HomeEntry): string {
-  return isLoneTrain(entry) ? `train-${trackingRef(entry.train)}` : `journey-${journeyRef(entry.item)}`;
+  const { kind, id } = entryRef(entry);
+  return `${kind}-${id}`;
 }
 
 /** "Current journey": the soonest-arriving journey (or lone train) under
@@ -412,9 +425,8 @@ export function CurrentJourneySection({
   alsoInProgress: readonly HomeEntry[];
   now: Date;
 }) {
-  return (
-    <Stack component="section" aria-labelledby="current-journey-heading" gap="md">
-      <SectionTitle id="current-journey-heading">Current journey</SectionTitle>
+  const card = (
+    <Stack gap="md">
       {isLoneTrain(current) ? <CurrentTrainCard entry={current} /> : <CurrentJourneyCard journey={current} now={now} />}
       {/* An open break (spec 2026-10-22 §8.1), under the card: the card is
           one link, so the alert's "See options" can't sit inside it. */}
@@ -427,15 +439,29 @@ export function CurrentJourneySection({
           suggestionsMuted={current.detail.suggestionsMuted ?? false}
         />
       )}
+    </Stack>
+  );
+  const section = (
+    <Stack component="section" aria-labelledby="current-journey-heading" gap="md">
+      <SectionTitle id="current-journey-heading">Current journey</SectionTitle>
+      {alsoInProgress.length > 0 ? <HideWhenDeleted {...entryRef(current)}>{card}</HideWhenDeleted> : card}
       {alsoInProgress.length > 0 && (
-        <Stack gap="xs">
-          <SectionTitle order={3}>Also in progress</SectionTitle>
-          {alsoInProgress.map((entry) => (
-            <HomeEntryRow key={entryKey(entry)} entry={entry} now={now} />
-          ))}
-        </Stack>
+        <UnlessAllDeleted rows={alsoInProgress.map(entryRef)}>
+          <Stack gap="xs">
+            <SectionTitle order={3}>Also in progress</SectionTitle>
+            {alsoInProgress.map((entry) => (
+              <HomeEntryRow key={entryKey(entry)} entry={entry} now={now} />
+            ))}
+          </Stack>
+        </UnlessAllDeleted>
       )}
     </Stack>
+  );
+  // Deleted, it takes its heading along unless there are others.
+  return alsoInProgress.length > 0 ? (
+    <UnlessAllDeleted rows={[current, ...alsoInProgress].map(entryRef)}>{section}</UnlessAllDeleted>
+  ) : (
+    <HideWhenDeleted {...entryRef(current)}>{section}</HideWhenDeleted>
   );
 }
 
@@ -471,6 +497,9 @@ export function UpcomingJourneysSection({
   const hidden = upcoming.length - shown.length;
   const sharedShown = shared.slice(0, MAX_SHARED_JOURNEYS);
   const sharedHidden = shared.length - sharedShown.length;
+  const none = (
+    <Text c="dimmed">{sharedShown.length > 0 ? 'No upcoming journeys of your own.' : 'No upcoming journeys.'}</Text>
+  );
   return (
     <Stack component="section" aria-labelledby="upcoming-journeys-heading" gap="md">
       <Group justify="space-between" gap="sm">
@@ -484,21 +513,16 @@ export function UpcomingJourneysSection({
           </ButtonLink>
         </Group>
       </Group>
-      {loadFailed ? (
-        <Text c="dimmed">{describeFailure('load', 'your journeys')}</Text>
-      ) : (
-        shown.length === 0 && (
-          <Text c="dimmed">
-            {sharedShown.length > 0 ? 'No upcoming journeys of your own.' : 'No upcoming journeys.'}
-          </Text>
-        )
-      )}
+      {loadFailed ? <Text c="dimmed">{describeFailure('load', 'your journeys')}</Text> : shown.length === 0 && none}
       {shown.length > 0 && (
-        <Stack gap="xs">
-          {shown.map((entry) => (
-            <HomeEntryRow key={entryKey(entry)} entry={entry} now={now} />
-          ))}
-        </Stack>
+        // All being deleted: as with none, unless a line below says more.
+        <UnlessAllDeleted rows={shown.map(entryRef)} fallback={!loadFailed && hidden === 0 && none}>
+          <Stack gap="xs">
+            {shown.map((entry) => (
+              <HomeEntryRow key={entryKey(entry)} entry={entry} now={now} />
+            ))}
+          </Stack>
+        </UnlessAllDeleted>
       )}
       {hidden > 0 && (
         <Text size="sm" c="dimmed">

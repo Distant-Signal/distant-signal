@@ -3,6 +3,7 @@
 import { forwardRef } from 'react';
 import { Text } from '@mantine/core';
 import { ConfirmActionButton, type ConfirmActionButtonHandle } from './ConfirmActionButton';
+import { DELETES } from '@/lib/pendingDeletes';
 
 /** Imperative escape hatch for `TrackedTrainRowMenu`: see `hideTrigger`
  * below. */
@@ -73,9 +74,9 @@ export type DeleteTrainButtonHandle = ConfirmActionButtonHandle;
  * tickets and group shares. The modal says so instead of "cannot be
  * undone" and the group warning.
  *
- * `deletesJourney`: the train has a journey of its own (a one-leg journey,
- * as "Track this train" makes), which stopping tracking deletes (DS-124).
- * The modal says the journey goes too. */
+ * `ownJourneys`: the ids of the train's own journeys (a one-leg journey, as
+ * "Track this train" makes), which stopping tracking deletes (DS-124). The
+ * modal says the journey goes too, and their rows are hidden with it. */
 export const DeleteTrainButton = forwardRef<
   DeleteTrainButtonHandle,
   {
@@ -84,17 +85,10 @@ export const DeleteTrainButton = forwardRef<
     afterDelete?: 'redirect' | 'refresh' | undefined;
     hideTrigger?: boolean | undefined;
     inJourney?: boolean | undefined;
-    deletesJourney?: boolean | undefined;
+    ownJourneys?: readonly string[] | undefined;
   }
 >(function DeleteTrainButton(
-  {
-    trackingId,
-    sharedGroupCount,
-    afterDelete = 'redirect',
-    hideTrigger = false,
-    inJourney = false,
-    deletesJourney = false,
-  },
+  { trackingId, sharedGroupCount, afterDelete = 'redirect', hideTrigger = false, inJourney = false, ownJourneys = [] },
   ref,
 ) {
   return (
@@ -104,20 +98,21 @@ export const DeleteTrainButton = forwardRef<
       label="Stop tracking"
       actionName="stop tracking"
       title="Stop tracking this train?"
-      request={() => fetch(`/api/Train/${trackingId}`, { method: 'DELETE' })}
-      failure={['stop tracking', 'this train']}
+      request={() => fetch(DELETES.train.url(trackingId), { method: 'DELETE' })}
+      failure={DELETES.train.failure}
       loginPrompt="Log in to stop tracking this train"
       deferred={{
         kind: 'train',
         id: trackingId,
         message: 'Stopped tracking this train',
-        url: `/api/Train/${trackingId}`,
+        journeys: ownJourneys,
+        keepsId: inJourney,
         afterSchedule: (router) => {
           if (afterDelete === 'redirect') router.push('/journeys');
         },
       }}
     >
-      {deletesJourney && <Text>Its journey is deleted too.</Text>}
+      {ownJourneys.length > 0 && <Text>Its journey is deleted too.</Text>}
       {inJourney ? (
         <Text>
           This train is part of a journey, so it stays tracked there. To stop tracking it altogether, remove it from the

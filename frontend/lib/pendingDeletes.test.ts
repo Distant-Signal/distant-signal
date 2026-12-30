@@ -4,12 +4,16 @@ import {
   flushPendingDeletes,
   getPendingDeletes,
   pauseDeletes,
+  resendStoredDeletes,
   resetPendingDeletes,
   resumeDeletes,
   scheduleDelete,
+  setDeletesAccount,
+  settlePendingDeletes,
   undoDelete,
   type ScheduleDeleteInput,
 } from './pendingDeletes';
+import { forgetStoredDelete, keepStoredDeletesOf, STORED_DELETE_MAX_AGE_MS, storedDeletes } from './storedDeletes';
 
 const fetchMock = vi.fn();
 
@@ -18,8 +22,6 @@ function journey(id: number, extra: Partial<ScheduleDeleteInput> = {}): Schedule
     kind: 'journey',
     id: String(id),
     message: 'Journey deleted',
-    url: `/api/Journeys/${String(id)}`,
-    failure: ['delete', 'the journey'],
     ...extra,
   };
 }
@@ -108,7 +110,7 @@ describe('pendingDeletes', () => {
     scheduleDelete(journey(1));
     await vi.advanceTimersByTimeAsync(4_000);
     scheduleDelete(journey(2));
-    scheduleDelete({ ...journey(7), kind: 'train', url: '/api/Train/7' });
+    scheduleDelete({ ...journey(7), kind: 'train' });
     expect(getPendingDeletes().pending.map((p) => p.key)).toEqual(['journey:1', 'journey:2', 'train:7']);
     undoDelete('journey:2');
     await vi.advanceTimersByTimeAsync(6_000);
@@ -138,5 +140,152 @@ describe('pendingDeletes', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  describe('kept in the tab', () => {
+    beforeEach(() => {
+      sessionStorage.clear();
+      setDeletesAccount('alex');
+    });
+    afterEach(() => sessionStorage.clear());
+
+    it('from when it is sent until it is answered, never while it can be undone', async () => {
+      let answer = (_: Response): void => {};
+      fetchMock.mockReturnValue(new Promise<Response>((resolve) => (answer = resolve)));
+      scheduleDelete(journey(1));
+      scheduleDelete(journey(2));
+      expect(storedDeletes()).toEqual([]);
+      undoDelete('journey:2');
+      flushPendingDeletes();
+      expect(storedDeletes()).toEqual([{ kind: 'journey', id: '1', account: 'alex', at: Date.now() }]);
+      answer(new Response(null, { status: 204 }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(storedDeletes()).toEqual([]);
+    });
+
+    it("isn't stored when nobody is known to be logged in", () => {
+      setDeletesAccount(null);
+      scheduleDelete(journey(1));
+      flushPendingDeletes();
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(storedDeletes()).toEqual([]);
+    });
+
+    /** Each request's answer, by hand, in the order they were sent. */
+    function answers() {
+      const sent: { answer: (status: number) => Promise<void>; cut: () => Promise<void> }[] = [];
+      fetchMock.mockImplementation(
+        () =>
+          new Promise<Response>((resolve, reject) => {
+            const settled = () => vi.advanceTimersByTimeAsync(0).then(() => {});
+            sent.push({
+              answer: (status) => (resolve(new Response(null, { status })), settled()),
+              cut: () => (reject(new TypeError('Failed to fetch')), settled()),
+            });
+          }),
+      );
+      return sent;
+    }
+    const failed = [{ key: 'journey:1', message: "Couldn't delete the journey. Try again." }];
+
+    it('a request cut off by leaving is not a failure once a later page had the answer', async () => {
+      const sent = answers();
+      scheduleDelete(journey(1));
+      flushPendingDeletes();
+      forgetStoredDelete('journey:1', true);
+      await sent[0]?.cut();
+      expect(getPendingDeletes().failures).toEqual([]);
+      expect(getPendingDeletes().hidden.has('journey:1')).toBe(true);
+    });
+
+    it.each([
+      ['the note got too old', () => vi.setSystemTime(Date.now() + STORED_DELETE_MAX_AGE_MS + 60_000)],
+      ['logging out dropped the note', () => keepStoredDeletesOf(null)],
+      ['a later page was told it failed', () => forgetStoredDelete('journey:1', false)],
+    ])('a request that fails after %s is a failure', async (_, lose) => {
+      const sent = answers();
+      scheduleDelete(journey(1));
+      flushPendingDeletes();
+      lose();
+      await sent[0]?.cut();
+      expect(getPendingDeletes().failures).toEqual(failed);
+      expect(getPendingDeletes().hidden.has('journey:1')).toBe(false);
+      expect(storedDeletes()).toEqual([]);
+    });
+
+    it('sends once more what failed with no answer, then gives up', async () => {
+      const sent = answers();
+      scheduleDelete(journey(1));
+      flushPendingDeletes();
+      await sent[0]?.cut();
+      expect(sent).toHaveLength(2);
+      expect(getPendingDeletes().failures).toEqual([]);
+      expect(storedDeletes()).toHaveLength(1);
+      await sent[1]?.cut();
+      expect(sent).toHaveLength(2);
+      expect(getPendingDeletes().failures).toEqual(failed);
+      expect(storedDeletes()).toEqual([]);
+    });
+
+    it.each([
+      ['fails first', ['cut old', 'answer new']],
+      ['fails last', ['answer new', 'cut old']],
+    ])('back on a page the browser kept, says nothing when the old request %s', async (_, order) => {
+      const sent = answers();
+      scheduleDelete(journey(1));
+      flushPendingDeletes();
+      resendStoredDeletes(() => {});
+      for (const step of order) await (step === 'cut old' ? sent[0]?.cut() : sent[1]?.answer(204));
+      expect(sent).toHaveLength(2);
+      expect(getPendingDeletes().failures).toEqual([]);
+      expect(getPendingDeletes().hidden.has('journey:1')).toBe(true);
+      expect(storedDeletes()).toEqual([]);
+    });
+
+    it("doesn't send a train again that a bigger journey keeps: its id could be tracked anew", async () => {
+      const sent = answers();
+      scheduleDelete({ ...journey(7), kind: 'train', keepsId: true });
+      flushPendingDeletes();
+      expect(storedDeletes()).toEqual([]);
+      await sent[0]?.cut();
+      resendStoredDeletes(() => {});
+      expect(sent).toHaveLength(1);
+      expect(getPendingDeletes().failures[0]?.key).toBe('train:7');
+    });
+
+    it("hides a train's own journeys with it, on the next page too, and brings them back", async () => {
+      const sent = answers();
+      scheduleDelete({ ...journey(7), kind: 'train', journeys: ['j_1'] });
+      expect([...getPendingDeletes().hidden]).toEqual(['train:7', 'journey:j_1']);
+      flushPendingDeletes();
+      expect(storedDeletes()[0]?.journeys).toEqual(['j_1']);
+      expect([...getPendingDeletes().hidden]).toEqual(['train:7', 'journey:j_1']);
+      await sent[0]?.answer(500);
+      expect([...getPendingDeletes().hidden]).toEqual([]);
+    });
+
+    it('logging out waits for a delete already sent', async () => {
+      const sent = answers();
+      scheduleDelete(journey(1));
+      await vi.advanceTimersByTimeAsync(DELETE_UNDO_WINDOW_MS);
+      const done = vi.fn();
+      void settlePendingDeletes().then(done);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(done).not.toHaveBeenCalled();
+      await sent[0]?.answer(204);
+      expect(done).toHaveBeenCalledOnce();
+    });
+
+    it('logging out waits for the answer, but not for ever', async () => {
+      fetchMock.mockReturnValue(new Promise(() => {}));
+      scheduleDelete(journey(1));
+      const done = vi.fn();
+      void settlePendingDeletes().then(done);
+      expect(fetchMock).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(done).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(done).toHaveBeenCalledOnce();
+    });
   });
 });
