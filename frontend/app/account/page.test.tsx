@@ -112,6 +112,18 @@ describe('AccountPage, when the session check fails', () => {
     expect(screen.queryByRole('button', { name: 'Delete my account' })).toBeNull();
   });
 
+  it.each([false, true])(
+    'keeps saying that the login failed once the check works again (logged in: %s)',
+    async (authenticated) => {
+      const { rerender } = renderWithMantine(await AccountPage(query({ login: 'failed' })));
+      expect(screen.getByText("Couldn't log you in. Try again.")).toBeInTheDocument();
+      vi.mocked(getSessionIfKnown).mockResolvedValue({ ...LOGGED_OUT, authenticated });
+      rerender(<MantineProvider env="test">{await AccountPage(NO_QUERY)}</MantineProvider>);
+      expect(screen.queryByText(/Couldn't check/)).toBeNull();
+      expect(screen.getByText("Couldn't log you in. Try again.")).toBeInTheDocument();
+    },
+  );
+
   it('tries the account page itself again when there is no page to go on to', async () => {
     renderWithMantine(await AccountPage(NO_QUERY));
     expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', '/account');

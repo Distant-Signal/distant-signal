@@ -212,13 +212,20 @@ test.describe('logging in, explained first', () => {
     await expect(notice).toBeVisible();
     await expect(page).toHaveURL('/account?return_to=%2Fgroups');
 
-    // Twice: the second request is sent from what the first one left.
+    // Twice: the second request is sent from what the first one left. So wait
+    // for each to be on the page too, when the router rewrites the history
+    // entry: a refresh that starts before that ends in a full load, which
+    // loses the notice. Only this clock puts two that close together.
     for (let refresh = 0; refresh < 2; refresh += 1) {
-      const refreshed = page.waitForResponse(
-        (res) => new URL(res.url()).pathname === '/account' && res.request().headers().rsc === '1',
-      );
+      let answered = false;
+      const refreshed = page.waitForResponse((res) => {
+        answered ||= new URL(res.url()).pathname === '/account' && res.request().headers().rsc === '1';
+        return answered;
+      });
+      const applied = page.waitForEvent('framenavigated', () => answered);
       await page.clock.runFor(REFRESH_INTERVAL_MS + 1000);
       expect(new URL((await refreshed).url()).searchParams.has('login')).toBe(false);
+      await applied;
     }
     await expect(page).toHaveURL('/account?return_to=%2Fgroups');
     await expect(notice).toHaveText("Couldn't log you in. Try again.");

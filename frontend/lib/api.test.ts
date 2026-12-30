@@ -13,6 +13,7 @@ import {
   getLineHalfHourlyCoverageStats,
   getPreferences,
   getSession,
+  getSessionIfKnown,
   getSessionOrLoggedOut,
   LOGGED_OUT_SESSION,
   getAllLines,
@@ -619,6 +620,18 @@ describe('api client', () => {
       }),
     );
     await expect(getSession()).rejects.toThrow('fetch failed');
+  });
+
+  it('getSessionIfKnown is logged out without asking when there is no session cookie, and null when asking fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('db error', { status: 500 })),
+    );
+    expect(await getSessionIfKnown()).toBe(LOGGED_OUT_SESSION);
+    expect(fetch).not.toHaveBeenCalled();
+
+    incomingCookies.header = 'distant_signal_session=abc123';
+    expect(await getSessionIfKnown()).toBeNull();
   });
 
   // FE-1 (2026-09-27): no SSR call to `api` may wait unbounded. The fake

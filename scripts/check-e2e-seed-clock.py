@@ -34,7 +34,8 @@ seeding's day while a spec asks for London's (or Dublin's) date when it runs:
     the BST 23:00 to 24:00 UTC hour), the fixtures the specs ask for by date
     exist for London's date then (Dublin's for A102): the Metrolink and TfL
     service days, the tram disruption, A102, E2EMJ and E2ERP, Boardfield and
-    Midnightfield.
+    Midnightfield, and a train at each board station on that date's timetable
+    (DS-1297: without one the api answers for less of the station's page).
 
 A third lint (DS-991): rows of one INSERT may not share the value a list is
 ordered by with no tie-break, `group_members.joined_at` (per group) and
@@ -586,6 +587,10 @@ SELECT json_build_object(
       WHERE s.train_uid LIKE 'E2ERP_' AND s.service_date = t.l + n)) FROM t, generate_series(1, 2) n),
   'midnightfield', (SELECT count(DISTINCT cp.uid) FROM t, schedule_calling_points_full cp
     WHERE cp.tiploc = 'E2EMIDA' AND cp.service_date = t.l),
+  'on_timetable', (SELECT COALESCE(json_agg(DISTINCT s.origin_crs), '[]'::json)
+    FROM t, schedule_destination_departures s
+    WHERE s.service_date = t.l AND s.can_board IS DISTINCT FROM FALSE
+      AND s.origin_crs IN ('ZBD', 'ZQP', 'ZQX', 'ZQY', 'ZQM', 'ZQU', 'ZQB')),
   'boardfield', (SELECT row_to_json(board) FROM board)
 )
 """  # noqa: E501
@@ -594,6 +599,8 @@ EXPECTED_MJ = 3
 EXPECTED_RP = 4
 EXPECTED_BOARD = 9
 EXPECTED_MIDNIGHT = 3
+# Boardfield, Quayside's three and the three stops that aren't rail stations.
+EXPECTED_ON_TIMETABLE = frozenset({"ZBD", "ZQP", "ZQX", "ZQY", "ZQM", "ZQU", "ZQB"})
 DAYS_ON = ("1", "2")
 
 
@@ -612,6 +619,7 @@ class DataFacts:
     rp: dict[str, int]
     rp_departures: dict[str, int]
     midnightfield: int
+    on_timetable: frozenset[str]
     board_rows: int
     board_ahead: int
 
@@ -632,6 +640,7 @@ def parse_data(raw: str) -> DataFacts:
         rp={str(k): int(v) for k, v in data["rp"].items()},
         rp_departures={str(k): int(v) for k, v in data["rp_departures"].items()},
         midnightfield=int(data["midnightfield"]),
+        on_timetable=frozenset(str(crs) for crs in data["on_timetable"]),
         board_rows=int(board["n"]),
         board_ahead=int(board["ahead"]),
     )
@@ -672,6 +681,11 @@ def data_problems(facts: DataFacts, *, board: bool) -> list[str]:
     found = day_problems(facts)
     if facts.midnightfield != EXPECTED_MIDNIGHT:
         found.append(f"Midnightfield's three departures are missing on {facts.london}")
+    missing = sorted(EXPECTED_ON_TIMETABLE - facts.on_timetable)
+    if missing:
+        found.append(
+            f"{', '.join(missing)} not on the timetable for London's {facts.london}"
+        )
     if board and (
         facts.board_rows != EXPECTED_BOARD or facts.board_ahead != EXPECTED_BOARD
     ):

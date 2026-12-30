@@ -1755,7 +1755,8 @@ stack (`frontend/e2e/fixtures/seed.sql`), in its own Playwright project
   `Date.now() + n * 24h`, not `toISOString().slice(0, 10)`). A run can cross a
   midnight after the seeding, so the seed covers the day before and after what
   a spec asks for (E2EMJ and E2ERP three days, A102 two, the tram service days
-  yesterday to tomorrow); Metrolink has no service three days on because
+  yesterday to tomorrow, and the board stations a train on tomorrow's timetable
+  too, which the api and the station page both need); Metrolink has no service three days on because
   `journey-timetabled-leg.spec.ts` expects that. `scripts/check-e2e-seed-clock.py`
   enforces it: a static lint (CI's `e2e-seed-clock` job, or `--lint-only`
   without a database) that rejects, in `seed.sql`, `CURRENT_DATE`,
