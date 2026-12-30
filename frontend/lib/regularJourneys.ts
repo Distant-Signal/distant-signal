@@ -363,6 +363,39 @@ export function queryOptionsFromPlan(options: PlanOptions | null | undefined): P
   return query;
 }
 
+/** The most train changes a day's plan has, as the api keeps to it: the search's
+ * own limit, or more when one of the `usuals` has (Fastest may pick one that
+ * does). `null` with no limit set. */
+export function mostChanges(
+  options: PlanOptions | null,
+  usuals: readonly (UsualItinerary | undefined)[],
+): number | null {
+  if (options?.maxChanges == null) return null;
+  const taken = usuals.map((usual) => (usual?.legs.filter((leg) => leg.kind === 'train').length ?? 0) - 1);
+  return Math.max(options.maxChanges, ...taken);
+}
+
+/** What [`mostChanges`] means for each day's plan, and why it isn't what was
+ * `asked` for, when it isn't. `otherDays`: some days say their own
+ * ([`dayMostChangesText`]); `wayThere`: the way back has no limit. */
+export function mostChangesText(
+  most: number,
+  asked: number,
+  { otherDays = false, wayThere = false }: { otherDays?: boolean; wayThere?: boolean } = {},
+): string {
+  const plans = `${otherDays ? "The other days' plans" : "Each day's plan"}${wayThere ? ' for the way there' : ''}`;
+  if (most === 0) return `${plans} ${otherDays ? 'have' : 'has'} no train changes.`;
+  const limit = `${plans} can have up to ${most} train ${most === 1 ? 'change' : 'changes'}`;
+  if (most <= asked) return `${limit}.`;
+  return `${limit}, because your usual train has ${most}. You asked for ${asked === 0 ? 'none' : `at most ${asked}`}.`;
+}
+
+/** [`mostChangesText`] for the days `on` (such as "Fridays") whose own usual
+ * train has `most`, more than the plans of the other days can have. */
+export function dayMostChangesText(on: string, most: number): string {
+  return `The plan on ${on} can have up to ${most} train ${most === 1 ? 'change' : 'changes'}, because your usual train that day has ${most}.`;
+}
+
 /** Whether a journey has set off, as far as its page can tell: a leg
  * dated before London's today, a train on its way or arrived, or an
  * untracked leg whose planned departure has passed. The api decides for

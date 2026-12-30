@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dayMostChangesText,
   dayOverridesSummary,
   earlierTrainsBound,
   isUsualOption,
   laterTrainsBound,
+  mostChanges,
+  mostChangesText,
   planOptionsFromQuery,
   queryOptionsFromPlan,
   regularJourneyCards,
@@ -96,6 +99,48 @@ describe('plan options', () => {
         results: 'options',
       }),
     ).toBeNull();
+  });
+});
+
+describe('the most train changes a plan has', () => {
+  const usual = (...kinds: ('train' | 'untracked')[]) => ({
+    legs: kinds.map((kind) => ({ kind, departsDayOffset: 0, arrivesDayOffset: 0 })),
+  });
+
+  it('is the limit asked for, or what a usual train has', () => {
+    const direct = usual('untracked', 'train');
+    const two = usual('train', 'untracked', 'train', 'train');
+    expect(mostChanges(null, [two])).toBeNull();
+    expect(mostChanges({ via: 'CLJ' }, [two])).toBeNull();
+    expect(mostChanges({ maxChanges: 0 }, [undefined])).toBe(0);
+    expect(mostChanges({ maxChanges: 1 }, [direct])).toBe(1);
+    expect(mostChanges({ maxChanges: 1 }, [direct, two])).toBe(2);
+  });
+
+  it.each([
+    [0, 0, "Each day's plan has no train changes."],
+    [1, 1, "Each day's plan can have up to 1 train change."],
+    [1, 0, "Each day's plan can have up to 1 train change, because your usual train has 1. You asked for none."],
+    [2, 1, "Each day's plan can have up to 2 train changes, because your usual train has 2. You asked for at most 1."],
+  ])('says %i for %i', (most, asked, text) => {
+    expect(mostChangesText(most, asked)).toBe(text);
+  });
+
+  it('says which plans it is about', () => {
+    expect(mostChangesText(0, 0, { otherDays: true })).toBe("The other days' plans have no train changes.");
+    expect(mostChangesText(0, 0, { wayThere: true })).toBe("Each day's plan for the way there has no train changes.");
+    expect(mostChangesText(1, 1, { otherDays: true, wayThere: true })).toBe(
+      "The other days' plans for the way there can have up to 1 train change.",
+    );
+  });
+
+  it('names the day whose own usual train has more', () => {
+    expect(dayMostChangesText('Fridays', 1)).toBe(
+      'The plan on Fridays can have up to 1 train change, because your usual train that day has 1.',
+    );
+    expect(dayMostChangesText('Fridays', 2)).toBe(
+      'The plan on Fridays can have up to 2 train changes, because your usual train that day has 2.',
+    );
   });
 });
 
