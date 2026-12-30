@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { ActionIcon, Autocomplete, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { ActionIcon, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { useSuggestions } from '@/lib/useSuggestions';
 import { suggestionAutocompleteProps } from '@/lib/suggestionAutocomplete';
 import { codeStationLabel, isTiplocCode, normalizeLocationCode, parseGroupCode } from '@/lib/stationLabel';
 import type { Suggestion } from '@/lib/types';
+import { SuggestionAutocomplete } from './SuggestionAutocomplete';
 
 function Chevron({ up }: { up: boolean }) {
   return (
@@ -174,7 +175,7 @@ export function StationListPicker({
 
   return (
     <Stack gap={6}>
-      <Autocomplete
+      <SuggestionAutocomplete
         label={label}
         description={
           <>

@@ -1,6 +1,6 @@
 import type { AutocompleteProps } from '@mantine/core';
 import type { Suggestion } from './types';
-import { noMatchOptionContent, withNoMatchPlaceholder } from './autocompleteNoMatch';
+import { noMatchOptionContent, withNoMatchPlaceholder, type AutocompleteOptionLike } from './autocompleteNoMatch';
 import { codeStationLabel, isTflStopCode } from './stationLabel';
 
 /** The `data`/`filter`/`renderOption` trio every CRS/TOC-code `Autocomplete`
@@ -89,7 +89,7 @@ export function suggestionAutocompleteProps(
      * stop in `/stations`' search) always writes its name. */
     fill?: 'code' | 'name';
   },
-): Pick<AutocompleteProps, 'data' | 'filter' | 'renderOption'> {
+): Pick<AutocompleteProps, 'filter' | 'renderOption'> & { data: AutocompleteOptionLike[] } {
   return {
     data: withNoMatchPlaceholder(
       suggestions.map((s) => ({ value: s.code, label: fill === 'name' || s.place ? s.name : s.code })),

@@ -190,6 +190,34 @@ test.describe('open lists', () => {
     await expect(dialog).toBeHidden();
   });
 
+  test('an empty TfL stop field takes no Escape of its own to close its dialog', async ({ page }) => {
+    await page.goto(`/journeys/${JOURNEY_ID}`);
+    const button = page.getByRole('button', { name: 'More actions for this journey' });
+    await waitUntilHydrated(button);
+    await button.click();
+    await page.getByRole('menuitem', { name: 'Add a leg', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add a leg to this journey' });
+    await dialog.getByText('Tube, bus or walk', { exact: true }).click();
+    const field = dialog.getByRole('combobox', { name: 'From (optional)', exact: true });
+    await field.fill('');
+    await field.click();
+    await expect(field).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  });
+
+  test('an empty station list field takes no Escape of its own to close the filters', async ({ page }) => {
+    await page.goto('/trains?station=KGX');
+    await page.getByRole('button', { name: 'Filters' }).click();
+    const panel = page.getByRole('dialog', { name: 'Filters' });
+    await panel.getByRole('button', { name: /Advanced options/ }).click();
+    const field = panel.getByRole('combobox', { name: 'Call at (in order)', exact: true });
+    await field.click();
+    await expect(field).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+  });
+
   for (const [name, isCalendar] of [
     ['Service date', true],
     ['From station', false],
