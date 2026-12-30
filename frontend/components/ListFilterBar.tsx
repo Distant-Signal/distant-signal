@@ -329,8 +329,15 @@ export function ListFilterBar({
                 className={scrollablePanel ? 'listFilterPanel listFilterPanelScroll' : 'listFilterPanel'}
                 onKeyDown={(event) => {
                   if (event.key !== 'Escape') return;
-                  // A combobox whose list was open has just closed it.
-                  if (event.target instanceof HTMLElement && event.target.getAttribute('aria-expanded') === 'true')
+                  // What was open in the panel has just closed itself: a
+                  // combobox's list, or a calendar, which is a dialog of its
+                  // own with the focus in it.
+                  const from = event.target;
+                  if (
+                    from instanceof Element &&
+                    (from.getAttribute('aria-expanded') === 'true' ||
+                      from.closest('[role="dialog"]') !== event.currentTarget)
+                  )
                     return;
                   closeAndReturnFocus();
                 }}
