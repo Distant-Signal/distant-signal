@@ -318,17 +318,17 @@ export function IncidentSearchForm({
   // that finds the custom line gone: the focus goes to what came instead,
   // unless the visitor has moved it.
   const resultsRef = useRef<HTMLDivElement>(null);
-  const pressedRef = useRef(false);
+  // What was shown when the button was pressed. The effect can still be due
+  // for that itself, when the press comes right after it appears.
+  const pressedRef = useRef<{ shown: IncidentResultsState } | null>(null);
   const canRetry = shown === 'busy' || shown === 'no-lines';
   useEffect(() => {
-    if (canRetry) return;
-    if (pressedRef.current && document.activeElement === document.body) {
-      resultsRef.current?.focus({ preventScroll: true });
-    }
-    pressedRef.current = false;
+    if (canRetry || pressedRef.current === null || pressedRef.current.shown === shown) return;
+    if (document.activeElement === document.body) resultsRef.current?.focus({ preventScroll: true });
+    pressedRef.current = null;
   }, [shown, canRetry]);
   function handleRetry() {
-    pressedRef.current = true;
+    pressedRef.current = { shown };
     if (linesFailed) startLoadingLines(() => router.refresh());
     else retry();
   }
@@ -382,7 +382,7 @@ export function IncidentSearchForm({
     // spot that. Without this check the stale page would append its rows to
     // (and stamp its cursor, or its failure, onto) somebody else's search.
     const pagedFrom = results;
-    pressedRef.current = true;
+    pressedRef.current = { shown };
     setLoadingMore(true);
     try {
       // Rebuilt from the search that produced these rows (`results.query`),

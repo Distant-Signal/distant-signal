@@ -128,6 +128,16 @@ describe('readLegalConfig', () => {
     ]);
   });
 
+  it('reads an optional address for feedback, leaves it undefined when unset and flags a malformed one', () => {
+    expect(readLegalConfig(ENV).FEEDBACK_EMAIL).toBeUndefined();
+    expect(readLegalConfig({ ...ENV, LEGAL_FEEDBACK_EMAIL: ' ideas@example.com ' }).FEEDBACK_EMAIL).toBe(
+      'ideas@example.com',
+    );
+    expect(unfilledLegalPlaceholders(readLegalConfig({ ...ENV, LEGAL_FEEDBACK_EMAIL: 'not-an-email' }))).toEqual([
+      'FEEDBACK_EMAIL',
+    ]);
+  });
+
   it('takes a valid minimum age and rejects the rest', () => {
     expect(readLegalConfig({ ...ENV, LEGAL_MINIMUM_AGE: '16' }).MINIMUM_AGE).toBe('16');
     for (const bad of ['12', '99', 'eighteen', '1e1', '-18']) {

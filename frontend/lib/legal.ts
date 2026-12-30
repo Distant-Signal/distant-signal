@@ -16,6 +16,8 @@
  *   LEGAL_CONTACT_EMAIL      required: a monitored inbox
  *   LEGAL_SSO_LOG_RETENTION  required: e.g. "30 days"
  *   LEGAL_LAST_UPDATED       required: e.g. "1 November 2026"; set on go-live
+ *   LEGAL_FEEDBACK_EMAIL     optional: a monitored inbox for feedback, if it
+ *                            isn't LEGAL_CONTACT_EMAIL's
  *   LEGAL_ICO_REGISTRATION   optional: omit when no ICO fee is due
  *   LEGAL_MINIMUM_AGE        optional, default "18"
  *   LEGAL_HOSTING_PROVIDER   optional: who provides our servers, if a third
@@ -52,6 +54,10 @@ export interface LegalConfig {
    * Act 2023 ss. 20-21), complaints and accessibility requests
    * (`LEGAL_CONTACT_EMAIL`). */
   CONTACT_EMAIL: string;
+  /** Optional: a monitored inbox of its own for "Send feedback"
+   * (`LEGAL_FEEDBACK_EMAIL`). Unset, feedback goes to `CONTACT_EMAIL`, where
+   * everything else goes either way. */
+  FEEDBACK_EMAIL?: string | undefined;
   /** Optional: the ICO data protection fee registration number, if one is
    * held (`LEGAL_ICO_REGISTRATION`). Leave unset when no fee is due (LEG-9);
    * the privacy notice then omits the ICO registration line. */
@@ -132,12 +138,14 @@ function field(env: Env, name: string, key: string, ok: (value: string) => boole
  * default), validated. Missing or invalid values are placeholders, never
  * thrown. */
 export function readLegalConfig(env: Env = process.env): LegalConfig {
+  const feedback = env.LEGAL_FEEDBACK_EMAIL?.trim() ?? '';
   const ico = env.LEGAL_ICO_REGISTRATION?.trim() ?? '';
   const age = env.LEGAL_MINIMUM_AGE?.trim() ?? '';
   const hosting = env.LEGAL_HOSTING_PROVIDER?.trim() ?? '';
   return {
     OPERATOR_NAME: field(env, 'LEGAL_OPERATOR_NAME', 'OPERATOR_NAME', plainText(100)),
     CONTACT_EMAIL: field(env, 'LEGAL_CONTACT_EMAIL', 'CONTACT_EMAIL', isEmail),
+    FEEDBACK_EMAIL: feedback === '' ? undefined : isEmail(feedback) ? feedback : '[[FEEDBACK_EMAIL]]',
     ICO_REGISTRATION: ico === '' ? undefined : isIco(ico) ? ico : '[[ICO_REGISTRATION]]',
     HOSTING_PROVIDER: hosting === '' ? undefined : plainText(100)(hosting) ? hosting : '[[HOSTING_PROVIDER]]',
     MINIMUM_AGE: age === '' ? '18' : isAge(age) ? age : '[[MINIMUM_AGE]]',
@@ -154,6 +162,9 @@ export const LEGAL_CONFIG: LegalConfig = {
   },
   get CONTACT_EMAIL() {
     return readLegalConfig().CONTACT_EMAIL;
+  },
+  get FEEDBACK_EMAIL() {
+    return readLegalConfig().FEEDBACK_EMAIL;
   },
   get ICO_REGISTRATION() {
     return readLegalConfig().ICO_REGISTRATION;

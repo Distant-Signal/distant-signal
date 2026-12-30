@@ -264,6 +264,24 @@ describe('IncidentSearchForm', () => {
       expect(screen.queryByText(/Incidents on your custom line/)).not.toBeInTheDocument();
     });
 
+    it('keep the focus in the results when "Load more" is pressed the moment it appears', async () => {
+      fetchMock
+        .mockReturnValueOnce(okResponse({ results: [summary()], nextCursor: 'c1', total: 2 }))
+        .mockReturnValueOnce(refused(400, 'unknown line'));
+      // Pressed as the button lands, before the effects of that render ran.
+      const observer = new MutationObserver(() => {
+        const more = screen.queryByRole('button', { name: 'Load more' });
+        if (more === null) return;
+        observer.disconnect();
+        more.focus();
+        more.click();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      render({ initialLine: savedLineKey(OWN.id) });
+      expect(await screen.findByText("Couldn't find that custom line")).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole('group', { name: 'Results' })).toHaveFocus());
+    });
+
     it("don't ask somebody who is logged in to log in", () => {
       const initialLine = savedLineKey('custom-theirs');
       const { unmount } = render({ initialLine });
