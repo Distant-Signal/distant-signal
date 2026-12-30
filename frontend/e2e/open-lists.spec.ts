@@ -211,6 +211,17 @@ test.describe('open lists', () => {
     await expect(dialog).toBeHidden();
   });
 
+  test('an empty operator field of a custom line counts no list as open', async ({ page }) => {
+    await page.goto('/lines/new');
+    const field = page.getByRole('combobox', { name: 'Operators', exact: true });
+    await waitUntilHydrated(field);
+    await field.click();
+    await expect(field).toHaveAttribute('aria-expanded', 'false');
+    await field.pressSequentially('c2');
+    await expect(page.getByRole('option').first()).toBeVisible();
+    await expect(field).toHaveAttribute('aria-expanded', 'true');
+  });
+
   test('an empty station list field takes no Escape of its own to close the filters', async ({ page }) => {
     await page.goto('/trains?station=KGX');
     await page.getByRole('button', { name: 'Filters' }).click();
