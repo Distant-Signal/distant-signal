@@ -70,6 +70,8 @@ interface Delivery {
   id: string;
   /** Every key whose row goes with it: its own, and a train's journeys'. */
   hides: readonly string[];
+  /** Sent again for an earlier page, which may be waiting for the answer. */
+  forEarlierPage: boolean;
   onDeleted: ((alreadyGone: boolean) => void) | undefined;
   onRestored: (() => void) | undefined;
 }
@@ -160,6 +162,7 @@ export function scheduleDelete(input: ScheduleDeleteInput): void {
     key,
     journeys,
     keepsId: input.keepsId ?? false,
+    forEarlierPage: false,
     hides: keysOf(input.kind, input.id, journeys),
     kind: input.kind,
     id: input.id,
@@ -262,7 +265,7 @@ async function attempt(item: Delivery, keepalive: boolean, storedAt: number | nu
   }
   if (message !== null && latest.get(key) !== turn) return;
   latest.delete(key);
-  if (storedAt !== null) forgetStoredDelete(key, message === null);
+  if (storedAt !== null) forgetStoredDelete(key, message === null && item.forEarlierPage);
   if (message === null) {
     item.onDeleted?.(alreadyGone);
     return;
@@ -312,6 +315,7 @@ export function resendStoredDeletes(onChanged: () => void): void {
       kind,
       id,
       hides: keysOf(kind, id, journeys),
+      forEarlierPage: true,
       onDeleted: (alreadyGone: boolean) => {
         if (!alreadyGone) onChanged();
       },

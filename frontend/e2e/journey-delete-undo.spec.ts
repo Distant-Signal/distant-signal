@@ -139,7 +139,9 @@ test.describe('undoing a journey delete (logged in)', () => {
       await expect(row).toBeHidden();
       await expect.poll(() => status(request, journeyId as string), { timeout: 5_000 }).toBe(404);
       await expect(page.getByRole('alert').filter({ hasText: "Couldn't" })).toHaveCount(0);
-      await expect.poll(() => page.evaluate(() => sessionStorage.getItem('ds-unfinished-deletes'))).toBe('[]');
+      await expect
+        .poll(() => page.evaluate(() => sessionStorage.getItem('ds-unfinished-deletes')))
+        .toMatch(/^\[\{[^}]*"done":true\}\]$/);
     });
   });
 });

@@ -47,22 +47,30 @@ describe('storedDeletes', () => {
     expect(localStorage.getItem(STORED_DELETES_KEY)).toBeNull();
   });
 
-  it('forgets one, and tells an answered one from one that was dropped', () => {
-    storeDelete(entry());
-    storeDelete(entry({ kind: 'train', id: 't_1' }));
-    const now = Date.now();
-    expect(storedDeleteAnswered('journey:j_1', now)).toBe(false);
+  it('forgets one, and remembers which ones were answered', () => {
+    const at = Date.now();
+    for (const id of ['j_1', 'j_2', 'j_3']) storeDelete(entry({ id, at }));
     forgetStoredDelete('journey:j_1', true);
-    expect(storedDeleteAnswered('journey:j_1', now)).toBe(true);
-    expect(storedDeletes().map((e) => e.id)).toEqual(['t_1']);
-    forgetStoredDelete('train:t_1', true);
-    expect(sessionStorage.getItem(STORED_DELETES_KEY)).toBe('[]');
-    expect(storedDeleteAnswered('train:t_1', now)).toBe(true);
-    expect(storedDeleteAnswered('train:t_1', now - STORED_DELETE_MAX_AGE_MS)).toBe(false);
-    keepStoredDeletesOf('alex');
-    expect(storedDeleteAnswered('train:t_1', now)).toBe(true);
+    forgetStoredDelete('journey:j_2', false);
+    expect(storedDeletes().map((e) => e.id)).toEqual(['j_3']);
+    const answered = () => ['j_1', 'j_2', 'j_3'].map((id) => storedDeleteAnswered(`journey:${id}`, at));
+    expect(answered()).toEqual([true, false, false]);
+    // Another time it was sent.
+    expect(storedDeleteAnswered('journey:j_1', at - 1)).toBe(false);
+    // An answered one is not sent or hidden again.
+    const li = row('journey:j_1');
+    runScript();
+    expect(shown(li)).toBe(true);
+    expect(keepStoredDeletesOf('alex').map((e) => e.id)).toEqual(['j_3']);
+    expect(answered()).toEqual([true, false, false]);
     keepStoredDeletesOf(null);
-    expect(storedDeleteAnswered('train:t_1', now)).toBe(false);
+    expect(answered()).toEqual([false, false, false]);
+  });
+
+  it('leaves no key behind for none', () => {
+    storeDelete(entry());
+    forgetStoredDelete('journey:j_1', false);
+    expect(sessionStorage.getItem(STORED_DELETES_KEY)).toBeNull();
   });
 
   it("drops another account's, and all of them for nobody", () => {
@@ -76,7 +84,10 @@ describe('storedDeletes', () => {
 
   it.each([
     ['too old', [entry({ at: Date.now() - STORED_DELETE_MAX_AGE_MS })]],
-    ['from the future (the clock was changed)', [entry({ at: Date.now() + 60_000 })]],
+    [
+      'from too far in the future (the clock was changed)',
+      [entry({ at: Date.now() + STORED_DELETE_MAX_AGE_MS + 60_000 })],
+    ],
     ['with an id that could be another address or selector', [entry({ id: '../account' }), entry({ id: 'a"],*[b="' })]],
     ['with such an id for a journey', [entry({ kind: 'train', id: 't_1', journeys: ['a"],*[b="'] })]],
     ['of a kind we do not know', [{ ...entry(), kind: 'account' }]],

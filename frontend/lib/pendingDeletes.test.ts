@@ -213,6 +213,30 @@ describe('pendingDeletes', () => {
       expect(storedDeletes()).toEqual([]);
     });
 
+    it('a failed delete is a failure beside one that a later page finished', async () => {
+      const sent = answers();
+      scheduleDelete(journey(1));
+      scheduleDelete(journey(2));
+      flushPendingDeletes();
+      forgetStoredDelete('journey:1', false);
+      forgetStoredDelete('journey:2', true);
+      await sent[0]?.cut();
+      await sent[1]?.cut();
+      expect(getPendingDeletes().failures).toEqual(failed);
+      expect([...getPendingDeletes().hidden]).toEqual(['journey:2']);
+    });
+
+    it('a clock put back is not an answer', async () => {
+      const sent = answers();
+      scheduleDelete(journey(1));
+      flushPendingDeletes();
+      vi.setSystemTime(Date.now() - 60_000);
+      await sent[0]?.cut();
+      expect(storedDeletes()).toHaveLength(1);
+      await sent[1]?.cut();
+      expect(getPendingDeletes().failures).toEqual(failed);
+    });
+
     it('sends once more what failed with no answer, then gives up', async () => {
       const sent = answers();
       scheduleDelete(journey(1));
