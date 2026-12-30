@@ -182,6 +182,39 @@ describe('ListFilterBar focus return', () => {
   });
 });
 
+describe('ListFilterBar stuck state', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** One observation of the marker above the bar: on screen, or scrolled off its top. */
+  const seen = (isIntersecting: boolean) => ({
+    isIntersecting,
+    boundingClientRect: { top: isIntersecting ? 80 : -900 },
+  });
+
+  // A busy page hands over several observations at once, oldest first.
+  it.each([
+    ['scrolled down', [seen(true), seen(false)], 'true'],
+    ['scrolled back up', [seen(false), seen(true)], null],
+  ])('takes the newest of several observations: %s', (_what, entries, stuck) => {
+    let report = (_entries: unknown[]) => {};
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: typeof report) {
+          report = callback;
+        }
+        observe = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+    const { container } = renderWithMantine(
+      <ListFilterBar searchLabel="Find an incident" noun={NOUN} matchCount={1} />,
+    );
+    act(() => report(entries));
+    expect(container.querySelector('.listFilterBar')?.getAttribute('data-stuck')).toBe(stuck);
+  });
+});
+
 describe('countLabel', () => {
   it('picks the singular or plural noun', () => {
     expect(countLabel(1, NOUN)).toBe('1 incident');
