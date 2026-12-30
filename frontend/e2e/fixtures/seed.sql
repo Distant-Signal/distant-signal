@@ -2181,14 +2181,49 @@ SELECT pg_temp.board_sdate(), uid, 1, tiploc, 'origin', booked, booked, day_offs
 FROM e2e_quay_dep
 ON CONFLICT DO NOTHING;
 
+-- Boardfield and Quayside on the next date's timetable, for a run that
+-- crosses midnight (DS-1297): the api answers for a station's arrivals, and the
+-- page has its "Trains from X today", only with a train on today's timetable.
+-- Each is the midnight train and has already left, so no board shows it.
+CREATE TEMP TABLE e2e_next_day_dep AS
+SELECT v.*, pg_temp.board_sdate() + 1 AS service_date, TIME '00:00' AS booked
+FROM (VALUES
+  ('E2ENX01', 'ZBD', 'E2EBRDA'),
+  ('E2ENX02', 'ZQP', 'E2EQSP'),
+  ('E2ENX03', 'ZQX', 'E2EQSX'),
+  ('E2ENX04', 'ZQY', 'E2EQSY')
+) AS v (uid, crs, tiploc);
+
+INSERT INTO schedule_destination_departures
+  (service_date, destination_crs, scheduled, train_uid, origin_crs, true_origin_crs, public_departure, operator_atoc)
+SELECT service_date, 'ZBE', booked, uid, crs, crs, booked, 'SW' FROM e2e_next_day_dep
+ON CONFLICT DO NOTHING;
+
+INSERT INTO schedule_calling_points_full
+  (service_date, uid, seq, tiploc, kind, booked_departure, public_departure, day_offset, can_board, can_alight)
+SELECT service_date, uid, 1, tiploc, 'origin', booked, booked, 0, TRUE, FALSE FROM e2e_next_day_dep
+ON CONFLICT DO NOTHING;
+
+INSERT INTO darwin_services (rid, uid, ssd, message_ts)
+SELECT service_date::text || '-' || uid, uid, service_date, NOW() FROM e2e_next_day_dep
+ON CONFLICT DO NOTHING;
+
+INSERT INTO darwin_calls (rid, tiploc, wtd, ssd, departure_at)
+SELECT service_date::text || '-' || uid, tiploc, '00:00', service_date, '00:00' FROM e2e_next_day_dep
+ON CONFLICT DO NOTHING;
+
 -- The three non-rail stops' timetabled trains: all the search reads is that
--- a train of the operator leaves each of them in the next seven days.
+-- a train of the operator leaves each of them in the next seven days. On two
+-- dates, so a run that crosses midnight still finds them (DS-1297).
 INSERT INTO schedule_destination_departures
   (service_date, destination_crs, scheduled, train_uid, origin_crs, true_origin_crs, operator_atoc)
-VALUES
-  (pg_temp.board_sdate(), 'ZBE', '08:00:00', 'E2EEM01', 'ZQM', 'ZQM', 'TW'),
-  (pg_temp.board_sdate(), 'ZBE', '08:10:00', 'E2EEM02', 'ZQU', 'ZQU', 'LT'),
-  (pg_temp.board_sdate(), 'ZBE', '08:20:00', 'E2EEM03', 'ZQB', 'ZQB', 'GW')
+SELECT pg_temp.board_sdate() + n, 'ZBE', v.scheduled, v.uid, v.crs, v.crs, v.op
+FROM (VALUES
+  (TIME '08:00', 'E2EEM01', 'ZQM', 'TW'),
+  (TIME '08:10', 'E2EEM02', 'ZQU', 'LT'),
+  (TIME '08:20', 'E2EEM03', 'ZQB', 'GW')
+) AS v (scheduled, uid, crs, op)
+CROSS JOIN generate_series(0, 1) AS n
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------------

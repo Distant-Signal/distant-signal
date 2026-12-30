@@ -267,6 +267,7 @@ def data(**changes: object) -> object:
         "rp": {"1": 4, "2": 4},
         "rp_departures": {"1": 4, "2": 4},
         "midnightfield": 3,
+        "on_timetable": clock.EXPECTED_ON_TIMETABLE,
         "board_rows": 9,
         "board_ahead": 9,
     }
@@ -299,7 +300,9 @@ class DataProblemsTest(unittest.TestCase):
             ' "metrolink_plus3": false, "disruption_covers_plus3": true,'
             ' "a102_trains": 1, "a102_calls": 2, "mj": {"1": 3, "2": 3},'
             ' "rp": {"1": 4, "2": 4}, "rp_departures": {"1": 4, "2": 4},'
-            ' "midnightfield": 3, "boardfield": {"n": 9, "ahead": 9}}'
+            ' "midnightfield": 3,'
+            ' "on_timetable": ["ZBD", "ZQB", "ZQM", "ZQP", "ZQU", "ZQX", "ZQY"],'
+            ' "boardfield": {"n": 9, "ahead": 9}}'
         )
         self.assertEqual(clock.parse_data(raw), data())
 
@@ -315,6 +318,14 @@ class DataProblemsTest(unittest.TestCase):
             data(mj={"1": 3, "2": 0}, rp={"1": 4, "2": 3}), board=False
         )
         self.assertEqual(len(found), 2)
+
+    def test_a_station_off_the_days_timetable_is_reported(self) -> None:
+        """A board station needs a train on the day's timetable (DS-1297)."""
+        some = clock.EXPECTED_ON_TIMETABLE - {"ZBD", "ZQM"}
+        found = clock.data_problems(data(on_timetable=some), board=False)
+        self.assertEqual(
+            found, ["ZBD, ZQM not on the timetable for London's 2026-12-18"]
+        )
 
     def test_the_board_is_only_checked_when_asked(self) -> None:
         """Boardfield is only held for a suite's minutes."""
