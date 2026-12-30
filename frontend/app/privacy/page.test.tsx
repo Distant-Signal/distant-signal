@@ -61,6 +61,29 @@ describe('PrivacyPage retention copy', () => {
     );
   });
 
+  it('says what happens to emails people send, and that they are not part of the account', () => {
+    render();
+    const text = retentionText('Emails you send us');
+    expect(text).toMatch(
+      /feedback, questions, accessibility problems, content reports, privacy requests and complaints/,
+    );
+    expect(text).toMatch(/we do not add your address to your account/);
+    expect(text).toMatch(/For privacy requests, .*: legal obligation \(UK GDPR Art\. 6\(1\)\(c\)\)/);
+    expect(text).toMatch(/If you do tell us, we use it only to help you, with your consent/);
+    expect(text).toMatch(
+      /How long: Usually up to two years after the last email between us\. Once a year we delete emails/,
+    );
+    expect(text).toMatch(/That can be longer than two years/);
+    expect(retentionText('In brief')).toMatch(/That does not cover emails you have sent us, so ask us for those/);
+    expect(retentionText('Your rights')).toMatch(/deleting your account does not delete them/);
+    expect(text).toMatch(/up to 30 days, and then in Zoho's encrypted backups for up to three months/);
+    expect(retentionText('Who we share it with')).toMatch(/Zoho \(email, EU\), which runs our email on our behalf/);
+    const transfers = retentionText('International transfers');
+    expect(transfers).toMatch(/Zoho stores emails you send us, and our replies, in its data centres in the EU\./);
+    expect(transfers).toMatch(/staff in India may see emails you send us.*standard contractual clauses/);
+    expect(retentionText('Your right to object')).toMatch(/most emails you send us/);
+  });
+
   // DS-379: the regular-journey rule appears only while the api has it on.
   it('says nothing about the regular-journey rule while it is off (the default)', () => {
     render();

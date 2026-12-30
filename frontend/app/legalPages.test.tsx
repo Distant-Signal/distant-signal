@@ -240,6 +240,7 @@ describe('draft legal pages', () => {
     renderWithMantine(CookiesPage());
     expect(screen.queryByText(/signed out|sign out/i)).toBeNull();
     expect(screen.getByText('How long: 15 minutes.')).toBeInTheDocument();
+    expect(screen.getByText(/finished or fails, you log out or delete your account, or you close/)).toBeInTheDocument();
   });
 
   it('gives a content reporting route in the terms (Online Safety Act)', () => {
