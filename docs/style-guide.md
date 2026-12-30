@@ -867,6 +867,11 @@ used, rather than as a literal in a component.
   the form holds the code. The dropdown rows stay code first ("EUS · London
   Euston"). A clear button names the field ("Clear From"), and a polite
   live region says what was picked.
+- **Fields filled in before the page is live** (`KeepEarlyInput`, round every
+  page's content): what someone types or ticks on a slow phone is handed to
+  React as if just typed, so a form needs nothing of its own for it. Keep
+  fields rendered by the server and enabled, and put what they do in
+  `onChange` and `onBlur`.
 - **Stop finder** (`TransitStopFinder`): a transit network page's "Find a
   stop" is a type-ahead, never the full list of stops (TfL has 356). The
   page renders no stops; the list loads on first focus or keystroke. Up to
