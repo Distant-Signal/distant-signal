@@ -305,6 +305,79 @@ for (const { path, field, screen, viewport, text } of [
   });
 }
 
+// The first Escape closes only what is open in the panel, and the field it
+// came from has focus again; the second closes the panel.
+const ESCAPE_FIELDS = [
+  { path: '/lines', lists: ['Operator'], calendars: [] },
+  {
+    path: `/trains?station=${REAL_STATION_CRS}`,
+    lists: [
+      'Operator (optional)',
+      'Starts at',
+      'Previously calls at (in order)',
+      'Previously stops at (in order)',
+      'Terminates at',
+      'Call at (in order)',
+      'Pass through (in order)',
+      'Avoid completely',
+      "Don't stop at",
+    ],
+    calendars: ['Date (optional)'],
+  },
+  { path: '/incidents?period=custom', lists: ['Operator', 'Line', 'Cause'], calendars: ['From', 'To'] },
+];
+for (const [layout, viewport] of [
+  ['on a phone', PHONE],
+  ['on a wide screen', { width: 1366, height: 768 }],
+] as const) {
+  for (const { path, lists, calendars } of ESCAPE_FIELDS) {
+    for (const [name, isCalendar] of [
+      ...lists.map((list) => [list, false] as const),
+      ...calendars.map((calendar) => [calendar, true] as const),
+    ]) {
+      test(`${path} ${layout}: Escape closes ${name}, then the panel`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        await page.goto(path);
+        const trigger = page.getByRole('button', { name: 'Filters' });
+        await trigger.click();
+        const panel = page.getByRole('dialog', { name: 'Filters' });
+        const advanced = panel.getByRole('button', { name: /Advanced options/ });
+        const field = panel.getByRole(isCalendar ? 'button' : 'combobox', { name, exact: true });
+        if (path.startsWith('/trains')) await advanced.click();
+        await field.click();
+        // A station's list opens once something is typed.
+        if ((await field.getAttribute('placeholder'))?.match(/station|Paddington/)) await field.fill('lon');
+        const open = isCalendar ? panel.locator('[data-dates-dropdown] table') : panel.getByRole('option');
+        await expect(open.first()).toBeVisible();
+        if (isCalendar) await expect(panel.locator('[data-dates-dropdown] :focus')).toHaveCount(1);
+
+        await page.keyboard.press('Escape');
+        await expect(open).toHaveCount(0);
+        await expect(field).toBeFocused();
+        await expect(panel).toBeVisible();
+
+        await page.keyboard.press('Escape');
+        await expect(panel).toBeHidden();
+        await expect(trigger).toBeFocused();
+      });
+    }
+  }
+}
+
+test('Escape on a button inside a field closes the panel', async ({ page }) => {
+  await page.goto(`/trains?station=${REAL_STATION_CRS}&time=09:00`);
+  const trigger = page.getByRole('button', { name: 'Filters' });
+  await trigger.click();
+  const panel = page.getByRole('dialog', { name: 'Filters' });
+  await panel
+    .getByRole('button', { name: /clear.*earliest departure/i })
+    .first()
+    .focus();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
 test('with 200% text on a small phone, several causes and their open list are all readable', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/incidents?period=all&cause=signal_failure,track_fault,emergency_services_incident,none');

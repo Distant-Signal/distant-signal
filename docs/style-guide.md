@@ -761,7 +761,8 @@ used, rather than as a literal in a component.
   `scrollablePanel`. Option lists and calendars open inside the panel and
   stay open when their field scrolls away. The bar sees to that, so a field
   passes no `withinPortal` or `hideDetached`. Escape closes an open option
-  list first, then the panel, and focus returns to the button. Variants:
+  list or calendar first, then the panel, and focus returns to the field, then
+  the button. Variants:
   - *Sticky* (the default), for a page's main list: /lines, /incidents,
     /trains (after the first search), /operators, a transit network's A to Z
     of stops (`/transit/[network]/stops`).
