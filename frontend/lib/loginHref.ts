@@ -29,14 +29,28 @@ export function loginContinueHref(returnTo: string): string {
 /** The api refuses a longer `return_to` (`validate_return_to`), in bytes. */
 const MAX_RETURN_TO_BYTES = 2048;
 
+/** Whether a path is the api's. One that can't be decoded is no page either,
+ * so it counts too. */
+function isApiPath(pathname: string): boolean {
+  try {
+    return /^\/+api(\/|$)/i.test(decodeURIComponent(pathname));
+  } catch {
+    return true;
+  }
+}
+
 /** A `return_to` from a URL, if it is a path on this site; `null` for
  * anything else: another site, `//host`, a path that resolves to one
  * (`/.//host`), a backslash or a control character that a browser would
- * read as one, a repeated parameter, or more than the api takes. */
+ * read as one, a repeated parameter, or more than the api takes. Nor is the
+ * api's own `/api/`, however it is spelled: it has no pages, and a made-up
+ * link could start a login by being sent on to one. */
 export function safeReturnTo(value: string | string[] | undefined | null): string | null {
   if (typeof value !== 'string') return null;
   if (!value.startsWith('/') || value.startsWith('//')) return null;
   if (/[\\\p{Cc}]/u.test(value)) return null;
   if (new TextEncoder().encode(value).length > MAX_RETURN_TO_BYTES) return null;
-  return new URL(value, 'http://return-to.invalid').pathname.startsWith('//') ? null : value;
+  const { pathname } = new URL(value, 'http://return-to.invalid');
+  if (pathname.startsWith('//')) return null;
+  return isApiPath(pathname) ? null : value;
 }

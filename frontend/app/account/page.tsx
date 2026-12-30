@@ -4,6 +4,7 @@ import { SectionTitle } from '@/components/SectionTitle';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getSessionIfKnown } from '@/lib/api';
+import type { SessionInfo } from '@/lib/types';
 import { LogInPrompt } from '@/components/LogInPrompt';
 import { LoginFailedNotice } from '@/components/LoginFailedNotice';
 import { DeleteAccountButton } from '@/components/DeleteAccountButton';
@@ -49,42 +50,51 @@ export default async function AccountPage({
 
   const { return_to, login } = await searchParams;
   const returnTo = safeReturnTo(return_to);
-  const loginFailed = login === 'failed';
-
-  if (session === null) {
-    // Neither sent on nor asked to log in: a login may just have worked. The
-    // 30-second refresh checks again too, and goes on once it can.
-    return (
-      <PageColumn width="form" gap="lg">
-        <Title order={1}>Account &amp; data</Title>
-        <LoginFailedNotice failed={loginFailed} />
-        <Alert color="red">
-          <Stack gap="sm" align="flex-start">
-            <Text size="sm">Couldn&apos;t check whether you&apos;re logged in. Try again.</Text>
-            {/* A plain link: a full load, whatever the router has kept. */}
-            <Button
-              component="a"
-              href={returnTo === null ? LOGIN_PAGE_PATH : loginPageHref(returnTo)}
-              variant="default"
-              mih={tokens.button.touch}
-            >
-              Try again
-            </Button>
-          </Stack>
-        </Alert>
-      </PageColumn>
-    );
-  }
-  if (!session.authenticated) return <LogInPrompt returnTo={returnTo ?? LOGIN_PAGE_PATH} loginFailed={loginFailed} />;
   // Logged in already, in another tab say: on to where the link was going.
-  if (returnTo !== null) redirect(returnTo);
+  if (session?.authenticated && returnTo !== null) redirect(returnTo);
 
+  // One shell for every answer: the 30-second refresh can change the answer,
+  // and `LoginFailedNotice` keeps its notice only while it stays in place.
   return (
     <PageColumn width="form" gap="lg">
-      <Title order={1}>Account &amp; data</Title>
-      {/* From "Delete my account", which asks for a new login first. */}
-      <LoginFailedNotice failed={loginFailed} />
+      <Title order={1}>{session?.authenticated === false ? LOGIN_TITLE : METADATA_TITLE}</Title>
+      {/* Logged in too: "Delete my account" asks for a new login first. */}
+      <LoginFailedNotice failed={login === 'failed'} />
+      {session === null ? (
+        <CheckFailed returnTo={returnTo} />
+      ) : session.authenticated ? (
+        <AccountSections session={session} />
+      ) : (
+        <LogInPrompt returnTo={returnTo ?? LOGIN_PAGE_PATH} />
+      )}
+    </PageColumn>
+  );
+}
 
+/** Neither sent on nor asked to log in: a login may just have worked. The
+ * 30-second refresh checks again too, and goes on once it can. */
+function CheckFailed({ returnTo }: { returnTo: string | null }) {
+  return (
+    <Alert color="red">
+      <Stack gap="sm" align="flex-start">
+        <Text size="sm">Couldn&apos;t check whether you&apos;re logged in. Try again.</Text>
+        {/* A plain link: a full load, whatever the router has kept. */}
+        <Button
+          component="a"
+          href={returnTo === null ? LOGIN_PAGE_PATH : loginPageHref(returnTo)}
+          variant="default"
+          mih={tokens.button.touch}
+        >
+          Try again
+        </Button>
+      </Stack>
+    </Alert>
+  );
+}
+
+function AccountSections({ session }: { session: SessionInfo }) {
+  return (
+    <>
       <Card withBorder component="section" aria-labelledby="download-heading">
         <Stack gap="sm" align="flex-start">
           <SectionTitle id="download-heading">Download my data</SectionTitle>
@@ -146,6 +156,6 @@ export default async function AccountPage({
           <DeleteAccountButton />
         </Stack>
       </Card>
-    </PageColumn>
+    </>
   );
 }

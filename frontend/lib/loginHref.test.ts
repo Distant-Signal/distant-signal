@@ -32,7 +32,7 @@ describe('safeReturnTo', () => {
     expect(safeReturnTo(`/${'é'.repeat(1024)}`)).toBeNull();
   });
 
-  it.each(['/', '/journeys', '/lines/x?tab=history'])('keeps %s', (path) => {
+  it.each(['/', '/journeys', '/lines/x?tab=history', '/apiary', '/plan?from=/api/x'])('keeps %s', (path) => {
     expect(safeReturnTo(path)).toBe(path);
   });
 
@@ -44,6 +44,11 @@ describe('safeReturnTo', () => {
     '/.//evil.example',
     '/a/..//evil.example',
     '/%2e//evil.example',
+    '/api',
+    '/api/auth/login?reauth=1',
+    '/x/../api/auth/login',
+    '/%61pi/auth/login',
+    '/%E0%A4%A',
     'journeys',
     '',
     undefined,

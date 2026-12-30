@@ -1,17 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { Button, List, ListItem, Stack, Text, Title } from '@mantine/core';
+import { Button, List, ListItem, Stack, Text } from '@mantine/core';
 import { loginContinueHref } from '@/lib/loginHref';
 import { PLAN_JOURNEY_HREF, PLAN_JOURNEY_LABEL } from '@/lib/navLinks';
 import { tokens } from '@/lib/theme';
 import { LoginConsentNote } from './LoginConsentNote';
-import { LoginFailedNotice } from './LoginFailedNotice';
-import { PageColumn } from './PageColumn';
 import { SectionTitle } from './SectionTitle';
 import { TextLink } from './TextLink';
 
-/** What a logged-out visitor sees at `/account`, where every "Log in"
+/** What a logged-out visitor sees at `/account` under its title, where every "Log in"
  * control leads: which accounts work, the way on, then what an account
  * gives you and what works without one. The button comes before the lists,
  * so someone who has logged in before needn't scroll for it.
@@ -23,11 +21,9 @@ import { TextLink } from './TextLink';
  * `prefetch={false}` is required: the button's href is not a page but the
  * api's login handler, which writes a `login_state` row and cookie, so a
  * viewport prefetch would start a login nobody asked for. */
-export function LogInPrompt({ returnTo, loginFailed }: { returnTo: string; loginFailed: boolean }) {
+export function LogInPrompt({ returnTo }: { returnTo: string }) {
   return (
-    <PageColumn width="form" gap="lg">
-      <Title order={1}>Log in or sign up</Title>
-      <LoginFailedNotice failed={loginFailed} />
+    <>
       <Stack gap="xs" align="flex-start">
         <Text>
           Use a Discord, Google or personal Microsoft account. You choose which on the next screen. If you&apos;re new,
@@ -72,6 +68,6 @@ export function LogInPrompt({ returnTo, loginFailed }: { returnTo: string; login
       <Text size="sm" c="dimmed">
         Already have an account? Log in to download your data or delete it.
       </Text>
-    </PageColumn>
+    </>
   );
 }

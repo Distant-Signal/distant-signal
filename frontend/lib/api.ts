@@ -675,9 +675,11 @@ export async function getSessionOrLoggedOut(): Promise<SessionInfo> {
 
 /** The session, or `null` when the check itself failed: for `/account`,
  * where every login comes back to, and where asking someone who has just
- * logged in to log in again would be wrong. Once per request, so a page and
- * its metadata agree. */
+ * logged in to log in again would be wrong. A visitor with no session cookie
+ * is certainly logged out, so there is nothing to check. Once per request, so
+ * a page and its metadata agree. */
 export const getSessionIfKnown = cache(async (): Promise<SessionInfo | null> => {
+  if (!(await hasSessionCookie())) return LOGGED_OUT_SESSION;
   try {
     return await getSession();
   } catch (err) {
