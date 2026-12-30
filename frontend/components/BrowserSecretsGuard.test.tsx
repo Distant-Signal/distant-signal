@@ -35,4 +35,18 @@ describe('BrowserSecretsGuard', () => {
     expect(sessionStorage.getItem('ds-anthropic-api-key')).toBe('sk-ant-x');
     expect(sessionStorage.getItem('ds-mcp-oauth:tokens')).toBe('{}');
   });
+
+  it('counts a pressed log-in option once the visitor is logged in, and not when they came back without', () => {
+    sessionStorage.setItem('ds-pressed-login-option', 'google');
+    const { unmount } = render(<BrowserSecretsGuard signedIn={null} />);
+    expect(localStorage.getItem('ds-last-login-option')).toBeNull();
+    unmount();
+    const { unmount: leave } = render(<BrowserSecretsGuard signedIn />);
+    expect(localStorage.getItem('ds-last-login-option')).toBe('google');
+    leave();
+    sessionStorage.setItem('ds-pressed-login-option', 'discord');
+    render(<BrowserSecretsGuard signedIn={false} />);
+    expect(sessionStorage.length).toBe(0);
+    expect(localStorage.getItem('ds-last-login-option')).toBe('google');
+  });
 });

@@ -303,8 +303,16 @@ used, rather than as a literal in a component.
 - **LoginControl** (`components/LoginControl.tsx`): the one login link,
   carrying `return_to` and `prefetch={false}`. It opens `/account`, which
   logged out is "Log in or sign up" (`LogInPrompt`): the accounts that work,
-  the button on to the login service, then what an account gives you and what
-  works without one. Only that button links to `/api/auth/login`. A failed
+  a button for each on to the login service, then what an account gives you
+  and what works without one. Only those buttons link to `/api/auth/login`
+  (and "Confirm it's you" before an account is deleted, which doesn't know
+  which one to name). "Continue with Discord", "Continue with Google" and
+  "Continue with Microsoft" share one look, `--ds-provider-button-*`, that
+  Google's rules fix, and carry the company's mark as it publishes it
+  (`ProviderMarks`): don't recolour or resize one, or make one button stand
+  out. "Staff sign-in" is a quieter button below them. The reminder of the
+  last button pressed appears once scripts run, in room kept for it, so that
+  no button moves (`classes.advice`). A failed
   or cancelled login comes back there and says so (`LoginFailedNotice`).
   `LoginPromptModal`'s `loses` says what will have to be entered again.
   `variant="link"` (default) for "Log in to …" under a failed action or in
@@ -1296,8 +1304,8 @@ regular journey"."
 ## Data credits
 
 Credit wording is licence text: copy it exactly, including "NationalRail"
-as one word, and never paraphrase a statement. No provider logos anywhere;
-the site calls itself "an independent, unofficial service".
+as one word, and never paraphrase a statement. No data provider's logo
+anywhere; the site calls itself "an independent, unofficial service".
 
 - **Beside the data, not in the footer.** A page that shows a provider's
   data renders `<DataCredits credits={[...]} />`
@@ -1694,7 +1702,8 @@ Guidance, except where marked *(checked)*.
 - Be honest about uncertainty: "(no arrival report received)", "Estimate
   (Network Rail)".
 - Credits use each licence's exact wording; the site calls itself "an
-  independent, unofficial service" and uses no provider logos.
+  independent, unofficial service" and uses no data provider's
+  logo.
 - No em dash "—" anywhere in UI copy, and never "--" *(checked)*.
   Rewrite the sentence: "Log in (needs a Distant Signal account)",
   "Cancelled. Last confirmed at Woking.", "Country: showing all".
@@ -1774,7 +1783,8 @@ Guidance, except where marked *(checked)*.
   *(convention)*.
 - Theme config is one object in `lib/theme.ts`, shared by the app and tests.
 - Icons are hand-inlined 16px Feather-style SVGs (`stroke-width 2`,
-  `currentColor`, `aria-hidden`); no icon library *(convention)*. No
+  `currentColor`, `aria-hidden`); no icon library *(convention)*. The marks
+  on the log-in buttons (`ProviderMarks`) keep their own colours and size. No
   Unicode glyphs as functional icons.
 - Prettier 3: `printWidth: 120`, `singleQuote: true`.
 

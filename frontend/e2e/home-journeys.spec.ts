@@ -158,18 +158,60 @@ test.describe('logging in, explained first', () => {
       const main = page.locator('main');
       await expect(main.getByText(/Discord, Google or personal Microsoft account/)).toBeVisible();
       // Not pressed: it leaves the site for the login service.
-      const go = main.getByRole('link', { name: 'Continue to log in' });
-      await expect(go).toBeInViewport();
-      await expect(go).toHaveAttribute(
-        'href',
-        '/api/auth/login?return_to=%2Faccount%3Freturn_to%3D%252Fstations%253Fq%253Dx',
-      );
+      for (const [name, option] of [
+        ['Continue with Discord', 'discord'],
+        ['Continue with Google', 'google'],
+        ['Continue with Microsoft', 'microsoft'],
+        ['Staff sign-in', 'staff'],
+      ] as const) {
+        const go = main.getByRole('link', { name });
+        await expect(go).toBeInViewport({ ratio: 1 });
+        await expect(go).toHaveAttribute(
+          'href',
+          `/api/auth/login?return_to=%2Faccount%3Freturn_to%3D%252Fstations%253Fq%253Dx&with=${option}`,
+        );
+      }
       const bar = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Log in' });
       await expect(bar).toHaveAttribute('aria-current', 'page');
       await expect(main.getByRole('region', { name: 'With an account' })).toBeVisible();
       await main.getByRole('region', { name: 'Without one' }).getByRole('link', { name: 'Plan a journey' }).click();
       await expect(page).toHaveURL(/\/plan$/);
     });
+  }
+
+  // The reminder of the last button pressed is not in the HTML: it appears
+  // with the page's scripts, when a finger may already be on its way.
+  for (const width of [320, 390, 1366]) {
+    for (const [option, name] of [
+      ['discord', 'Continue with Discord'],
+      ['google', 'Continue with Google'],
+      ['microsoft', 'Continue with Microsoft'],
+    ] as const) {
+      test(`the reminder of ${option} moves no button at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 });
+        await page.addInitScript((last) => localStorage.setItem('ds-last-login-option', last), option);
+        let letScriptsRun = () => {};
+        const held = new Promise<void>((resolve) => (letScriptsRun = resolve));
+        await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+          await held;
+          await route.continue();
+        });
+        await page.goto('/account', { waitUntil: 'commit' });
+
+        const main = page.getByRole('main');
+        const buttons = main.getByRole('link', { name: /^(Continue with|Staff sign-in)/ });
+        const tops = async () => {
+          await expect(buttons).toHaveCount(4);
+          await page.evaluate(() => document.fonts.ready);
+          return buttons.evaluateAll((all) => all.map((button) => button.getBoundingClientRect().top + window.scrollY));
+        };
+        await expect(main.getByText(/^Use the same one each time/)).toBeVisible();
+        const before = await tops();
+        letScriptsRun();
+        await expect(main.getByText(`You pressed "${name}" last time.`)).toBeVisible();
+        expect(await tops()).toEqual(before);
+      });
+    }
   }
 
   // The api adds `login=failed` to the page it returns to, or to the home
@@ -186,7 +228,7 @@ test.describe('logging in, explained first', () => {
       expect((await scanPage(page)).violations).toEqual([]);
 
       await page.reload();
-      await expect(page.getByRole('link', { name: 'Continue to log in' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Continue with Discord' })).toBeVisible();
       await expect(notice).toHaveCount(0);
     });
   }

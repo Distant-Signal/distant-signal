@@ -1102,6 +1102,18 @@ describe('status pill contrast', () => {
     }
   });
 
+  // The log-in page's "Continue with ..." buttons (`LogInPrompt`).
+  it.each(SCHEMES)('a provider button (%s scheme) reads at rest and on hover, with an edge that shows', (scheme) => {
+    const text = resolveColor(scheme, 'var(--ds-provider-button-text)');
+    for (const token of ['--ds-provider-button-fill', '--ds-provider-button-fill-hover']) {
+      const fill = resolveColor(scheme, `var(${token})`);
+      expect(contrast(text, fill)).toBeGreaterThanOrEqual(7);
+      expect(contrast(resolveColor(scheme, 'var(--ds-provider-button-border)'), fill)).toBeGreaterThanOrEqual(3);
+      // Discord's mark is one colour, and has to show on both.
+      expect(contrast('#5865F2', fill)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it('records the filled-red pairs that were replaced: autoContrast black on red 6 and red 8', () => {
     expect(contrast(BLACK, RED_6)).toBeCloseTo(6.39, 1); // light
     expect(apca(BLACK, RED_6)).toBeLessThan(60); // Lc 45

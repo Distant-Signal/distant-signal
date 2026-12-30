@@ -5,6 +5,7 @@ import { AnalyticsOptIn } from '@/components/AnalyticsOptIn';
 import { TextLink } from '@/components/TextLink';
 import { legalPageMetadata } from '@/lib/legal';
 import { ANALYTICS_OPT_IN_STORAGE_KEY, OFFLINE_PENDING_STORAGE_KEY } from '@/lib/usageAnalytics';
+import { LAST_LOGIN_OPTION_KEY, PRESSED_LOGIN_OPTION_KEY } from '@/lib/lastLoginOption';
 import { withAbsoluteTitle } from '@/lib/pageMetadata';
 import { STORED_DELETES_KEY } from '@/lib/storedDeletes';
 
@@ -22,7 +23,7 @@ import { STORED_DELETES_KEY } from '@/lib/storedDeletes';
 // Keep the list in sync with the code: cookie names in crates/api/src/auth.rs,
 // storage keys in components/PrideMode.tsx, components/ServiceWorkerRegister.tsx,
 // lib/anthropicKey.ts, lib/mcpOAuthProvider.ts, lib/usageAnalytics.ts,
-// lib/storedDeletes.ts and
+// lib/storedDeletes.ts, lib/lastLoginOption.ts and
 // public/offline.html.
 // ============================================================================
 
@@ -74,6 +75,18 @@ const LOCAL_STORAGE: readonly StorageItem[] = [
     purpose:
       'Records when the app last loaded, so the offline page can say how old its information is. Never sent to us.',
     lasts: 'Until you clear it.',
+  },
+  {
+    name: LAST_LOGIN_OPTION_KEY,
+    purpose:
+      'Only once you have logged in: which log-in button you pressed, such as Discord, so the log-in page can remind you. Using another can start a separate account. Never kept for Staff sign-in, and never sent to us.',
+    lasts:
+      'Until you delete your account in this browser, press Staff sign-in, or clear it. It stays when you log out, so anyone who uses this browser after you can see it on the log-in page.',
+  },
+  {
+    name: PRESSED_LOGIN_OPTION_KEY,
+    purpose: 'Notes which log-in option you pressed, until we know whether the login worked.',
+    lasts: 'Until the next page you open here, or you close the tab.',
   },
   {
     name: 'ds-anthropic-api-key',

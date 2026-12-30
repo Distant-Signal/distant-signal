@@ -87,7 +87,7 @@ test.describe('/account when the session check fails', () => {
       await page.goto(`${base}/account?return_to=%2Fattribution`);
       await expect(unchecked(page)).toBeVisible();
       await expect(page).toHaveTitle(/^Account & data/);
-      await expect(page.getByRole('link', { name: 'Continue to log in' })).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'Continue with Discord' })).toHaveCount(0);
       expect((await scanPageBothSchemes(page)).violations).toEqual([]);
 
       // Still failing: the same page again, neither a loop nor a log-in.
@@ -121,7 +121,7 @@ test.describe('/account when the session check fails', () => {
 
   test('offers the log-in to a visitor with no session cookie all the same', async ({ page }) => {
     await page.goto(`${base}/account?return_to=%2Fattribution`);
-    await expect(page.getByRole('link', { name: 'Continue to log in' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Continue with Discord' })).toBeVisible();
     await expect(unchecked(page)).toHaveCount(0);
   });
 });

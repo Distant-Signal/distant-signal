@@ -2,28 +2,33 @@
  *
  * Every "Log in" control opens `LOGIN_PAGE_PATH` first: logged out, the
  * account page says what an account gives you, what works without one and
- * which accounts you can use (`LogInPrompt`). Its one button goes on to
- * `/api/auth/login`, which starts the login service's own screen. Both
- * carry `return_to`, the page to come back to. */
+ * which accounts you can use (`LogInPrompt`). Its buttons, one for each way
+ * of logging in, go on to `/api/auth/login`, which starts that one at the
+ * login service. Both carry `return_to`, the page to come back to. */
 export const LOGIN_PAGE_PATH = '/account';
 
 export function loginPageHref(returnTo: string): string {
   return `${LOGIN_PAGE_PATH}?return_to=${encodeURIComponent(returnTo)}`;
 }
 
-/** The api validates `return_to` again before it redirects anywhere. */
-export function loginRedirectHref(returnTo: string): string {
-  return `/api/auth/login?return_to=${encodeURIComponent(returnTo)}`;
+/** The ways of logging in the api takes by name. */
+export type LoginOption = 'discord' | 'google' | 'microsoft' | 'staff';
+
+/** The api validates `return_to` again before it redirects anywhere. Without
+ * an `option`, the login service asks which one to use. */
+export function loginRedirectHref(returnTo: string, option?: LoginOption): string {
+  const href = `/api/auth/login?return_to=${encodeURIComponent(returnTo)}`;
+  return option === undefined ? href : `${href}&with=${option}`;
 }
 
-/** Where the log-in page's own button goes. Its `return_to` is the log-in
+/** Where the log-in page's own buttons go. Its `return_to` is the log-in
  * page again, which sends a logged-in visitor straight on to `returnTo`: the
  * api adds `login=failed` to `return_to` when a login fails, and this is the
  * page that says so. An address too long to wrap like that is passed as it
  * is, so the way back is kept. */
-export function loginContinueHref(returnTo: string): string {
+export function loginContinueHref(returnTo: string, option?: LoginOption): string {
   const viaLoginPage = returnTo === LOGIN_PAGE_PATH ? null : safeReturnTo(loginPageHref(returnTo));
-  return loginRedirectHref(viaLoginPage ?? returnTo);
+  return loginRedirectHref(viaLoginPage ?? returnTo, option);
 }
 
 /** The api refuses a longer `return_to` (`validate_return_to`), in bytes. */

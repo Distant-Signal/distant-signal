@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { clearBrowserAccountData } from '@/lib/browserAccountData';
+import { settlePressedLoginOption } from '@/lib/lastLoginOption';
 import { migrateLegacySecrets } from '@/lib/secretStorage';
 
 /** Keeps the visitor's browser-held secrets (their Anthropic key and the
@@ -17,10 +18,14 @@ import { migrateLegacySecrets } from '@/lib/secretStorage';
  *   browser.
  * - `null` (the session check itself failed, so the state is unknown):
  *   leaves everything alone, so a transient api error does not wipe the
- *   key and the chat connection. */
+ *   key and the chat connection.
+ *
+ * It also settles which log-in option this tab pressed last
+ * (`lib/lastLoginOption.ts`), which needs the same answer. */
 export function BrowserSecretsGuard({ signedIn }: { signedIn: boolean | null }) {
   useEffect(() => {
     if (signedIn === null) return;
+    settlePressedLoginOption(signedIn);
     if (signedIn) migrateLegacySecrets();
     else clearBrowserAccountData();
   }, [signedIn]);

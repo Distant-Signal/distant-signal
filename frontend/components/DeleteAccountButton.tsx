@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { List, Text, TextInput } from '@mantine/core';
 import { ConfirmActionButton } from './ConfirmActionButton';
 import { clearBrowserAccountData } from '@/lib/browserAccountData';
+import { forgetLastLoginOption } from '@/lib/lastLoginOption';
 
 /** The phrase the visitor types to confirm, and the exact value `DELETE
  * /public/account` requires in its `confirm` body field
@@ -30,6 +31,7 @@ export function DeleteAccountButton() {
   const search = params.toString();
   const returnTo = search ? `${pathname}?${search}` : pathname;
   // The api wants a recent login for this; `reauth=1` makes the login ask again.
+  // Never together with `with`: we don't know which option this account uses.
   const reauthHref = `/api/auth/login?reauth=1&return_to=${encodeURIComponent(returnTo)}`;
 
   return (
@@ -58,6 +60,7 @@ export function DeleteAccountButton() {
       onCancel={() => setTyped('')}
       onSuccess={(router) => {
         clearBrowserAccountData();
+        forgetLastLoginOption();
         router.push('/account/deleted');
         router.refresh();
       }}
