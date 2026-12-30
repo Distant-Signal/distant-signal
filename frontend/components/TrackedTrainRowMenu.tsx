@@ -43,12 +43,18 @@ export function TrackedTrainRowMenu({
   customName,
   defaultName,
   sharedGroupCount,
+  inJourney,
+  ownJourneys,
 }: {
   displayName: string;
   trackingId: string;
   customName: string | null;
   defaultName: string;
   sharedGroupCount: number;
+  /** See `DeleteTrainButton`. A row of its own can still be in a journey: one
+   * that the page's list is too short for. */
+  inJourney?: boolean | undefined;
+  ownJourneys?: readonly string[] | undefined;
 }) {
   const kebabRef = useRef<HTMLButtonElement>(null);
   const renameRef = useRef<RenameTrainButtonHandle>(null);
@@ -106,6 +112,8 @@ export function TrackedTrainRowMenu({
         ref={deleteRef}
         trackingId={trackingId}
         sharedGroupCount={sharedGroupCount}
+        inJourney={inJourney}
+        ownJourneys={ownJourneys}
         afterDelete="refresh"
         hideTrigger
       />

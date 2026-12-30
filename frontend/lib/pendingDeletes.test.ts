@@ -277,6 +277,18 @@ describe('pendingDeletes', () => {
       expect(getPendingDeletes().failures[0]?.key).toBe('train:7');
     });
 
+    it('lets a train that a bigger journey keeps be stopped again', async () => {
+      const kept: ScheduleDeleteInput = { ...journey(7), kind: 'train', keepsId: true };
+      const sent = answers();
+      scheduleDelete(kept);
+      flushPendingDeletes();
+      expect(getPendingDeletes().hidden.has('train:7')).toBe(true);
+      await sent[0]?.answer(204);
+      expect(getPendingDeletes().hidden.has('train:7')).toBe(false);
+      scheduleDelete(kept);
+      expect(getPendingDeletes().pending).toHaveLength(1);
+    });
+
     it("hides a train's own journeys with it, on the next page too, and brings them back", async () => {
       const sent = answers();
       scheduleDelete({ ...journey(7), kind: 'train', journeys: ['j_1'] });

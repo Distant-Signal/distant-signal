@@ -11,6 +11,23 @@ export interface JourneyTrainSplit {
   trainRefsByJourney: Map<string, string[]>;
 }
 
+/** A tracked train's own journeys (the one-leg ones that stopping tracking
+ * deletes, DS-124), and whether another journey keeps the train. The opaque
+ * ids run parallel to the numeric ones, which an api may serve as 0: compare
+ * references, never the numbers (DS-534). An api that doesn't say which are
+ * one-leg journeys leaves `ownJourneys` out, and any journey keeps the
+ * train. */
+export function journeysOfTrain(train: {
+  journeyIds?: number[] | undefined;
+  journeyPublicIds?: string[] | undefined;
+  singleLegJourneyIds?: number[] | undefined;
+  singleLegJourneyPublicIds?: string[] | undefined;
+}): { ownJourneys: string[] | undefined; inJourney: boolean } {
+  const ownJourneys = train.singleLegJourneyIds && refList(train.singleLegJourneyPublicIds, train.singleLegJourneyIds);
+  const inJourney = refList(train.journeyPublicIds, train.journeyIds ?? []).some((ref) => !ownJourneys?.includes(ref));
+  return { ownJourneys, inJourney };
+}
+
 /** The one rule for `/journeys`: a tracked train that belongs to ANY leg
  * of one of the caller's journeys is shown under that journey, never again
  * as a standalone tracked train.

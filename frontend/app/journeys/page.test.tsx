@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
 import { expectShrinkGuarded, expectNoUnguardedNowrapBadges } from '@/test/shrinkGuard';
 import JourneysPage from './page';
@@ -1542,12 +1542,18 @@ describe('JourneysPage', () => {
     });
 
     it('lists a train whose journey is not on the page as a standalone row, rather than hiding it', async () => {
-      vi.mocked(api.getMyTrackedTrains).mockResolvedValue([train({ id: 296, journeyIds: [12] })]);
+      vi.mocked(api.getMyTrackedTrains).mockResolvedValue([
+        train({ id: 296, journeyIds: [12], singleLegJourneyIds: [] }),
+      ]);
       vi.mocked(api.getMyJourneys).mockResolvedValue([journey()]);
 
       renderWithMantine(await JourneysPage());
 
       expect(screen.getByText(byVisibleText(/WAT to WOK/))).toBeInTheDocument();
+      // Its menu knows that the journey keeps it.
+      fireEvent.click(screen.getByRole('button', { name: /^More actions for/ }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Stop tracking', hidden: true }));
+      expect(await screen.findByText(/part of a journey, so it stays tracked there/)).toBeInTheDocument();
     });
 
     it('still lists tracked trains that belong to no journey', async () => {

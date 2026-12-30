@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(''),
 }));
 
-function renderMenu() {
+function renderMenu(props: Partial<Parameters<typeof TrackedTrainRowMenu>[0]> = {}) {
   renderWithMantine(
     <TrackedTrainRowMenu
       displayName="10:02 to Brighton"
@@ -19,6 +19,7 @@ function renderMenu() {
       customName={null}
       defaultName="10:02 to Brighton"
       sharedGroupCount={0}
+      {...props}
     />,
   );
   fireEvent.click(screen.getByRole('button', { name: 'More actions for 10:02 to Brighton' }));
@@ -39,6 +40,13 @@ describe('TrackedTrainRowMenu', () => {
     await menuItem('Stop tracking');
     const menu = screen.getByRole('menu', { hidden: true });
     expect(menu.querySelector('[role="presentation"]')).toBeNull();
+  });
+
+  it('says what stopping tracking does to the journeys the train is in', async () => {
+    renderMenu({ inJourney: true, ownJourneys: ['j_1'] });
+    fireEvent.click(await menuItem('Stop tracking'));
+    expect(await screen.findByText(/part of a journey, so it stays tracked there/)).toBeInTheDocument();
+    expect(screen.getByText('Its journey is deleted too.')).toBeInTheDocument();
   });
 
   it('puts its items in the tab order, which is what makes dropping the placeholder safe', async () => {

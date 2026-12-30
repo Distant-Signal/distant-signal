@@ -72,6 +72,8 @@ interface Delivery {
   journeys: readonly string[];
   /** Every key whose row goes with it: its own, and `journeys`'. */
   hides: readonly string[];
+  /** `ScheduleDeleteInput.keepsId`. */
+  keepsId: boolean;
   /** Sent again for an earlier page, which may be waiting for the answer. */
   forEarlierPage: boolean;
   onDeleted: ((alreadyGone: boolean) => void) | undefined;
@@ -79,7 +81,6 @@ interface Delivery {
 }
 
 interface Entry extends PendingDelete, Delivery {
-  keepsId: boolean;
   timer: ReturnType<typeof setTimeout> | null;
   remaining: number;
   startedAt: number;
@@ -274,6 +275,8 @@ async function attempt(item: Delivery, keepalive: boolean, storedAt: number | nu
       for (const hidden of item.hides) deleted.add(hidden);
       publish();
     }
+    // Still listed under its journey, and it can be tracked and stopped again.
+    if (item.keepsId) showAgain([key]);
     const kept = await stillThere(item.journeys);
     if (kept.length > 0) showAgain([key, ...kept.map((journey) => deleteKey('journey', journey))]);
     item.onDeleted?.(alreadyGone && kept.length === 0);
@@ -357,6 +360,8 @@ export function resendStoredDeletes(onChanged: () => void): void {
       id,
       journeys: journeys ?? [],
       hides: keysOf(kind, id, journeys),
+      // One that does is never stored.
+      keepsId: false,
       forEarlierPage: true,
       onDeleted: (alreadyGone: boolean) => {
         if (!alreadyGone) onChanged();

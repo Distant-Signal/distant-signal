@@ -1,4 +1,5 @@
-import { refList, trackingRef } from '@/lib/publicId';
+import { journeysOfTrain } from '@/lib/journeyTrains';
+import { trackingRef } from '@/lib/publicId';
 import { RenameTrainButton } from './RenameTrainButton';
 import { DeleteTrainButton } from './DeleteTrainButton';
 import { AddToGroupButton } from './AddToGroupButton';
@@ -74,15 +75,7 @@ export function TrackedTrainOwnerControls({
   };
   afterDelete?: 'redirect' | 'refresh' | undefined;
 }) {
-  // The opaque ids run parallel to the numeric ones, which an api may serve
-  // as 0: compare references, never the numbers (DS-534).
-  const journeyRefs = refList(train.journeyPublicIds, train.journeyIds ?? []);
-  const ownJourneyRefs =
-    train.singleLegJourneyIds === undefined
-      ? undefined
-      : refList(train.singleLegJourneyPublicIds, train.singleLegJourneyIds);
-  const keptBy =
-    ownJourneyRefs === undefined ? journeyRefs : journeyRefs.filter((ref) => !ownJourneyRefs.includes(ref));
+  const { ownJourneys, inJourney } = journeysOfTrain(train);
   const journeyPublicId = train.singleLegJourneyPublicIds?.[0] ?? train.journeyPublicIds?.[0];
   return (
     <>
@@ -101,8 +94,8 @@ export function TrackedTrainOwnerControls({
         trackingId={trackingRef(train)}
         sharedGroupCount={train.sharedGroupCount}
         afterDelete={afterDelete}
-        inJourney={keptBy.length > 0}
-        ownJourneys={ownJourneyRefs}
+        inJourney={inJourney}
+        ownJourneys={ownJourneys}
       />
     </>
   );

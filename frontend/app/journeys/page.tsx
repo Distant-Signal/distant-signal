@@ -32,7 +32,7 @@ import { TrackedRowStatusBadge } from '@/components/TrackedRowStatusBadge';
 import { formatDate, formatTime, londonDayKey } from '@/lib/dateFormat';
 import { publicTrainHref, trackedTrainDisplayName, trackedTrainHref, trackedTrainRouteLabel } from '@/lib/trackingName';
 import { mergeSharedTrains, type MergedSharedTrain } from '@/lib/sharedTrains';
-import { splitJourneyTrains } from '@/lib/journeyTrains';
+import { journeysOfTrain, splitJourneyTrains } from '@/lib/journeyTrains';
 import { memberLabel, MEMBER_PLACEHOLDER_INLINE } from '@/lib/memberLabel';
 import type { TrackedRowStatus } from '@/lib/trackedRowStatus';
 import { journeysPageSections, type JourneysPageEntry } from '@/lib/journeyHistory';
@@ -475,6 +475,7 @@ function TrackedTrainListRow({ train, status }: { train: TrackedTrainListItem; s
               customName={train.customName}
               defaultName={defaultName}
               sharedGroupCount={train.sharedGroupCount}
+              {...journeysOfTrain(train)}
             />
           }
         />
