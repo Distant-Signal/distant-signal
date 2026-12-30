@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { DataCredits, TRAIN_CREDITS } from '@/components/DataCredits';
 import { RegularJourneyForm } from '@/components/RegularJourneyForm';
 import { TextLink } from '@/components/TextLink';
-import { getSessionOrLoggedOut } from '@/lib/api';
+import { getPlannerOperators, getSessionOrLoggedOut } from '@/lib/api';
 import { REGULAR_JOURNEYS_HREF } from '@/lib/regularJourneys';
 
 export const metadata: Metadata = { title: 'New regular journey', robots: { index: false } };
@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: 'New regular journey', robots: { inde
  * different time on some days once it has that on
  * (`regularJourneyDayOverridesEnabled`). */
 export default async function NewRegularJourneyPage() {
-  const session = await getSessionOrLoggedOut();
+  const [session, operators] = await Promise.all([getSessionOrLoggedOut(), getPlannerOperators().catch(() => null)]);
   return (
     <PageColumn width="form">
       <TextLink href={REGULAR_JOURNEYS_HREF} underline="always">
@@ -28,6 +28,7 @@ export default async function NewRegularJourneyPage() {
       <RegularJourneyForm
         recurrenceEnabled={session.regularJourneyRecurrenceEnabled}
         dayOverridesEnabled={session.regularJourneyDayOverridesEnabled}
+        operatorCatalogue={operators}
       />
       <DataCredits credits={TRAIN_CREDITS} />
     </PageColumn>
