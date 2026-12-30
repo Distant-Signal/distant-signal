@@ -106,15 +106,48 @@ export async function gotoOk(page: Page, path: string) {
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeAttached();
 }
 
-/** Waits until React has hydrated `element`: it carries a `__reactProps$`
- * key once it is live. `page.goto` can resolve before that, and a key press
- * or focus on a control that is not live yet does nothing (a tooltip that
- * opens on focus never opens). */
+/** React's `Placement` and `Hydrating` flags: a fiber keeps one until the
+ * render that made it is on the page. `test/reactInternals.test.ts` checks
+ * that React still tests for them. */
+const NOT_ON_THE_PAGE_YET = 0b1_0000_0000_0010;
+
+/** Waits until React has hydrated `element`: its own handlers (`onClick`,
+ * `onChange`) answer from then on. A listener set up in an effect can start
+ * slightly later, so a test of one waits for what it does as well.
+ *
+ * `page.goto` can resolve before that: a key press or focus does nothing (a
+ * tooltip that opens on focus never opens), and a value filled in is lost.
+ *
+ * React marks the element (`__reactFiber$`) while it is still rendering, and
+ * a slow machine can spend a while there, so the mark alone is too early.
+ * This asks what React asks before it lets an event through
+ * (`getNearestMountedFiber`): whether the element, and what it is in, is past
+ * that render. It throws if React's fibers no longer look as they did. */
 export async function waitUntilHydrated(element: Locator) {
   await expect
-    .poll(() => element.evaluate((node) => Object.keys(node).some((key) => key.startsWith('__reactProps$'))), {
-      message: 'the control to be hydrated',
-    })
+    .poll(
+      () =>
+        element.evaluate((node, pending) => {
+          interface Fiber {
+            flags: number;
+            alternate: Fiber | null;
+            return: Fiber | null;
+          }
+          const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'));
+          if (key === undefined) return false;
+          let fiber: Fiber | null = (node as unknown as Record<string, Fiber>)[key] ?? null;
+          for (; fiber; fiber = fiber.return) {
+            if (typeof fiber.flags !== 'number' || !('alternate' in fiber) || !('return' in fiber)) {
+              throw new Error("React's fibers have changed: waitUntilHydrated needs updating");
+            }
+            if (fiber.alternate) break;
+            if (fiber.flags & pending) return false;
+          }
+          return true;
+        }, NOT_ON_THE_PAGE_YET),
+      // Longer than the usual 5 seconds, for a busy machine.
+      { message: 'the control to be hydrated', timeout: 15_000 },
+    )
     .toBe(true);
 }
 
