@@ -700,6 +700,14 @@ used, rather than as a literal in a component.
   are shown through the journey. Trains shared into a group are left to
   the Journeys page and the group's page: they are not the caller's own
   travel.
+- **Outside link** (under `TrainJourneyPanel`): one quiet link (`size="sm"`,
+  underlined, `external`) to the same train on another site, on both train
+  pages under the working timetable, never beside the page's own actions.
+  A second opinion when our data looks wrong, and what a train did when
+  claiming for a delay. It carries only the train's UID and service date.
+  There is none for a train with no UID, an Irish train, a Tube or tram trip,
+  a pruned train, or a night train whose service date we can't be sure of.
+  The owner chose it, so don't remove it in a tidy-up.
 - **Station accessibility** (`StationAccessibilitySection`): the section
   opens with its key facts as a definition list (`<dl class="keyFacts">`,
   term above value on a phone and beside it from `xs` up): step-free access

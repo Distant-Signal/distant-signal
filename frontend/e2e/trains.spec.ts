@@ -30,6 +30,17 @@ test.describe('/trains views', () => {
     await expect(page.getByRole('link', { name: 'Look up another train' })).toHaveAttribute('href', '/trains');
   });
 
+  test("a train's outside link is a 24px target on a phone, with only the train and its date", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/train/W62001/${DATE}`);
+    const link = page.getByRole('link', { name: /^View on .* \(opens in a new tab\)$/ });
+    await expect(link).toHaveAttribute('href', new RegExp(`:W62001/${DATE}/detailed$`));
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    const box = await link.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(24);
+    expect(box?.width).toBeGreaterThanOrEqual(24);
+  });
+
   test("a station's arrivals, terminating trains included, in the URL as board=arrivals", async ({ page }) => {
     await page.goto(`/trains?station=ZFB&date=${DATE}&board=arrivals`);
     const calling = page.getByRole('link', { name: /^10:28 from ZFA\b/ });

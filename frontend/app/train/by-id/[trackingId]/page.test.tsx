@@ -190,13 +190,21 @@ describe('TrackedTrainByIdPage success path', () => {
     expect(redirectMock).not.toHaveBeenCalled();
   });
 
-  it('has no link to an outside site besides the data credits once a trainUid is known', async () => {
+  it('links to the same train on the outside site once a trainUid is known', async () => {
     vi.mocked(api.getTrackedTrainById).mockResolvedValue(
       trackedTrainState({ resolutionStatus: 'schedule_matched', trainUid: 'W12345', serviceDate: '2026-08-31' }),
     );
-    const { container } = await renderPage();
-    const outside = container.querySelectorAll('a[target="_blank"], a[href^="http"]');
-    expect(Array.from(outside).filter((link) => !link.closest('[data-data-credits]'))).toEqual([]);
+    await renderPage();
+    expect(screen.getByRole('link', { name: /^View on/ })).toHaveAttribute(
+      'href',
+      'https://www.realtimetrains.co.uk/service/gb-nr:W12345/2026-08-31/detailed',
+    );
+  });
+
+  it('has no outside link while the train is not matched', async () => {
+    vi.mocked(api.getTrackedTrainById).mockResolvedValue(trackedTrainState());
+    await renderPage();
+    expect(screen.queryByRole('link', { name: /^View on/ })).not.toBeInTheDocument();
   });
 
   // Same LastUpdated caption + UK-time note as the sibling `/train/[uid]/[date]` page, for the local

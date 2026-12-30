@@ -401,11 +401,16 @@ describe('TrackedTrainByUidPage success path', () => {
     expect(screen.getByRole('button', { name: 'Track this train' })).toHaveAttribute('data-variant', 'light');
   });
 
-  it('has no link to an outside site besides the data credits', async () => {
+  it('has one link to an outside site besides the data credits, with only the train and its date', async () => {
     vi.mocked(api.getTrainByUidAndDateForViewer).mockResolvedValue(publicTrainState());
+    vi.mocked(api.getMyTrackedTrains).mockResolvedValue([trackedTrainListItem({ customName: 'Home' })]);
     const { container } = await renderPage();
     const outside = container.querySelectorAll('a[target="_blank"], a[href^="http"]');
-    expect(Array.from(outside).filter((link) => !link.closest('[data-data-credits]'))).toEqual([]);
+    const links = Array.from(outside).filter((link) => !link.closest('[data-data-credits]'));
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      'https://www.realtimetrains.co.uk/service/gb-nr:W12345/2026-08-31/detailed',
+    ]);
+    expect(links[0]).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   // A "when was this fetched"/"how often does it refresh" caption under the summary block, using the
@@ -985,6 +990,7 @@ describe('a pruned train served from a journey leg (DS-638)', () => {
     expect(screen.queryByText(/Last reported/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Track this/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /share/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^View on/ })).not.toBeInTheDocument();
   });
 
   it("puts the owner's buttons between the outcome and the stops", async () => {
