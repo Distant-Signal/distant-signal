@@ -5,7 +5,8 @@
  * A page that is being left sends its deletes with a `keepalive` fetch, which
  * the browser should finish after the page has gone. Chromium drops some of
  * them, so the journey was still there after "Journey deleted" (DS-1317).
- * Sending one twice is safe: the second gets a 404, which counts as done.
+ * Sending one twice is safe: the second gets a 404, which counts as done, or
+ * for a train that stays, names journeys that are gone (`deleteUrl`).
  *
  * Only a delete whose undo window is over is kept, so one that was undone
  * never is. An entry has what was deleted (kind and id, and the ids of a

@@ -116,6 +116,22 @@ describe('PendingDeleteToasts', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('says politely that a train is still tracked, until dismissed', async () => {
+    fetchMock.mockImplementation(async (_, init?: RequestInit) =>
+      init?.method === 'DELETE' ? new Response(null, { status: 204 }) : new Response('{}'),
+    );
+    renderWithMantine(<PendingDeleteToasts />);
+    act(() => scheduleDelete({ kind: 'train', id: '7', message: 'Stopped tracking this train' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DELETE_UNDO_WINDOW_MS);
+    });
+    const region = screen.getByRole('status', { name: 'Notifications' });
+    expect(region).toHaveTextContent(/^This train is still tracked, as one of your journeys uses it\.$/);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(region).toBeEmptyDOMElement();
+  });
+
   it('shows a failure as an alert that can be dismissed', async () => {
     fetchMock.mockResolvedValue(new Response('x', { status: 500 }));
     renderWithMantine(<PendingDeleteToasts />);

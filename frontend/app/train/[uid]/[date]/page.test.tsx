@@ -511,7 +511,9 @@ describe('TrackedTrainByUidPage tracking overlay', () => {
     vi.mocked(api.getMyTrackedTrains).mockResolvedValue([
       trackedTrainListItem({ id: 7, trainUid: 'W12345', serviceDate: '2026-08-31' }),
     ]);
-    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    const fetchMock = vi.fn(
+      async (_: string, init?: RequestInit) => new Response(null, { status: init?.method === 'DELETE' ? 204 : 404 }),
+    );
     vi.stubGlobal('fetch', fetchMock);
     await renderPage();
 
@@ -523,7 +525,10 @@ describe('TrackedTrainByUidPage tracking overlay', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     flushPendingDeletes();
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(`/api/Train/${testTrackingId(7)}`, { method: 'DELETE', keepalive: true });
+      expect(fetchMock).toHaveBeenCalledWith(`/api/Train/${testTrackingId(7)}?journeys=`, {
+        method: 'DELETE',
+        keepalive: true,
+      });
     });
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
     expect(pushMock).not.toHaveBeenCalled();

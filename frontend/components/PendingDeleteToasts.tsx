@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Affix, Button, CloseButton, Group, Paper, Stack, Text } from '@mantine/core';
 import {
   dismissFailure,
+  dismissNotice,
   flushPendingDeletes,
   getPendingDeletes,
   pauseDeletes,
@@ -22,9 +23,10 @@ const EMPTY = getPendingDeletes();
  * The wrapper is a polite live region that is always in the page, so a new
  * "Journey deleted" is announced without taking focus. Hovering or focusing
  * it holds the timers, so Undo is never raced. A failed delete is a
- * `role="alert"` that stays until dismissed. No motion. */
+ * `role="alert"` that stays until dismissed, and so does a note about one that
+ * went through, but politely. No motion. */
 export function PendingDeleteToasts() {
-  const { pending, failures } = useSyncExternalStore(subscribePendingDeletes, getPendingDeletes, () => EMPTY);
+  const { pending, failures, notices } = useSyncExternalStore(subscribePendingDeletes, getPendingDeletes, () => EMPTY);
   const router = useRouter();
 
   useEffect(() => {
@@ -72,6 +74,14 @@ export function PendingDeleteToasts() {
               >
                 Undo
               </Button>
+            </Group>
+          </Paper>
+        ))}
+        {notices.map((notice) => (
+          <Paper key={notice.key} withBorder shadow="md" p="sm" radius="md">
+            <Group gap="md" wrap="nowrap" justify="space-between" align="flex-start">
+              <Text size="sm">{notice.message}</Text>
+              <CloseButton aria-label="Dismiss" onClick={() => dismissNotice(notice.key)} />
             </Group>
           </Paper>
         ))}

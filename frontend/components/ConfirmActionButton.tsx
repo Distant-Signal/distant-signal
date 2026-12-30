@@ -77,7 +77,6 @@ export interface ConfirmActionButtonProps {
         message: string;
         /** See `ScheduleDeleteInput`. */
         journeys?: readonly string[] | undefined;
-        keepsId?: boolean | undefined;
         afterSchedule?: ((router: AppRouter) => void) | undefined;
       }
     | undefined;

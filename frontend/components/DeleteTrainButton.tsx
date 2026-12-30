@@ -106,7 +106,6 @@ export const DeleteTrainButton = forwardRef<
         id: trackingId,
         message: 'Stopped tracking this train',
         journeys: ownJourneys,
-        keepsId: inJourney,
         afterSchedule: (router) => {
           if (afterDelete === 'redirect') router.push('/journeys');
         },

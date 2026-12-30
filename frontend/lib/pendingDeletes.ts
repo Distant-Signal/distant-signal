@@ -11,8 +11,7 @@
  * `keepalive` or not. So a delete that is being sent is also kept in this tab
  * until it is answered (`lib/storedDeletes.ts`), and the next page sends it
  * again (`resendStoredDeletes`), hiding its row meanwhile. Where storage is
- * blocked, and for a train that keeps its id (`ScheduleDeleteInput.keepsId`),
- * a delete can still be lost that way.
+ * blocked, a delete can still be lost that way.
  *
  * Module state, not component state, so a pending delete survives the
  * in-app navigation that follows deleting from a detail page (the toast
@@ -44,6 +43,18 @@ export const DELETES: Record<DeleteKind, { url: (id: string) => string; failure:
   train: { url: (id) => `/api/Train/${id}`, failure: ['stop tracking', 'this train'] },
 };
 
+/** The most journeys one request may name (`DELETE /Train/{trackingId}`). */
+const MAX_NAMED_JOURNEYS = 20;
+
+/** Where a delete is sent. A train that a bigger journey uses keeps its id,
+ * and is tracked again under the same one, but with a new journey of its own.
+ * So the journeys are named: a request that is sent again can't stop the new
+ * tracking. */
+function deleteUrl({ kind, id, journeys }: Delivery): string {
+  const url = DELETES[kind].url(id);
+  return kind === 'train' ? `${url}?journeys=${journeys.slice(0, MAX_NAMED_JOURNEYS).join(',')}` : url;
+}
+
 export interface PendingDelete {
   key: string;
   kind: DeleteKind;
@@ -57,11 +68,18 @@ export interface DeleteFailure {
   message: string;
 }
 
+/** Something to say about a delete that went through. */
+export interface DeleteNotice {
+  key: string;
+  message: string;
+}
+
 export interface PendingDeleteSnapshot {
   pending: readonly PendingDelete[];
   /** Keys whose row stays hidden: pending, or deleted for good. */
   hidden: ReadonlySet<string>;
   failures: readonly DeleteFailure[];
+  notices: readonly DeleteNotice[];
 }
 
 interface Delivery {
@@ -72,11 +90,11 @@ interface Delivery {
   journeys: readonly string[];
   /** Every key whose row goes with it: its own, and `journeys`'. */
   hides: readonly string[];
-  /** `ScheduleDeleteInput.keepsId`. */
-  keepsId: boolean;
   /** Sent again for an earlier page, which may be waiting for the answer. */
   forEarlierPage: boolean;
-  onDeleted: ((alreadyGone: boolean) => void) | undefined;
+  /** `rowsOnly`: a page made since the delete was first sent is up to date
+   * once its rows are hidden or shown again, as they are by now. */
+  onDeleted: ((rowsOnly: boolean) => void) | undefined;
   onRestored: (() => void) | undefined;
 }
 
@@ -93,10 +111,6 @@ export interface ScheduleDeleteInput {
   /** The journeys that go with a train (its own one-leg ones). A tracked
    * train is usually listed as its journey, so their rows are hidden too. */
   journeys?: readonly string[] | undefined;
-  /** The train stays, as a bigger journey uses it, and tracking it again
-   * gives the same id. Sending this again from a later page could then stop
-   * the new tracking, so it is never kept for one. */
-  keepsId?: boolean | undefined;
   /** After the server accepted the delete. */
   onDeleted?: () => void;
   /** After Undo, or after a failed delete put the row back. */
@@ -106,6 +120,7 @@ export interface ScheduleDeleteInput {
 const entries = new Map<string, Entry>();
 const deleted = new Set<string>();
 let failures: DeleteFailure[] = [];
+let notices: DeleteNotice[] = [];
 /** Whose deletes these are; `null` while that isn't known. */
 let account: string | null = null;
 /** Sent again for the page before, so hidden by `hideDeletedRows` too. */
@@ -118,13 +133,14 @@ const inFlight = new Set<Promise<void>>();
 /** The delete controls on the page, by key ({@link offerDelete}). */
 const offered: string[] = [];
 const listeners = new Set<() => void>();
-let snapshot: PendingDeleteSnapshot = { pending: [], hidden: new Set(), failures: [] };
+let snapshot: PendingDeleteSnapshot = { pending: [], hidden: new Set(), failures: [], notices: [] };
 
 function publish() {
   snapshot = {
     pending: [...entries.values()].map(({ key, kind, id, message }) => ({ key, kind, id, message })),
     hidden: new Set([...[...entries.values()].flatMap(({ hides }) => hides), ...deleted]),
     failures,
+    notices,
   };
   for (const listener of listeners) listener();
 }
@@ -170,7 +186,6 @@ export function scheduleDelete(input: ScheduleDeleteInput): void {
   const entry: Entry = {
     key,
     journeys,
-    keepsId: input.keepsId ?? false,
     forEarlierPage: false,
     hides: keysOf(input.kind, input.id, journeys),
     kind: input.kind,
@@ -184,6 +199,7 @@ export function scheduleDelete(input: ScheduleDeleteInput): void {
   };
   entries.set(key, entry);
   failures = failures.filter((f) => f.key !== key);
+  notices = notices.filter((n) => n.key !== key);
   if (!paused) startTimer(entry);
   publish();
 }
@@ -234,18 +250,21 @@ export function dismissFailure(key: string): void {
   publish();
 }
 
+export function dismissNotice(key: string): void {
+  notices = notices.filter((n) => n.key !== key);
+  publish();
+}
+
 /** Sends a pending delete, its undo window over. */
 async function send(key: string, keepalive: boolean): Promise<void> {
   const entry = entries.get(key);
   if (!entry) return;
   clearTimer(entry);
   entries.delete(key);
-  const { kind, id, journeys, keepsId } = entry;
+  const { kind, id, journeys } = entry;
   const at = Date.now();
   const stored =
-    account !== null &&
-    !keepsId &&
-    storeDelete({ kind, id, account, at, ...(journeys.length > 0 && { journeys: [...journeys] }) });
+    account !== null && storeDelete({ kind, id, account, at, ...(journeys.length > 0 && { journeys: [...journeys] }) });
   await deliver(entry, keepalive, stored ? at : null);
 }
 
@@ -261,14 +280,14 @@ function deliver(item: Delivery, keepalive: boolean, storedAt: number | null): P
 
 /** A 404 counts as done: the row is already gone, whoever removed it. */
 async function attempt(item: Delivery, keepalive: boolean, storedAt: number | null, retry: boolean): Promise<void> {
-  const { key, kind, id } = item;
-  const { url, failure } = DELETES[kind];
+  const { key, kind } = item;
+  const { failure } = DELETES[kind];
   const turn = {};
   latest.set(key, turn);
   let message: string | null = null;
   let alreadyGone = false;
   try {
-    const response = await fetch(url(id), { method: 'DELETE', keepalive });
+    const response = await fetch(deleteUrl(item), { method: 'DELETE', keepalive });
     alreadyGone = response.status === 404;
     if (!response.ok && !alreadyGone) {
       message = await failureFromResponse(failure[0], failure[1], response);
@@ -292,10 +311,7 @@ async function attempt(item: Delivery, keepalive: boolean, storedAt: number | nu
       for (const hidden of item.hides) deleted.add(hidden);
       publish();
     }
-    // Still listed under its journey, and it can be tracked and stopped again.
-    if (item.keepsId) showAgain([key]);
-    const kept = await showKept(item);
-    item.onDeleted?.(alreadyGone && !kept);
+    await finish(item, alreadyGone);
     return;
   }
   failures = [...failures.filter((f) => f.key !== key), { key, message }];
@@ -312,43 +328,88 @@ function showAgain(keys: readonly string[]): void {
   publish();
 }
 
-/** How long the refresh and logging out wait to hear whether a train's own
- * journeys are gone, and how long before asking again. */
+/** How long the refresh and logging out wait to hear whether a train and its
+ * own journeys are gone, and how long before asking again. */
 const STILL_THERE_WAIT_MS = 2_000;
+
+/** How long one such question may take. */
+const STILL_THERE_LIMIT_MS = 5_000;
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Shows again those of a train's own journeys that the api kept when it
- * stopped tracking the train, and the train: one that was given another leg
- * since the page was made is no longer the train's own, and keeps the train
- * too. True if there was one. When it takes too long to tell, false for now,
- * and `onDeleted` runs once more if one turns up later. */
-async function showKept({ key, journeys, onDeleted }: Delivery): Promise<boolean> {
-  if (journeys.length === 0) return false;
-  const kept = Promise.all(
-    journeys.map(async (id) => {
-      const there = await stillThere(id);
-      if (there) showAgain([key, deleteKey('journey', id)]);
-      return there;
-    }),
-  ).then((all) => all.includes(true));
-  const inTime = await Promise.race([kept, wait(STILL_THERE_WAIT_MS)]);
-  if (inTime === undefined) void kept.then((late) => late && onDeleted?.(false));
-  return inTime ?? false;
+/** Runs `onDeleted` once it is known what is left ({@link showKept}). When
+ * that takes too long the page that sent the delete is refreshed meanwhile,
+ * and once more if something turns up. A later page waits for the answer, as
+ * it may not need a refresh. */
+async function finish(item: Delivery, alreadyGone: boolean): Promise<void> {
+  const { onDeleted, forEarlierPage } = item;
+  const rowsOnly = (left: Left) => (left === 'nothing' ? alreadyGone : left === 'train');
+  const asked = showKept(item, alreadyGone);
+  const inTime = await Promise.race([asked, wait(STILL_THERE_WAIT_MS)]);
+  if (inTime !== undefined) {
+    onDeleted?.(rowsOnly(inTime));
+    return;
+  }
+  if (!forEarlierPage) onDeleted?.(false);
+  void asked.then((late) => {
+    if (forEarlierPage || late !== 'nothing') onDeleted?.(rowsOnly(late));
+  });
 }
 
-/** Asks twice if it has to. With no answer then either it counts as there:
- * the refresh takes away one that is gone, but can't show one that is hidden. */
-async function stillThere(id: string, retry = true): Promise<boolean> {
-  const status = await fetch(DELETES.journey.url(id)).then(
-    (response) => response.status,
-    () => 0,
-  );
+/** What is left after stopping tracking a train: nothing, only the train, or
+ * a journey or something that couldn't be told. */
+type Left = 'nothing' | 'train' | 'more';
+
+/** Shows again what the api kept when it stopped tracking a train: the train,
+ * if a journey that wasn't named uses it (a bigger one, or one made since the
+ * page was), and any of its own journeys that was given another leg
+ * meanwhile. Says so for the train, as "Stopped tracking" was shown. */
+async function showKept({ key, kind, id, journeys }: Delivery, trainGone: boolean): Promise<Left> {
+  if (kind === 'journey') return 'nothing';
+  const askTrain = async () => {
+    const answer = trainGone ? 'gone' : await stillThere(DELETES.train.url(id));
+    if (answer === 'there') {
+      const message = 'This train is still tracked, as one of your journeys uses it.';
+      notices = [...notices.filter((n) => n.key !== key), { key, message }];
+    }
+    if (answer !== 'gone') showAgain([key]);
+    return answer;
+  };
+  const askJourney = async (journey: string) => {
+    const answer = await stillThere(DELETES.journey.url(journey));
+    if (answer !== 'gone') showAgain([deleteKey('journey', journey)]);
+    return answer;
+  };
+  const [train, ...own] = await Promise.all([askTrain(), ...journeys.map(askJourney)]);
+  if (train === 'unknown' || own.some((answer) => answer !== 'gone')) return 'more';
+  return train === 'there' ? 'train' : 'nothing';
+}
+
+/** Asks twice if it has to. What still isn't known then is shown again too:
+ * the refresh takes away one that is gone, but can't show one that is hidden.
+ * The api has nothing lighter to ask than the whole train or journey, but the
+ * usual answer, a 404, is quick. */
+async function stillThere(url: string, retry = true): Promise<'there' | 'gone' | 'unknown'> {
+  const status = await statusOf(url);
+  if (status === 200) return 'there';
   // A 401 is a visitor who has logged out.
-  if (status === 404 || status === 401) return false;
-  if (status === 200 || !retry) return true;
+  if (status === 404 || status === 401) return 'gone';
+  if (!retry) return 'unknown';
   await wait(STILL_THERE_WAIT_MS);
-  return stillThere(id, false);
+  return stillThere(url, false);
+}
+
+/** 0 when there is no answer in time. */
+async function statusOf(url: string): Promise<number> {
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), STILL_THERE_LIMIT_MS);
+  try {
+    return (await fetch(url, { signal: limit.signal })).status;
+  } catch {
+    return 0;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const isStored = (key: string) => storedDeletes().some((entry) => deleteKey(entry.kind, entry.id) === key);
@@ -371,13 +432,14 @@ export function setDeletesAccount(id: string | null | undefined): void {
 }
 
 /** Sends again what an earlier page in this tab sent and got no answer to,
- * and keeps its rows hidden. `onChanged` runs after each answer, but not after
- * a 404 on a new page: the page before did get it through, so this page is up
- * to date but for a row it hides. That is the usual case, and a refresh that
- * is still loading makes Firefox undo the visitor's next full navigation
- * (Next.js falls back to loading the current page when the refresh is cut
- * off). It does run after one when the page still offers the delete
- * ({@link offerDelete}), or is `kept`: the browser kept it from before. */
+ * and keeps its rows hidden. `onChanged` runs after each answer, but not on a
+ * new page after a 404, or when all that is left is a train that a journey
+ * keeps: the page is up to date but for its rows, which are seen to. That is
+ * the usual case, and a refresh that is still loading makes Firefox undo the
+ * visitor's next full navigation (Next.js falls back to loading the current
+ * page when the refresh is cut off). It does run then when the page still
+ * offers the delete ({@link offerDelete}), or is `kept`: the browser kept it
+ * from before. */
 export function resendStoredDeletes(onChanged: () => void, kept = false): void {
   const unanswered = account === null ? [] : keepStoredDeletesOf(account);
   const items = unanswered.map(({ kind, id, journeys, at }) => ({
@@ -388,12 +450,10 @@ export function resendStoredDeletes(onChanged: () => void, kept = false): void {
       id,
       journeys: journeys ?? [],
       hides: keysOf(kind, id, journeys),
-      // One that does is never stored.
-      keepsId: false,
       forEarlierPage: true,
-      onDeleted: (alreadyGone: boolean) => {
+      onDeleted: (rowsOnly: boolean) => {
         const outOfDate = kept || keysOf(kind, id, journeys).some((key) => offered.includes(key));
-        if (!alreadyGone || outOfDate) onChanged();
+        if (!rowsOnly || outOfDate) onChanged();
       },
       onRestored: onChanged,
     },
@@ -429,6 +489,7 @@ export function resetPendingDeletes(): void {
   entries.clear();
   deleted.clear();
   failures = [];
+  notices = [];
   paused = false;
   account = null;
   resent.clear();
