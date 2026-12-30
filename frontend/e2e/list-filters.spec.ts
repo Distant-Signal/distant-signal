@@ -489,7 +489,8 @@ test.describe('/trains', () => {
     await expect(page.getByTestId('list-filter-count')).toHaveText('1');
 
     await page.reload();
-    await expect(page.getByRole('combobox', { name: 'Station' })).toHaveValue(REAL_STATION_CRS);
+    // Its name and code: the bare code shows only until the name has loaded.
+    await expect(page.getByRole('combobox', { name: 'Station' })).toHaveValue(new RegExp(`\\(${REAL_STATION_CRS}\\)$`));
     await expect(page.getByTestId('list-filter-count')).toHaveText('1');
   });
 

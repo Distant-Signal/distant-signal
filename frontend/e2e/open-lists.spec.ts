@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { SESSION_COOKIE, sessionState, waitUntilHydrated } from './a11y-helpers';
 import { setTextSize } from './narrow';
 
@@ -29,6 +29,22 @@ const ESCAPE_DIALOGS = [
   { path: REGULAR_PATH, open: ['Pause until'], dialogName: 'Pause until a date?', label: 'Starts again on' },
   { path: REGULAR_PATH, open: ['Add a date'], dialogName: 'Add a date', label: 'Date' },
 ];
+
+/** The number moves to the journey's own address, a new page: a text size set
+ * or a button pressed before that is lost. */
+async function gotoJourney(page: Page) {
+  await page.goto(`/journeys/${JOURNEY_ID}`);
+  await page.waitForURL(/\/journeys\/j_/);
+}
+
+async function openAddALeg(page: Page) {
+  await gotoJourney(page);
+  const button = page.getByRole('button', { name: 'More actions for this journey' });
+  await waitUntilHydrated(button);
+  await button.click();
+  await page.getByRole('menuitem', { name: 'Add a leg', exact: true }).click();
+  return page.getByRole('dialog', { name: 'Add a leg to this journey' });
+}
 
 /** Scrolls `field` just above the top of what it scrolls in. */
 async function scrollAway(field: Locator) {
@@ -117,9 +133,7 @@ test.describe('open lists', () => {
   ] as const) {
     test(`with 200% text on ${screen}, the arrow keys reach the end of the journey menu`, async ({ page }) => {
       await page.setViewportSize(viewport);
-      await page.goto(`/journeys/${JOURNEY_ID}`);
-      // The number moves to the journey's own address, a new page with its own text size.
-      await page.waitForURL(/\/journeys\/j_/);
+      await gotoJourney(page);
       await setTextSize(page, 200);
       const button = page.getByRole('button', { name: 'More actions for this journey' });
       await waitUntilHydrated(button);
@@ -146,6 +160,7 @@ test.describe('open lists', () => {
       // "Track this journey again" shows its date once the routes have answered.
       await page.route(/\/api\/Journeys\/[^/]+\/repeat/, (route) => route.fulfill({ status: 500 }));
       await page.goto(path);
+      if (path !== REGULAR_PATH) await page.waitForURL(/\/journeys\/j_/);
       for (const name of open) {
         const control = page
           .getByRole('button', { name, exact: true })
@@ -176,12 +191,7 @@ test.describe('open lists', () => {
   }
 
   test('an empty station field takes no Escape of its own to close its dialog', async ({ page }) => {
-    await page.goto(`/journeys/${JOURNEY_ID}`);
-    const button = page.getByRole('button', { name: 'More actions for this journey' });
-    await waitUntilHydrated(button);
-    await button.click();
-    await page.getByRole('menuitem', { name: 'Add a leg', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Add a leg to this journey' });
+    const dialog = await openAddALeg(page);
     const field = dialog.getByRole('combobox', { name: 'From station', exact: true });
     await field.fill('');
     await field.click();
@@ -191,12 +201,7 @@ test.describe('open lists', () => {
   });
 
   test('an empty TfL stop field takes no Escape of its own to close its dialog', async ({ page }) => {
-    await page.goto(`/journeys/${JOURNEY_ID}`);
-    const button = page.getByRole('button', { name: 'More actions for this journey' });
-    await waitUntilHydrated(button);
-    await button.click();
-    await page.getByRole('menuitem', { name: 'Add a leg', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Add a leg to this journey' });
+    const dialog = await openAddALeg(page);
     await dialog.getByText('Tube, bus or walk', { exact: true }).click();
     const field = dialog.getByRole('combobox', { name: 'From (optional)', exact: true });
     await field.fill('');
@@ -224,12 +229,10 @@ test.describe('open lists', () => {
   ] as const) {
     test(`in a dialog, what ${name} opens doesn't hang outside once it scrolls away`, async ({ page }) => {
       await page.setViewportSize({ width: 844, height: 390 });
-      await page.goto(`/journeys/${JOURNEY_ID}`);
-      await page.getByRole('button', { name: 'More actions for this journey' }).click();
-      await page.getByRole('menuitem', { name: 'Add a leg', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: 'Add a leg to this journey' });
+      const dialog = await openAddALeg(page);
       const field = isCalendar
-        ? dialog.getByLabel(name, { exact: true })
+        ? // The real field, not the stand-in shown while its calendar loads.
+          dialog.locator('[data-dates-input]').and(dialog.getByLabel(name, { exact: true }))
         : dialog.getByRole('combobox', { name, exact: true });
       await field.click();
       if (!isCalendar) await field.fill('lon');
