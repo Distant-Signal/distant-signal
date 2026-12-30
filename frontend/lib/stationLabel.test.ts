@@ -3,7 +3,7 @@ import {
   stationLabel,
   routeLabel,
   codeStationLabel,
-  codeRouteLabel,
+  planStationLabel,
   isGroupCode,
   normalizeLocationCode,
   parseGroupCode,
@@ -80,33 +80,23 @@ describe('codeStationLabel', () => {
   });
 });
 
-describe('codeRouteLabel', () => {
-  it('renders both ends with names when both resolved', () => {
-    expect(codeRouteLabel('EUS', 'London Euston', 'MKC', 'Milton Keynes Central')).toBe(
-      'EUS · London Euston to MKC · Milton Keynes Central',
-    );
+describe('planStationLabel', () => {
+  it('is the code, then the name', () => {
+    expect(planStationLabel('EUS', 'London Euston')).toBe('EUS · London Euston');
   });
 
-  it('shows codes until their names are looked up', () => {
-    expect(codeRouteLabel('EUS', undefined, 'MKC', undefined)).toBe('EUS to MKC');
+  it('is the code until its name is looked up', () => {
+    expect(planStationLabel('EUS', undefined)).toBe('EUS');
   });
 
-  it("keeps the other end's name when a station has none", () => {
-    expect(codeRouteLabel('EUS', null, 'MKC', 'Milton Keynes Central')).toBe(
-      'EUS · Unnamed station to MKC · Milton Keynes Central',
-    );
-    expect(codeRouteLabel('EUS', 'London Euston', 'MKC', null)).toBe('EUS · London Euston to MKC · Unnamed station');
-  });
-
-  it('says "Unnamed station" for a leg end with no code', () => {
-    expect(codeRouteLabel(null, null, 'MKC', 'Milton Keynes Central')).toBe(
-      'Unnamed station to MKC · Milton Keynes Central',
-    );
-    expect(codeRouteLabel('EUS', 'London Euston', null, undefined)).toBe('EUS · London Euston to Unnamed station');
+  it('says when a station has no name, or no code either', () => {
+    expect(planStationLabel('EUS', null)).toBe('EUS · Unnamed station');
+    expect(planStationLabel(null, null)).toBe('Unnamed station');
+    expect(planStationLabel(null, undefined)).toBe('Unnamed station');
   });
 
   it("does not show an unnamed bus stop's code", () => {
-    expect(codeRouteLabel('tiploc:KESWBUS', null, 'PNR', 'Penrith')).toBe('Unnamed stop to PNR · Penrith');
+    expect(planStationLabel('tiploc:KESWBUS', null)).toBe('Unnamed stop');
   });
 });
 

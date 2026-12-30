@@ -22,9 +22,8 @@ import { saveRefusal } from '@/lib/tripPlanSave';
 import type { TripPlanItinerary } from '@/lib/types';
 import { ClickableCard, selectableCardRadioProps, StaticCard } from './ClickableCard';
 import { DelayBadge } from './DelayBadge';
-import type { ItineraryLegsProps } from './ItineraryOption';
 import { LegPlatform } from './LegPlatform';
-import { groupStationLabel, ReasonNote, RouteLegs, ViaPasses } from './RouteLegs';
+import { groupStationLabel, ReasonNote, RouteLegs, ViaPasses, type RouteProps } from './RouteLegs';
 import { StateBadge } from './StateBadge';
 import { ServiceModeBadge } from './ServiceModeBadge';
 import { StatusBadge } from './StatusBadge';
@@ -98,7 +97,7 @@ export function DepartureOption({
   refusal: givenRefusal,
   waypointStops = [],
   ...legs
-}: ItineraryLegsProps & {
+}: RouteProps & {
   selected: boolean;
   onSelect: () => void;
   /** The journey's own departure, as the list has it. */

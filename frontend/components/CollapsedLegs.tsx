@@ -6,8 +6,8 @@ import { Box, Button, Stack, Text } from '@mantine/core';
 /** A run of walks and transfers folded into one slim row (DS-590): the
  * journey reads as a sequence of trains, and the walk between two of them
  * is one line, "Walk to Victoria, 6 min", that opens to show each leg.
- * Used on the journey page and in the planner's option cards, with the
- * label each builds from its own legs (`lib/legCollapse.ts`).
+ * Used on the journey page, with a label built from the legs
+ * (`lib/legCollapse.ts`).
  *
  * The row is a real button with `aria-expanded` and `aria-controls`,
  * closed by default. The legs stay in the page while closed, hidden, so

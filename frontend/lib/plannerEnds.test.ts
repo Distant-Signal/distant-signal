@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { searchPlannerEnds } from './plannerEnds';
-import { codeRouteLabel, codeStationLabel, isTflStopCode, tflStopPlaceName } from './stationLabel';
+import { codeStationLabel, isTflStopCode, tflStopPlaceName } from './stationLabel';
 import { isTransitStopCode } from './transitStops';
 
 function json(body: unknown, status = 200): Response {
@@ -68,7 +68,6 @@ describe('TfL stop codes', () => {
     expect(tflStopPlaceName(UXBRIDGE)).toBe('Uxbridge (Tube)');
     expect(tflStopPlaceName({ name: 'Bank', modes: ['tube', 'dlr'] })).toBe('Bank (Tube, DLR)');
     expect(codeStationLabel('940GZZLUUXB', 'Uxbridge (Tube)')).toBe('Uxbridge (Tube)');
-    expect(codeRouteLabel('940GZZLUUXB', 'Uxbridge (Tube)', 'HOH', undefined)).toBe('Uxbridge (Tube) to HOH');
   });
 });
 
@@ -133,8 +132,5 @@ describe('tram station codes', () => {
     expect(isTransitStopCode('9400ZZMAPIC')).toBe(true);
     for (const code of ['MAN', '940GZZCRWMB', 'tiploc:X', '9400', null]) expect(isTransitStopCode(code)).toBe(false);
     expect(codeStationLabel('9400ZZMAPIC', 'Piccadilly (Metrolink)')).toBe('Piccadilly (Metrolink)');
-    expect(codeRouteLabel('9400ZZMAPIC', 'Piccadilly (Metrolink)', 'MCV', undefined)).toBe(
-      'Piccadilly (Metrolink) to MCV',
-    );
   });
 });

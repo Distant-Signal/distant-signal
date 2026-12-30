@@ -6,7 +6,7 @@ import { renderWithMantine } from '@/test/render';
 import { JourneyTimeline, isGenuineCallingPoint, journeyStopLabel } from './JourneyTimeline';
 import { WorkingTimetable, locationLabel } from './WorkingTimetable';
 import { isRoadOrWaterStop, isWorkingOnlyCall } from '@/lib/stopTimes';
-import { codeRouteLabel, codeStationLabel, isTiplocCode, normalizeLocationCode } from '@/lib/stationLabel';
+import { codeStationLabel, isTiplocCode, normalizeLocationCode } from '@/lib/stationLabel';
 import { suggestionOptionLabel } from '@/lib/suggestionAutocomplete';
 import { getStationNames, searchPlannerLocations } from '@/lib/suggestions';
 import { buildTripPlanQuery } from '@/lib/tripPlan';
@@ -139,9 +139,6 @@ describe('planner locations', () => {
     );
     expect(suggestionOptionLabel({ code: 'EDB', name: 'Edinburgh' })).toBe('EDB · Edinburgh');
     expect(codeStationLabel('tiploc:SANWBUS', 'St Andrews (bus)')).toBe('St Andrews (bus)');
-    expect(codeRouteLabel('tiploc:SANWBUS', 'St Andrews (bus)', 'EDB', 'Edinburgh')).toBe(
-      'St Andrews (bus) to EDB · Edinburgh',
-    );
   });
 
   it('normalise tiploc: codes the way the API does', () => {

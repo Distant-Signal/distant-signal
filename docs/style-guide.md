@@ -354,9 +354,8 @@ used, rather than as a literal in a component.
   right-hand column, sm, dimmed, tabular figures, always "0.4 km" (km to
   one decimal place). The link is named "Woking (WOK), 0.4 km away".
 - **Route text**: a route reads "KGX to YRK" on screen and to a screen
-  reader alike. `lib/stationLabel.ts` (`routeLabel`, `codeRouteLabel`)
-  joins the ends with "to", so its strings go straight into JSX, titles,
-  `aria-label`s and `Select` options. Never "→" in copy.
+  reader alike. `lib/stationLabel.ts` (`routeLabel`) joins the ends with
+  "to", so its strings go straight into JSX, titles, `aria-label`s and `Select` options. Never "→" in copy.
 - **Journey names**: one rule, `lib/journeyName.ts`, wherever a journey
   is listed, headed or previewed (the Journeys list, the journey page, group
   rows, regular journeys, share-link previews, Connected apps). The name
@@ -967,6 +966,13 @@ control inside is nested in it), `onClick` or `role="button"` on a `Card`,
 
 ## Planner results
 
+**A route from the planner is always drawn with `DepartureOption`**, with its legs
+in `RouteLegs`: with "Fastest", "Compare options" and stops to call at, and for a
+regular journey's usual train. What differs is a prop, never a second card, and
+`plannerRouteCards.test.tsx` fails when a view shows less than the others. The one
+exception, until the api sends it the planner's own legs, is the "Other ways" sheet
+after a missed or cancelled train (`AlternativesSheet`).
+
 `/plan` with "Fastest", from one place to another, lists the next three
 departures (`lib/planSearch.ts` asks for them) in departure order, a slower
 direct train among them even when a faster one overtakes it. It asks for the
@@ -975,8 +981,7 @@ when that is busy, switched off or refused, and always with a cap on changes or
 "Prefer these" operators: a route over the cap is shown and says so, where the
 departures search would leave it out. The person isn't told: both say
 where the next page starts and mean the same by it, so one list can hold pages
-of both (`lib/tripPlanPaging.ts`). Each is a `DepartureOption`, a selectable
-`ClickableCard`:
+of both (`lib/tripPlanPaging.ts`). The card is a selectable `ClickableCard`:
 
 - **Closed, it compares.** "09:17 to 10:59" (600), "1 h 42 min", then badges:
   "Direct" (green) or "1 change" (gray), the worst thing live data says
@@ -992,7 +997,7 @@ of both (`lib/tripPlanPaging.ts`). Each is a `DepartureOption`, a selectable
   Marylebone" at the end. Between a station and a tram stop of the same name it
   is "(walk)" alone. The line and minutes are in the legs. The badge
   counts every change from one vehicle to another, a Tube or DLR ride's
-  included, but no walk (`changesBadge`, which Compare options uses too). It is
+  included, but no walk (`changesBadge`). It is
   green only for a trip on one vehicle, says "Direct" when that is the only
   leg, and its tooltip lists the vehicles when they
   aren't all trains ("1 train, 1 Tube train"). Regular journeys, the other ways
@@ -1001,16 +1006,19 @@ of both (`lib/tripPlanPaging.ts`). Each is a `DepartureOption`, a selectable
   links, so it and its messages say "train changes". The times are
   the timetable's and the badge says the delay, as on a leg. From `sm` up
   the times, durations and badges are columns, so they line up down the list.
-  Compare options writes its durations the same way (`durationLabel`).
+- **Warnings are on the closed card**: "More train changes than usually
+  recommended", and why a route can't be chosen. So is where it stopped for a
+  group to call at, "Stops at London Kings Cross (one of the London Terminals)",
+  as that can decide between two routes.
 - **One train from end to end has no "Details"**: its card says it all. Its
   platform (`LegPlatform`, a `PlatformBadge`) follows its operator, and under
   that, dimmed, are "Expected departure 07:31, 2 min late" and "Expected arrival
   08:38, 9 min late", the reason and any "Pass through" station. The badge has
   only the worst delay, so when the train leaves is always said beside it, on time
-  too. Those describe the radio (`aria-describedby`) and
+  too. Above them, in red, is "Live data says this route may no longer work" when
+  it says so, which other routes have at the top of their "Details". Those describe the radio (`aria-describedby`) and
   stay out of its name. A lone Tube, tram or walk keeps its "Details".
-- **"Details" opens the legs** (`RouteLegs`, an ordered list; Compare options
-  keeps `ItineraryLegs`). Each ride has its two ends with their platforms, and
+- **"Details" opens the legs** (`RouteLegs`, an ordered list). Each ride has its two ends with their platforms, and
   between them its length and operator ("42 min, Northern"), or a tram's line
   and where it goes. Between rides is how long there is to change. A time after
   midnight has the board's "+1". A card starts open when it is the only one, and
@@ -1104,12 +1112,13 @@ lost answer or a 503 keeps it, so nothing is saved twice; once there is an
 answer, or anything in the form or the journey it saves is changed, the next
 save has a new one.
 
-With no time there is one route, in the same card, as there is before 03:00 from
-the older search. Compare options, and a trip with stops to call
-at, use `ItineraryOption`, which shows its legs from the start.
+With no time there is one route, as there is before 03:00 from the older search.
+A trip with stops to call at lists the cards of each part under its own heading.
+Choosing one part chooses its whole trip, but opens only the card pressed.
 
 **Compare options** lists up to five (`count=5`). The ways that differ come
-first, in the api's order, each with what it is as a badge (`optionLabelText`):
+first, in the api's order, each with what it is as a badge above its times
+(`optionLabelText`):
 what it is best at is `action` ("Fastest", "Fewest train changes"), how it
 differs is `neutral` ("Via Crewe", "With London Northwestern Railway", "More
 time to change"). A train company is named, never its code, and is "Another
@@ -1160,7 +1169,7 @@ regular journey"."
   picked; "Finding trains" while it searches) asks `/Trips/plan` for
   `TRAIN_CHOICES_COUNT` (5) trains with `direct=all`, so a stopping train
   that a faster one overtakes is offered too. The trains are
-  `ItineraryOption`s, as on Plan a journey, in departure order under
+  `DepartureOption`s, as on Plan a journey, in departure order under
   "Trains on 21 Dec 2026. Pick the one you usually take." An xs default
   "Earlier trains" button sits above them and "Later trains" below: they
   search again arriving a minute before the first train shown, or leaving

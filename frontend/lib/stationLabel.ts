@@ -168,14 +168,3 @@ export function planStationLabel(code: string | null, name: string | null | unde
   if (name !== null) return codeStationLabel(code, name);
   return isTiplocCode(code) ? UNNAMED_STOP_LABEL : `${code} · ${UNNAMED_STATION_LABEL}`;
 }
-
-/** Code-first two-sided join of two stations in a plan. Each end is
- * [`planStationLabel`]'s own: one without a name doesn't take the other's. */
-export function codeRouteLabel(
-  originCrs: string | null,
-  originName: string | null | undefined,
-  destinationCrs: string | null,
-  destinationName: string | null | undefined,
-): string {
-  return `${planStationLabel(originCrs, originName)} to ${planStationLabel(destinationCrs, destinationName)}`;
-}

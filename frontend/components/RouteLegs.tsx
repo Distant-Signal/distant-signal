@@ -22,13 +22,19 @@ import {
   withStationWalks,
 } from '@/lib/displayLabels';
 import { labelPlaceEnds, RAIL_PLACE, stopPlaceKind, type PlaceEnd } from '@/lib/placeKinds';
-import { isPlatformChange, stationInSentence } from '@/lib/planStationNames';
+import { isPlatformChange, stationInSentence, type PlanStationNames } from '@/lib/planStationNames';
 import { CANCELLED_LABEL, dayOffsetMarker } from '@/lib/serviceStatus';
 import { isTiplocCode, planStationLabel, platformWalkLabel, type PlatformWalkPlace } from '@/lib/stationLabel';
 import { SCHEDULED_CAPTION } from '@/lib/transitStops';
 import { accessLegStopCount, satisfiedStationLabel, viaSatisfiedLabel } from '@/lib/tripPlan';
-import type { TripPlanTransitLeg } from '@/lib/types';
-import type { ItineraryLegsProps } from './ItineraryOption';
+import type { StationGroup } from '@/lib/stationGroups';
+import type {
+  TripPlanItinerary,
+  TripPlanResponse,
+  TripPlanTransitLeg,
+  TripPlanViaSatisfied,
+  TripPlanWaypointSatisfied,
+} from '@/lib/types';
 import { LateDepartureNote, plannerLateDepartureTimes } from './LateDepartureNote';
 import { LegPlatform } from './LegPlatform';
 import { ServiceModeBadge } from './ServiceModeBadge';
@@ -37,13 +43,36 @@ import { StatusBadge } from './StatusBadge';
 import { TransitLineSwatch } from './TransitLineSwatch';
 import classes from './RouteLegs.module.css';
 
-type ViaPassesProps = Pick<ItineraryLegsProps, 'stationNames' | 'viaPasses' | 'groups'>;
+/** What a route's card (`DepartureOption`) and its legs are drawn from. */
+export interface RouteProps {
+  itinerary: TripPlanItinerary;
+  /** Station names, by code. */
+  stationNames?: PlanStationNames | undefined;
+  /** This itinerary's share of its journey's `viaSatisfiedBy`: the
+   * "Pass through" stations its own legs passed, each shown under the leg
+   * that passed it. */
+  viaPasses?: TripPlanViaSatisfied[] | undefined;
+  /** This itinerary's share of its journey's `waypointSatisfiedBy`
+   * (2026-10-07, only when a "Call at" stop is a group): where it stopped
+   * for each, shown on the closed card. */
+  waypointStops?: TripPlanWaypointSatisfied[] | undefined;
+  /** The station groups, to name a group a via or stop satisfied. */
+  groups?: StationGroup[] | undefined;
+  /** The TfL stop ends of the plan and their candidates (`TripPlanResponse`'s
+   * `access`), for how many stops an access ride rides. */
+  stopAccess?: TripPlanResponse['access'];
+  /** Names a train, bus or ferry leg's operator (`leg.operator`, an ATOC
+   * code) under it (2026-10-31); without it, no operator is shown. */
+  operatorName?: ((code: string) => string) | undefined;
+}
+
+type ViaPassesProps = Pick<RouteProps, 'stationNames' | 'viaPasses' | 'groups'>;
 
 /** The station that a "Pass through" or "Call at" was met at, and the group it
  * is one of. */
 export function groupStationLabel(
   hit: { crs: string; matchedCrs?: string | null },
-  { stationNames, groups = [] }: Pick<ItineraryLegsProps, 'stationNames' | 'groups'>,
+  { stationNames, groups = [] }: Pick<RouteProps, 'stationNames' | 'groups'>,
 ): string {
   return satisfiedStationLabel(
     hit,
@@ -148,7 +177,7 @@ export function RouteLegs({
   stopAccess,
   operatorName,
   extraChangeMinutes,
-}: Omit<ItineraryLegsProps, 'waypointStops'> & {
+}: Omit<RouteProps, 'waypointStops'> & {
   /** `appliedExtraChangeMinutes` from the answer. */
   extraChangeMinutes?: number | undefined;
 }) {
@@ -328,7 +357,7 @@ function Move({
 }: {
   leg: TransferLeg;
   nameOf: (code: string) => string;
-  stopAccess: ItineraryLegsProps['stopAccess'];
+  stopAccess: RouteProps['stopAccess'];
   withMinutes: boolean;
   withOrigin: boolean;
   /** Where it is in the route. In a change, the time to change leads. */

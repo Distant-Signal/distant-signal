@@ -42,7 +42,7 @@ export function ClickableCard({
   /** Stretch to the grid cell's height, so cards in one row line up
    * (`StatusCard`, `StatusTile`). */
   fill?: boolean;
-  /** A selectable card's state (`ItineraryOption`): draws the selected
+  /** A selectable card's state (`DepartureOption`): draws the selected
    * border. Leave unset on a card that navigates. */
   selected?: boolean | undefined;
   className?: string | undefined;
