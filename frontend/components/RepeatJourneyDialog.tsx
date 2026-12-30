@@ -13,7 +13,9 @@ import { PICKER_DATE_FORMAT } from '@/lib/dateFormat';
 import { describeFailure, failureFromResponse } from '@/lib/failure';
 import {
   laterOptionsText,
+  noServiceText,
   pendingText,
+  planWithoutLimitHref,
   repeatActionName,
   repeatPath,
   repeatReasonText,
@@ -289,14 +291,14 @@ export function RepeatJourneyDialog({
       case 'pending':
         return pendingText(loadedPlan.missing, hasTrain);
       case 'no_service':
-        return "There's no way to make this journey that day. Try another date or time.";
+        return noServiceText(loadedPlan);
       case 'unsupported':
         return unsupportedText(loadedPlan.unsupported);
       default:
         return null;
     }
   })();
-  const optionsText = loadedPlan && (laterText ?? repeatReasonText(loadedPlan.reason));
+  const optionsText = loadedPlan && (laterText ?? repeatReasonText(loadedPlan));
 
   function showNotice(notice: SavedNotice) {
     setSavedNotice(notice);
@@ -397,6 +399,15 @@ export function RepeatJourneyDialog({
             Track a train instead
           </TextLink>
         )}
+        {mode === 'repeat' &&
+          loadedPlan?.status === 'no_service' &&
+          loadedPlan.changeLimit != null &&
+          loadedPlan.search &&
+          options.length === 0 && (
+            <TextLink href={planWithoutLimitHref(loadedPlan, loadedPlan.search)} underline="always">
+              Plan this route with more changes
+            </TextLink>
+          )}
         {changed && (
           <Alert color="yellow" {...focusFirst}>
             This journey has changed since we found these {ways}. Find {ways} again before you move it.

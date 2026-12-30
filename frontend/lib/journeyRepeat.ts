@@ -1,7 +1,11 @@
+import { nowInLondon } from './londonWallClock';
+import { queryOptionsFromPlan } from './regularJourneys';
 import { transitNetworkName } from './transitStops';
+import { planPageSearch } from './tripPlanUrl';
 import type {
   JourneyDetail,
   JourneyRepeat,
+  JourneyRepeatSearch,
   JourneyRepeatUnsupported,
   MissingTimetable,
   MissingTimetableReason,
@@ -68,36 +72,103 @@ export function repeatPath(
   return `/api/Journeys/${journeyId}/repeat${query ? `?${query}` : ''}`;
 }
 
-/** Why the planned train was picked, for the line under it. */
-export function repeatReasonText(reason: JourneyRepeat['reason']): string | null {
+/** Why the planned train was picked, for the line under it. With a
+ * `changeLimit`, a quicker way has more changes than its regular journey
+ * allows. */
+export function repeatReasonText({
+  reason,
+  changeLimit,
+}: Pick<JourneyRepeat, 'reason' | 'changeLimit'>): string | null {
   switch (reason) {
     case 'usual':
       return 'The same trains as before.';
     case 'same_operator':
       return 'The same operator, close to your time.';
     case 'best':
-      return 'The quickest way from your time.';
+      if (changeLimit == null) return 'The quickest way from your time.';
+      return `The quickest way from your time ${withinLimit(changeLimit)}.`;
     default:
       return null;
   }
+}
+
+/** A number of changes as the most a search allows: "with at most 1 train
+ * change". */
+function withinLimit(changeLimit: number): string {
+  if (changeLimit === 0) return 'with no train changes';
+  return `with at most ${changeLimit} train ${changeLimit === 1 ? 'change' : 'changes'}`;
+}
+
+/** The date and time to catch trains from: the ones asked for, or now
+ * once they have `passed`. */
+function catchableFrom({ date, time }: Pick<JourneyRepeat, 'date' | 'time'>) {
+  const now = nowInLondon();
+  const [today, clock] = [now.format('YYYY-MM-DD'), now.format('HH:mm')];
+  const passed = `${date} ${time}` < `${today} ${clock}`;
+  return passed ? { passed, date: today, time: clock } : { passed, date, time };
+}
+
+/** Plan a journey with what "Track this journey again" searched, from the same
+ * time (or now, if later) but with no limit on changes: the booked route's ends
+ * and, for its owner, the regular journey's vias, avoided stations and
+ * operators. */
+export function planWithoutLimitHref(asked: Pick<JourneyRepeat, 'date' | 'time'>, search: JourneyRepeatSearch): string {
+  const { date, time } = catchableFrom(asked);
+  const query = planPageSearch({
+    waypointCrs: [],
+    ...queryOptionsFromPlan(search.planOptions),
+    maxChanges: undefined,
+    originCrs: search.origin,
+    destinationCrs: search.destination,
+    date,
+    departAfter: time,
+    results: 'fastest',
+  });
+  return `/plan?${query}`;
+}
+
+/** A day with nothing to offer that has a timetable: no way there, or only
+ * ones with more changes than we look for (`changeLimit`: the regular
+ * journey's, or this journey's own when it has more). The search went on to the
+ * end of the day, so a later time won't help, nor an earlier one that has
+ * passed. */
+export function noServiceText(plan: Pick<JourneyRepeat, 'changeLimit' | 'date' | 'time'>): string {
+  const { changeLimit } = plan;
+  if (changeLimit == null) return "There's no way to make this journey that day. Try another date or time.";
+  const needs =
+    changeLimit === 0
+      ? 'needs a train change, and we only look for ones without on this journey'
+      : `needs more than ${changeLimit} train ${changeLimit === 1 ? 'change' : 'changes'}, the most we look for on this journey`;
+  return catchableFrom(plan).passed
+    ? `Every route you can still catch ${needs}. Try another date.`
+    : `Every route found for this time ${needs}. Try an earlier time or another date.`;
 }
 
 /** What to say over the ways there of a plan with no `choice`, `null` when it
  * has none to show. With a Tube, DLR or tram ride, `no_service` means that
  * nothing leaves soon enough after the time asked for (the rest is after the
  * night, or over 20 hours later), and `pending` that a ride has no timetable
- * for the day; the api then still lists the ways that leave later. */
+ * for the day; the api then still lists the ways that leave later. With a
+ * `changeLimit`, sooner ones may have too many changes. */
 export function laterOptionsText(
-  plan: Pick<JourneyRepeat, 'status' | 'time' | 'alternatives'> & { missing?: JourneyRepeat['missing'] | undefined },
+  plan: Pick<JourneyRepeat, 'status' | 'time' | 'alternatives' | 'changeLimit'> & {
+    missing?: JourneyRepeat['missing'] | undefined;
+  },
   hasTrain: boolean,
 ): string | null {
   if (plan.alternatives.length === 0) return null;
   const later = plan.alternatives.length === 1 ? 'This leaves later.' : 'These leave later.';
+  const suitable =
+    plan.changeLimit == null
+      ? 'suitable'
+      : plan.changeLimit === 0
+        ? 'without a train change'
+        : withinLimit(plan.changeLimit);
   switch (plan.status) {
     case 'no_service':
-      return `Nothing suitable leaves soon enough after ${plan.time}. ${later}`;
+      return `Nothing ${suitable} leaves soon enough after ${plan.time}. ${later}`;
     case 'pending':
-      return `${missingTimetablesText(plan.missing ?? [], hasTrain)} We found nothing suitable that leaves soon enough after ${plan.time}. ${later}`;
+      return `${missingTimetablesText(plan.missing ?? [], hasTrain)} We found nothing ${suitable} that leaves soon enough after ${plan.time}. ${later}`;
     default:
       return null;
   }

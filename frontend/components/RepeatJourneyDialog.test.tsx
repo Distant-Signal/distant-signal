@@ -64,6 +64,7 @@ function repeat(overrides: Partial<JourneyRepeat> = {}): JourneyRepeat {
     alternatives: [option('W00002', '07:20', '07:50')],
     via: [],
     missing: [],
+    changeLimit: null,
     ...overrides,
   };
 }
@@ -348,6 +349,11 @@ describe('RepeatJourneyDialog', () => {
         "There's no way to make this journey that day. Try another date or time.",
       ],
       [
+        'only ways with more changes than allowed',
+        { status: 'no_service', choice: null, alternatives: [], changeLimit: 1 },
+        'Every route found for this time needs more than 1 train change, the most we look for on this journey. Try an earlier time or another date.',
+      ],
+      [
         'no timetable',
         { status: 'pending', choice: null, alternatives: [], missing: [] },
         "We don't have all of that day's timetable. Try another date.",
@@ -393,6 +399,29 @@ describe('RepeatJourneyDialog', () => {
     expect(
       await screen.findByText("We don't have the train timetable for that day yet. Try an earlier date."),
     ).toBeInTheDocument();
+  });
+
+  it('says that the quickest way kept to the limit on changes', async () => {
+    vi.mocked(fetch).mockReturnValueOnce(respond(200, repeat({ reason: 'best', changeLimit: 1 })));
+    open();
+    expect(await screen.findByText('The quickest way from your time with at most 1 train change.')).toBeInTheDocument();
+  });
+
+  it('links to a plan without the limit only when nothing is within it', async () => {
+    const nothing = { status: 'no_service', reason: null, choice: null, alternatives: [] } as const;
+    const search = { origin: 'WOK', destination: 'WAT', planOptions: { avoidOperator: 'GW' } };
+    const name = 'Plan this route with more changes';
+    vi.mocked(fetch)
+      .mockReturnValueOnce(respond(200, repeat({ ...nothing, alternatives: [], changeLimit: 1, search })))
+      .mockReturnValueOnce(respond(200, repeat({ ...nothing, alternatives: [], search })));
+    open();
+    expect(await screen.findByRole('link', { name })).toHaveAttribute(
+      'href',
+      '/plan?origin=WOK&destination=WAT&date=2099-08-05&departAfter=07%3A50&avoidOperator=GW',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Find trains' }));
+    expect(await screen.findByText(/There's no way to make this journey that day/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
   });
 
   it('says when there is no way there that day', async () => {
