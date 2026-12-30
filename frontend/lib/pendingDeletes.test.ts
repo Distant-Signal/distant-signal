@@ -195,6 +195,7 @@ describe('pendingDeletes', () => {
       );
       return sent;
     }
+    const stillTracked = [{ key: 'train:7', message: 'This train is still tracked, as one of your journeys uses it.' }];
     const failed = [{ key: 'journey:1', message: "Couldn't delete the journey. Try again." }];
 
     it('a request cut off by leaving is not a failure once a later page had the answer', async () => {
@@ -299,13 +300,15 @@ describe('pendingDeletes', () => {
       scheduleDelete(kept);
       flushPendingDeletes();
       await sent[0]?.answer(204);
-      expect(fetchMock).toHaveBeenLastCalledWith('/api/Train/7');
+      expect(fetchMock.mock.lastCall?.[0]).toBe('/api/Train/7');
       expect(getPendingDeletes().hidden.has('train:7')).toBe(true);
       await sent[1]?.answer(200);
       expect(getPendingDeletes().hidden.has('train:7')).toBe(false);
       expect(kept.onDeleted).toHaveBeenCalledOnce();
+      expect(getPendingDeletes().notices).toEqual(stillTracked);
       scheduleDelete(kept);
       expect(getPendingDeletes().pending).toHaveLength(1);
+      expect(getPendingDeletes().notices).toEqual([]);
     });
 
     it("doesn't ask about a train that a 404 said is gone, only its journeys", async () => {
@@ -314,7 +317,7 @@ describe('pendingDeletes', () => {
       flushPendingDeletes();
       await sent[0]?.answer(404);
       expect(sent).toHaveLength(2);
-      expect(fetchMock).toHaveBeenLastCalledWith('/api/Journeys/j_1');
+      expect(fetchMock.mock.lastCall?.[0]).toBe('/api/Journeys/j_1');
     });
 
     it("hides a train's own journeys with it, on the next page too, and brings them back", async () => {
@@ -354,13 +357,59 @@ describe('pendingDeletes', () => {
       scheduleDelete({ ...journey(7), kind: 'train', journeys: ['j_1'], onDeleted });
       flushPendingDeletes();
       await sent[0]?.answer(204);
-      expect(fetchMock.mock.calls.slice(1)).toEqual([['/api/Train/7'], ['/api/Journeys/j_1']]);
+      expect(fetchMock.mock.calls.slice(1).map(([url]) => url)).toEqual(['/api/Train/7', '/api/Journeys/j_1']);
       await sent[1]?.answer(train);
       expect(onDeleted).not.toHaveBeenCalled();
       await sent[2]?.answer(own);
       expect([...getPendingDeletes().hidden]).toEqual(hidden);
       expect(getPendingDeletes().failures).toEqual([]);
+      expect(getPendingDeletes().notices).toEqual(train === 200 ? stillTracked : []);
       expect(onDeleted).toHaveBeenCalledOnce();
+    });
+
+    describe('on the next page', () => {
+      /** Sends it again there, and answers with a 204. */
+      async function next() {
+        const onChanged = vi.fn();
+        scheduleDelete({ ...journey(7), kind: 'train', journeys: ['j_1'] });
+        answers();
+        flushPendingDeletes();
+        const sent = answers();
+        resendStoredDeletes(onChanged);
+        await sent[0]?.answer(204);
+        return { sent, onChanged };
+      }
+
+      it.each([
+        ["doesn't refresh when only the train is kept", 200, 404, 0],
+        ['refreshes when a journey is kept too', 200, 200, 1],
+        ['refreshes when both are gone, as they may only just be', 404, 404, 1],
+      ])('%s', async (_, train, own, refreshes) => {
+        const { sent, onChanged } = await next();
+        await sent[1]?.answer(train);
+        await sent[2]?.answer(own);
+        expect(onChanged).toHaveBeenCalledTimes(refreshes);
+      });
+
+      it("refreshes when it can't be told what is kept", async () => {
+        const { sent, onChanged } = await next();
+        await sent[1]?.answer(503);
+        await sent[2]?.answer(404);
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(onChanged).not.toHaveBeenCalled();
+        await sent[3]?.answer(503);
+        expect(onChanged).toHaveBeenCalledOnce();
+        expect(getPendingDeletes().notices).toEqual([]);
+      });
+
+      it('waits for a slow answer before it decides', async () => {
+        const { sent, onChanged } = await next();
+        await sent[2]?.answer(404);
+        await vi.advanceTimersByTimeAsync(4_000);
+        await sent[1]?.answer(200);
+        expect(getPendingDeletes().notices).toEqual(stillTracked);
+        expect(onChanged).not.toHaveBeenCalled();
+      });
     });
 
     describe('when the api is slow to say whether a train and its journey are gone', () => {
@@ -412,6 +461,29 @@ describe('pendingDeletes', () => {
         expect(onDeleted).toHaveBeenCalledTimes(rows.length === 1 ? 2 : 1);
         await vi.advanceTimersByTimeAsync(60_000);
         expect(fetchMock).toHaveBeenCalledTimes(4);
+      });
+
+      it('gives up on an answer after five seconds, and asks once more', async () => {
+        const asked: RequestInit[] = [];
+        onDeleted.mockClear();
+        fetchMock.mockImplementation((_: string, init: RequestInit) => {
+          if (init.method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }));
+          asked.push(init);
+          return new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+          });
+        });
+        scheduleDelete({ ...journey(7), kind: 'train', onDeleted });
+        flushPendingDeletes();
+        await vi.advanceTimersByTimeAsync(4_999);
+        expect(asked[0]?.signal?.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(asked[0]?.signal?.aborted).toBe(true);
+        await vi.advanceTimersByTimeAsync(2_000 + 5_000);
+        expect(asked).toHaveLength(2);
+        expect(hidden()).toEqual([]);
+        expect(getPendingDeletes().notices).toEqual([]);
+        expect(onDeleted).toHaveBeenCalledTimes(2);
       });
     });
 

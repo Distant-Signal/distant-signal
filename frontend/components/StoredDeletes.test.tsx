@@ -119,6 +119,29 @@ describe('StoredDeletes', () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
+  it('refreshes for a train that a journey keeps only on a page with its controls', async () => {
+    fetchMock.mockImplementation(async (_, init?: RequestInit) =>
+      init?.method === 'DELETE' ? new Response(null, { status: 204 }) : new Response('{}'),
+    );
+    const visit = async (controls: boolean) => {
+      sessionStorage.clear();
+      storeDelete({ kind: 'train', id: 't_1', account: 'alex', at: Date.now() });
+      const { unmount } = await act(async () =>
+        renderWithMantine(
+          <>
+            <StoredDeletes accountId="alex" />
+            {controls && <DeleteTrainButton trackingId="t_1" sharedGroupCount={0} afterDelete="refresh" />}
+          </>,
+        ),
+      );
+      unmount();
+    };
+    await visit(false);
+    expect(refresh).not.toHaveBeenCalled();
+    await visit(true);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
   it("waits when it isn't known who is logged in", () => {
     const { rerender } = render(page(undefined));
     expect(fetchMock).not.toHaveBeenCalled();

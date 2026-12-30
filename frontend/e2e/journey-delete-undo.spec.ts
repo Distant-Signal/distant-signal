@@ -185,6 +185,7 @@ test.describe('undoing a journey delete (logged in)', () => {
       others.push(newer);
       await page.goto('/privacy');
       await expect.poll(() => status(request, own), { timeout: 15_000 }).toBe(404);
+      await expect(page.getByRole('status', { name: 'Notifications' })).toContainText('This train is still tracked');
       expect(await tracked()).toMatchObject({ publicId: before?.publicId, singleLegJourneyPublicIds: [newer] });
     });
   });
