@@ -20,11 +20,9 @@ import {
 import { LazyTooltip } from '@/components/LazyTooltip';
 import { PinToggle } from '@/components/PinToggle';
 import { TextLink } from '@/components/TextLink';
-import { StatusBadge } from '@/components/StatusBadge';
+import { LineBadge } from '@/components/LineBadge';
 import {
   worstStatus,
-  severityRank,
-  severityGroup,
   SEVERITY_GROUP_LABELS,
   severityGroupLabel,
   SEVERITY_GROUPS_BY_RANK,
@@ -39,6 +37,7 @@ import {
   representativeStatus,
   sampleUnavailableReason,
 } from '@/lib/sampleStats';
+import { lineSeverityGroup, lineSeverityRank, NO_TRAINS_TODAY, noTrainsText, noTrainsToday } from '@/lib/noTrains';
 import { countryForReport, type Country } from '@/lib/modes';
 import type { LineStatus, LineStatusReport, LineSummary, Suggestion } from '@/lib/types';
 import { countLabel, ListFilterBar, type ListNoun } from '@/components/ListFilterBar';
@@ -294,7 +293,8 @@ function lineRowData(line: LineSummary, report: LineStatusReport | undefined) {
   // defaults the same way
   // countryForReport itself defaults an unrecognised modeName.
   const country: Country = report ? countryForReport(report) : 'Gb';
-  return { line, worst, stats, cancelledPct, representative, country };
+  const noTrains = report ? noTrainsToday(report) : undefined;
+  return { line, report, worst, stats, cancelledPct, representative, country, noTrains };
 }
 
 type LineRowData = ReturnType<typeof lineRowData>;
@@ -314,7 +314,7 @@ function byName(a: LineRowData, b: LineRowData): number {
 function sortRank(row: LineRowData, field: Exclude<SortField, 'name'>): number | null {
   switch (field) {
     case 'status':
-      return row.worst ? severityRank(row.worst.statusSeverity) : NO_DATA_STATUS_RANK;
+      return row.report ? lineSeverityRank(row.report) : NO_DATA_STATUS_RANK;
     case 'avgDelay':
       return row.stats ? row.stats.avgDelayMinutes : null;
     case 'cancelled':
@@ -362,7 +362,7 @@ function orderKey({ watch, rest }: ReturnType<typeof orderRows>): string {
  * as the line's data is, so typing in "Find a line" or sorting only renders
  * the rows that come or go, not all 250. */
 const LineRow = memo(function LineRow({
-  row: { line, worst, stats, cancelledPct, representative },
+  row: { line, report, stats, cancelledPct, representative, noTrains },
   pinned,
   viewerIsAnonymous,
 }: {
@@ -386,14 +386,15 @@ const LineRow = memo(function LineRow({
           numbers move here instead of disappearing; `visibleFrom`/
           `hiddenFrom` are Mantine's `display: none` classes,
           emitted by MantineProvider on server and client alike,
-          so this is SSR-safe (unlike `useMediaQuery`). */}
-        <p className={cx(TEXT, classes.textXs, classes.dimmed, HIDDEN_FROM_SM)} data-size="xs">
-          {formatSampleSummary(representative)}
+          so this is SSR-safe (unlike `useMediaQuery`). "No trains
+          today" has no column of its own, so it shows at every width. */}
+        <p className={cx(TEXT, classes.textXs, classes.dimmed, noTrains ? undefined : HIDDEN_FROM_SM)} data-size="xs">
+          {noTrains ? noTrainsText(noTrains) : formatSampleSummary(representative)}
         </p>
       </td>
       <td className={TD}>
-        {worst ? (
-          <StatusBadge severity={worst.statusSeverity} />
+        {report ? (
+          <LineBadge report={report} />
         ) : (
           // Most rows have no `line_status` row yet (see `lineRowData`), so
           // without this the Status column is blank with no way to tell
@@ -422,7 +423,9 @@ const LineRow = memo(function LineRow({
             {stats.avgDelayMinutes.toFixed(1)} min
           </p>
         ) : representative ? (
-          <LazyTooltip label={sampleUnavailableReason(representative)}>{NO_VALUE}</LazyTooltip>
+          <LazyTooltip label={noTrains ? `${NO_TRAINS_TODAY}.` : sampleUnavailableReason(representative)}>
+            {NO_VALUE}
+          </LazyTooltip>
         ) : (
           NO_VALUE
         )}
@@ -433,7 +436,9 @@ const LineRow = memo(function LineRow({
             {cancelledPct}%
           </p>
         ) : representative ? (
-          <LazyTooltip label={sampleUnavailableReason(representative)}>{NO_VALUE}</LazyTooltip>
+          <LazyTooltip label={noTrains ? `${NO_TRAINS_TODAY}.` : sampleUnavailableReason(representative)}>
+            {NO_VALUE}
+          </LazyTooltip>
         ) : (
           NO_VALUE
         )}
@@ -646,9 +651,7 @@ export function AllLinesTable({
     // the table below) -- such a row cannot match any specific bucket, and
     // is only ever visible under "All statuses".
     if (statusGroupFilter) {
-      result = result.filter(
-        (row) => row.worst !== undefined && severityGroup(row.worst.statusSeverity) === statusGroupFilter,
-      );
+      result = result.filter((row) => row.report !== undefined && lineSeverityGroup(row.report) === statusGroupFilter);
     }
     return result;
   }, [rows, selectedOperators, selectedCountries, statusGroupFilter, nameQuery]);

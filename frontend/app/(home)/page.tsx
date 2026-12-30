@@ -26,6 +26,8 @@ import { OperatorStatusCard } from '@/components/OperatorStatusCard';
 import { TextLink } from '@/components/TextLink';
 import { StateBadge } from '@/components/StateBadge';
 import { StatusBadge } from '@/components/StatusBadge';
+import { noneHasTrains } from '@/lib/noTrains';
+import { hasIssue } from '@/lib/stationIssues';
 import { severityRank, worstStatus } from '@/lib/severity';
 import { formatSampleSummary, measuredFullCoverageStats, representativeStatus } from '@/lib/sampleStats';
 import { loadPinnedTramLines } from '@/lib/transit';
@@ -423,10 +425,10 @@ async function SessionHome() {
       // failing must not take the whole dashboard down. Stale-served first
       // (it is public, read-only status data), and only degrades to an
       // empty list if nothing is cached.
-      let reports: LineStatusReport[] = [];
+      let lines: LineStatusReport[] = [];
       let coverage: 'covered' | 'none' = 'covered';
       try {
-        reports = await withStaleFallback(`stopPointDisruption:${crs}`, () => getStopPointDisruption(crs));
+        lines = await withStaleFallback(`stopPointDisruption:${crs}`, () => getStopPointDisruption(crs));
       } catch (err) {
         if (err instanceof ApiNotFoundError) {
           coverage = 'none';
@@ -439,7 +441,7 @@ async function SessionHome() {
         // reference data (see `getStationName`), and a failure here falls back
         // to the code rather than taking the dashboard down.
         name: await getStationName(crs).catch(() => null),
-        reports,
+        lines,
         coverage,
       };
     }),
@@ -585,7 +587,9 @@ async function SessionHome() {
           </Text>
         ) : (
           <Stack gap="xs">
-            {pinnedStationEntries.map(({ crs, name, reports, coverage }) => {
+            {pinnedStationEntries.map(({ crs, name, lines, coverage }) => {
+              const reports = lines.filter(hasIssue);
+              const noTrains = noneHasTrains(lines);
               const representative = representativeStatusAcrossReports(reports);
               return (
                 <ClickableCard key={crs}>
@@ -596,6 +600,9 @@ async function SessionHome() {
                       </Text>
                       {coverage === 'none' ? (
                         <StateBadge tone="neutral">Not tracked</StateBadge>
+                      ) : noTrains && reports.length === 0 ? (
+                        // Not "No trains today": another line's trains may call.
+                        <StateBadge tone="neutral">No issues reported</StateBadge>
                       ) : (
                         <StatusBadge severity={worstSeverityAcrossReports(reports)} />
                       )}
@@ -603,6 +610,11 @@ async function SessionHome() {
                     {coverage === 'none' ? (
                       <Text size="xs" c="dimmed">
                         Not covered by our line-status tracking yet.
+                      </Text>
+                    ) : noTrains ? (
+                      <Text size="xs" c="dimmed">
+                        {lines.length === 1 ? 'The line we track here has' : 'The lines we track here have'} no trains
+                        today. Other trains may still call.
                       </Text>
                     ) : (
                       representative && (

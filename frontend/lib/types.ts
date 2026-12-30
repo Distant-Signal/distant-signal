@@ -169,6 +169,7 @@ export type SampleAvailability = Api.SampleAvailability;
 export type FullCoverageAvailability = Api.FullCoverageAvailability;
 export type LineStatus = Api.LineStatus;
 export type UpcomingDisruption = Api.UpcomingDisruption;
+export type NoTrains = Api.NoTrains;
 export type LineStatusReport = Api.LineStatusReport;
 export type LineDailyStats = Api.DailyStats;
 export type LineHalfHourlyStats = Api.HalfHourlyStats;

@@ -4,7 +4,8 @@ import { SectionTitle } from '@/components/SectionTitle';
 import { StatusBadge } from '@/components/StatusBadge';
 import { TextLink } from '@/components/TextLink';
 import { MERGED_TFL_LINE_IDS } from '@/lib/modes';
-import { severityRank, worstStatus } from '@/lib/severity';
+import { allGoodText } from '@/lib/noTrains';
+import { isProblemSeverity, severityRank, worstStatus } from '@/lib/severity';
 import type { LineStatusReport } from '@/lib/types';
 
 /** How many affected lines the "Right now" module renders as cards. Named
@@ -25,11 +26,19 @@ const RIGHT_NOW_LIMIT = 5;
  * since those ids are folded into their National Rail counterpart's row
  * everywhere a line list is built directly from reports rather than from
  * `/public/lines` -- counting them separately would double-count the same
- * real-world line. */
+ * real-world line.
+ *
+ * Only problems are counted and listed (`isProblemSeverity`): most of TfL's
+ * lines are "Service closed" every night. */
 export function notGoodServiceSummary(reports: LineStatusReport[]) {
-  const affected = reports
-    .filter((report) => !MERGED_TFL_LINE_IDS.includes(report.id))
-    .filter((report) => severityRank(worstStatus(report).statusSeverity) > severityRank(10))
+  const lines = reports.filter((report) => !MERGED_TFL_LINE_IDS.includes(report.id));
+  const affected = lines
+    // Only its problems, so that the badge is one.
+    .map((report) => ({
+      ...report,
+      lineStatuses: report.lineStatuses.filter((status) => isProblemSeverity(status.statusSeverity)),
+    }))
+    .filter((report) => report.lineStatuses.length > 0)
     // Same worst-first-then-alphabetical sort the pinned section already
     // uses (§Home page redesign: "same sort the pinned section already
     // does").
@@ -37,17 +46,21 @@ export function notGoodServiceSummary(reports: LineStatusReport[]) {
       const rankDiff = severityRank(worstStatus(b).statusSeverity) - severityRank(worstStatus(a).statusSeverity);
       return rankDiff !== 0 ? rankDiff : a.name.localeCompare(b.name);
     });
-  return { count: affected.length, worst: affected.slice(0, RIGHT_NOW_LIMIT) };
+  return {
+    count: affected.length,
+    worst: affected.slice(0, RIGHT_NOW_LIMIT),
+    allGood: allGoodText(lines),
+  };
 }
 
 // Beside the home page, not under `components/`: only the home page uses
 // it, twice (the anonymous branch and the authenticated branch with zero
 // pinned lines), and both uses are server-rendered.
 export function RightNowModule({ summary }: { summary: ReturnType<typeof notGoodServiceSummary> }) {
-  const { count, worst } = summary;
+  const { count, worst, allGood } = summary;
   // Derived from what was actually rendered, not from RIGHT_NOW_LIMIT: the
   // heading above states the true total while the list below is capped, so
-  // for a bad morning it read "12 lines not at Good Service right now:"
+  // for a bad morning it read "12 lines with a problem right now:"
   // over five cards and simply stopped -- the remaining seven were
   // unreachable and unmentioned. Same family of problem as a "Load more"
   // button that vanishes without saying why (see
@@ -59,11 +72,11 @@ export function RightNowModule({ summary }: { summary: ReturnType<typeof notGood
     <Stack gap="md">
       <SectionTitle>Right now</SectionTitle>
       {count === 0 ? (
-        <Text>Every line is running a Good Service.</Text>
+        <Text>{allGood}</Text>
       ) : (
         <>
           <Text>
-            {count} line{count === 1 ? '' : 's'} not at Good Service right now:
+            {count} line{count === 1 ? '' : 's'} with a problem right now:
           </Text>
           <Stack gap="xs">
             {worst.map((report) => (
@@ -82,7 +95,7 @@ export function RightNowModule({ summary }: { summary: ReturnType<typeof notGood
             // all today -- `AllLinesTable` holds its operator/country/sort
             // state in `useState`, and `app/lines/page.tsx` takes no
             // `searchParams` -- so this cannot hand the destination the
-            // "not at Good Service" context the way `/incidents` links can
+            // "with a problem" context the way `/incidents` links can
             // hand over their filters. It links to the full list anyway:
             // every affected line is reachable and status-badged there (its
             // Status column can be sorted worst-first, though that takes two
@@ -108,8 +121,7 @@ export function RightNowModule({ summary }: { summary: ReturnType<typeof notGood
             // `<p>`, or the rest of the sentence gets forced onto its own
             // line. See TextLink's own doc comment.
             <Text size="sm" c="dimmed">
-              Showing the first {worst.length}. {hidden} more {hidden === 1 ? 'line is' : 'lines are'} not at Good
-              Service.{' '}
+              Showing the first {worst.length}. {hidden} more {hidden === 1 ? 'line has' : 'lines have'} a problem.{' '}
               <TextLink href="/lines" underline="always" inline>
                 Browse all lines
               </TextLink>

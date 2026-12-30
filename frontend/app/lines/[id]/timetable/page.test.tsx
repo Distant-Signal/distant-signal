@@ -246,3 +246,79 @@ describe('LineTimetablePage', () => {
     expect(api.getLineTimetable).not.toHaveBeenCalled();
   });
 });
+
+describe('LineTimetablePage without trains', () => {
+  const empty = (overrides: Partial<TimetablePage> = {}) =>
+    vi.mocked(api.getLineTimetable).mockResolvedValue(page({ trains: [], counts: {}, ...overrides }));
+
+  it('says there are none today, and when the next are', async () => {
+    empty({ noTrains: { date: '2026-10-07', nextDate: '2026-10-10', buses: false } });
+    await render();
+    expect(screen.getByText('No trains today. The next trains are on Sat 10 Oct.')).toBeInTheDocument();
+    expect(screen.queryByText(/filters/)).not.toBeInTheDocument();
+  });
+
+  it('names another day, and links the buses when that list has some', async () => {
+    const none = page({ trains: [], counts: {}, noTrains: { date: '2026-10-08', buses: true } });
+    const bus = { ...page().trains[0]!, serviceMode: 'replacementBus' as const };
+    const others = vi.fn<() => Promise<TimetablePage>>();
+    vi.mocked(api.getLineTimetable).mockImplementation((_, { scope }) =>
+      scope === 'shared' ? others() : Promise.resolve(none),
+    );
+    // Only a train that passes, nothing at all, and a failure.
+    const failed = () => Promise.reject(new Error('down'));
+    for (const result of [() => Promise.resolve(page()), () => Promise.resolve(none), failed]) {
+      others.mockImplementation(result);
+      const { unmount } = await render({ date: '2026-10-08' });
+      expect(screen.getByText(/There are buses along at least part of the line\.$/)).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Show the buses' })).not.toBeInTheDocument();
+      unmount();
+    }
+
+    others.mockImplementation(() => Promise.resolve(page({ trains: [bus] })));
+    await render({ date: '2026-10-08' });
+    expect(screen.getByText(/^No trains on 8 Oct 2026\. There are buses/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Show the buses' })).toHaveAttribute(
+      'href',
+      `/lines/${ID}/timetable?date=2026-10-08&scope=shared`,
+    );
+  });
+
+  it('keeps the filters on the buses’ list when they leave it empty', async () => {
+    const noTrains = { date: '2026-10-07', buses: true };
+    empty({ noTrains, counts: { shared: { down: 9 } } });
+    const { unmount } = await render({ scope: 'shared', dir: 'up' });
+    expect(screen.getByText(/^No trains match these filters\./)).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Direction' })).toBeInTheDocument();
+    expect(screen.queryByText(/No trains today/)).not.toBeInTheDocument();
+    unmount();
+
+    empty({ noTrains });
+    await render({ dir: 'up' });
+    expect(screen.getByText(/^No trains today\./)).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Direction' })).not.toBeInTheDocument();
+  });
+
+  it('clears the filters of the buses’ list without leaving it, unless it has none itself', async () => {
+    empty({ noTrains: { date: '2026-10-07', buses: true } });
+    const own = `/lines/${ID}/timetable`;
+    for (const [params, href] of [
+      [{ scope: 'shared', dir: 'up' }, `${own}?scope=shared`],
+      [{ scope: 'shared', from: 'WOK' }, `${own}?scope=shared`],
+      [{ scope: 'shared', at: '09:00' }, `${own}?scope=shared`],
+      [{ scope: 'shared' }, own],
+    ] as [Record<string, string>, string][]) {
+      const { unmount } = await render(params);
+      expect(screen.getByRole('link', { name: 'Clear the filters' })).toHaveAttribute('href', href);
+      unmount();
+    }
+  });
+
+  it('claims nothing when the api doesn’t say it, and blames no filters when there are none', async () => {
+    empty();
+    await render();
+    expect(screen.getByText(/We couldn't find any of this line's own trains/)).toBeInTheDocument();
+    expect(screen.queryByText(/No trains|filters/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Show other trains along it' })).toBeInTheDocument();
+  });
+});

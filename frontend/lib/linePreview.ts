@@ -6,6 +6,7 @@ import {
   previewWhen,
   type StatusPreviewCard,
 } from './livePreview';
+import { lineSeverityGroup, NO_TRAINS_TODAY, noTrainsSentences, noTrainsToday, showsNoTrains } from './noTrains';
 import type { PreviewImage } from './pageMetadata';
 import { displayedStats, representativeStatus } from './sampleStats';
 import { severityBadgeLabel, severityGroup, severityRank, worstStatus } from './severity';
@@ -27,6 +28,8 @@ export const NO_LINE_STATUS_LABEL = 'No status yet';
 /** The last row of every live card that has a time: it is a picture of
  * one moment, and the page has the rest. */
 export const SNAPSHOT_NOTE = 'A snapshot in UK time: open the page for live status';
+
+const BUSES_ROW = 'Buses today along at least part of the line';
 
 /** The statuses that are something wrong: not Good Service or No Issues. */
 function disruptions(report: LineStatusReport): LineStatus[] {
@@ -62,7 +65,14 @@ export function linePreviewCard(
   const worst = worstStatus(report);
   const wrong = disruptions(report);
   const reason = wrong.length > 0 && 'reason' in worst ? plainText(worst.reason) : '';
+  const noTrains = noTrainsToday(report);
+  // The buses on a row of their own: together they are wider than the card.
+  const [first, buses] = noTrains
+    ? [noTrainsSentences({ ...noTrains, buses: false }, { badge: showsNoTrains(report) }).join(' '), noTrains.buses]
+    : ['', false];
   const rows = [
+    first === '' ? null : first,
+    buses ? BUSES_ROW : null,
     wrong.length > 1 ? `${wrong.length} disruptions on this line` : null,
     operatorRow,
     sampleRow(report.lineStatuses),
@@ -70,8 +80,8 @@ export function linePreviewCard(
   ];
   return {
     band: {
-      tone: severityGroup(worst.statusSeverity),
-      label: severityBadgeLabel(worst.statusSeverity),
+      tone: lineSeverityGroup(report),
+      label: showsNoTrains(report) ? NO_TRAINS_TODAY : severityBadgeLabel(worst.statusSeverity),
       aside: `As of ${previewWhen(report.computedAt)}`,
     },
     title: name,
@@ -91,7 +101,8 @@ export function linePreviewVersion(name: string, report: LineStatusReport | null
         .sort((a, b) => severityRank(b.statusSeverity) - severityRank(a.statusSeverity))
         .map((status) => [status.statusSeverity, status.reason])
     : null;
-  return previewDigest([name, statuses]);
+  const noTrains = report ? noTrainsToday(report) : undefined;
+  return previewDigest(noTrains ? [name, statuses, noTrains] : [name, statuses]);
 }
 
 /** `/lines/{id}/card.png?v=...`. */

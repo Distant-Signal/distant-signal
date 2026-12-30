@@ -85,10 +85,13 @@ test.describe('edit a journey template', () => {
   // A recurring template with a leg that has no time: its card shows its
   // days and next run and asks for a time, and its editor won't let it pick
   // trains automatically until the leg has one.
-  test('asks for a time on a recurring leg with none', async ({ page, context }) => {
+  test('asks for a time on a recurring leg with none', async ({ page, context }, testInfo) => {
     await logIn(context);
+    // A retry's own name: a browser that stops answering takes the first
+    // try's clean-up with it.
+    const name = `Open leg e2e ${testInfo.retry}`;
     const created = await page.request.post('/api/JourneyTemplates', {
-      data: { mode: 'manual', customName: 'Open leg e2e', legs: [{ originCrs: 'KGX', destinationCrs: 'EDB' }] },
+      data: { mode: 'manual', customName: name, legs: [{ originCrs: 'KGX', destinationCrs: 'EDB' }] },
     });
     expect(created.ok()).toBe(true);
     const { templatePublicId: templateId } = (await created.json()) as { templatePublicId: string };
@@ -96,7 +99,7 @@ test.describe('edit a journey template', () => {
     try {
       const weekdays = await page.request.put(`/api/JourneyTemplates/${templateId}`, {
         data: {
-          customName: 'Open leg e2e',
+          customName: name,
           legs: [{ originCrs: 'KGX', destinationCrs: 'EDB' }],
           daysOfWeek: 31,
           active: true,
@@ -109,7 +112,7 @@ test.describe('edit a journey template', () => {
       expect(weekdays.status()).toBe(204);
 
       await page.goto('/journeys/regular');
-      const card = page.getByRole('main').locator('.mantine-Card-root', { hasText: 'Open leg e2e' });
+      const card = page.getByRole('main').locator('.mantine-Card-root', { hasText: name });
       await expect(card.getByText(/^Next: \d/)).toBeVisible();
       await expect(
         card.getByText('Add a departure time to each leg so we can remind you to pick a train.'),
@@ -119,7 +122,7 @@ test.describe('edit a journey template', () => {
 
       await page.goto(`/journeys/regular/${templateId}`);
       // The segmented control's radio is visually hidden; its label is what's clicked.
-      await page.getByText('Pick for me').click();
+      await page.getByText('Pick for me').click({ timeout: 10_000 });
       await expect(page.getByRole('radio', { name: 'Pick for me' })).toBeChecked();
       await expect(page.getByText('Add a departure time to each leg to let us pick your train.')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();

@@ -4,6 +4,7 @@ import { renderWithMantine } from '@/test/render';
 import NetworkStatusPage, { metadata } from './page';
 import * as api from '@/lib/api';
 import { __resetStaleCacheForTests } from '@/lib/liveDataCache';
+import { londonDayKey } from '@/lib/dateFormat';
 import type { LineStatus, LineStatusReport } from '@/lib/types';
 
 vi.mock('@/lib/api');
@@ -191,5 +192,30 @@ describe('metadata', () => {
     expect(metadata.alternates?.types).toEqual({
       'application/atom+xml': [{ url: '/api/feeds/network', title: 'Every line: status changes and incidents' }],
     });
+  });
+});
+
+describe('NetworkStatusPage with a line without trains today', () => {
+  it('says neither that every line runs nor that all run normally', async () => {
+    vi.mocked(api.getLineStatusForMode).mockResolvedValue([
+      report({ id: 'a', name: 'A', lineStatuses: [status({ statusSeverity: 10 })] }),
+      report({ id: 'b', name: 'B', noTrains: { date: londonDayKey(new Date()), buses: false } }),
+    ]);
+    renderWithMantine(await NetworkStatusPage());
+    expect(screen.getByText('Every line with trains today is running a Good Service.')).toBeInTheDocument();
+    expect(screen.getByText('2 lines, none affected. 1 has no trains today.')).toBeInTheDocument();
+  });
+
+  it('doesn’t call lines good when none of them has trains', async () => {
+    const noTrains = { date: londonDayKey(new Date()), buses: false };
+    vi.mocked(api.getLineStatusForMode).mockResolvedValue([
+      report({ id: 'a', name: 'A', noTrains }),
+      report({ id: 'b', name: 'B', noTrains }),
+    ]);
+    renderWithMantine(await NetworkStatusPage());
+    expect(screen.getByText('No line has trains today.')).toBeInTheDocument();
+    expect(screen.getByText('2 lines, none affected. No trains today on any of these lines.')).toBeInTheDocument();
+    expect(screen.getByText('No trains today').closest('[data-status-badge]')).not.toBeNull();
+    expect(screen.queryByText(/Every line/)).toBeNull();
   });
 });

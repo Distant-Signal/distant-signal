@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { londonDayKey } from './dateFormat';
 import { buildNetworkStatusOverview } from './networkStatusOverview';
 import type { LineStatus, LineStatusReport } from './types';
 
@@ -102,5 +103,18 @@ describe('buildNetworkStatusOverview', () => {
       report({ id: 'c', name: 'C', computedAt: '2026-09-22T08:55:00Z' }),
     ];
     expect(buildNetworkStatusOverview(reports).lastUpdated).toBe('2026-09-22T09:05:00Z');
+  });
+});
+
+describe('buildNetworkStatusOverview with lines without trains', () => {
+  it('counts one as informational, not good, and only a disrupted one is to watch', () => {
+    const noTrains = { date: londonDayKey(new Date()), buses: false };
+    const overview = buildNetworkStatusOverview([
+      report({ id: 'a', name: 'A', lineStatuses: [status({ statusSeverity: 10 })] }),
+      report({ id: 'b', name: 'B', lineStatuses: [status({ statusSeverity: 10 })], noTrains }),
+      report({ id: 'c', name: 'C', lineStatuses: [status({ statusSeverity: 9 })], noTrains }),
+    ]);
+    expect(overview.counts).toEqual({ good: 1, informational: 1, planned: 0, mild: 1, severe: 0 });
+    expect(overview.worstFirst.map((line) => line.id)).toEqual(['c']);
   });
 });

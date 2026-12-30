@@ -5,6 +5,7 @@ import type { Metadata } from 'next';
 import { getLineStatusForMode } from '@/lib/api';
 import { withStaleFallback } from '@/lib/liveDataCache';
 import { DISPLAYED_MODES_PARAM, type Country } from '@/lib/modes';
+import { allGoodText, noneHasTrains, noTrainsToday } from '@/lib/noTrains';
 import { buildNetworkStatusOverview } from '@/lib/networkStatusOverview';
 import {
   isGoodSeverity,
@@ -22,6 +23,7 @@ import type { LineStatusReport } from '@/lib/types';
 import { OWN_PREVIEW_IMAGE, pageMetadata } from '@/lib/pageMetadata';
 import { feedTarget, NETWORK_FEED_PATH } from '@/lib/feeds';
 import { FeedLink } from '@/components/FeedLink';
+import { NoTrainsBadge } from '@/components/LineBadge';
 import { StatusBadge } from '@/components/StatusBadge';
 import { StatusCard } from '@/components/StatusCard';
 import { StatusTile } from '@/components/StatusTile';
@@ -115,7 +117,7 @@ export default async function NetworkStatusPage() {
         </SimpleGrid>
       </div>
 
-      <WorstLinesSection worstFirst={overview.worstFirst} />
+      <WorstLinesSection worstFirst={overview.worstFirst} allGood={allGoodText(allReports)} />
 
       {/* Info only: cleared incidents never count towards the tiles above.
           Hidden when empty. */}
@@ -182,12 +184,12 @@ function SeverityCounterTile({ group, count }: { group: SeverityGroup; count: nu
  * Rows use `LineStatusCard`, the shared primitive for this "line status" card shape (`app/page.tsx`'s
  * "Your Lines"/`RightNowModule` use it too), for its hover/focus affordance, shrink guard, sample summary
  * and freshness line. */
-function WorstLinesSection({ worstFirst }: { worstFirst: LineStatusReport[] }) {
+function WorstLinesSection({ worstFirst, allGood }: { worstFirst: LineStatusReport[]; allGood: string }) {
   return (
     <Stack gap="md">
       <SectionTitle>Lines to watch</SectionTitle>
       {worstFirst.length === 0 ? (
-        <Text>Every line is running a Good Service.</Text>
+        <Text>{allGood}</Text>
       ) : (
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
           {worstFirst.map((report) => (
@@ -220,20 +222,36 @@ function worstSeverityAcross(reports: LineStatusReport[]): number {
  * Zero lines in a slice says "No lines tracked", with no badge: an empty set is not "all good service".
  * Otherwise the badge is the worst severity actually present in the slice (`worstSeverityAcross`), the
  * same filled `StatusBadge` a line shows, and the count of affected lines is in the reason line, where it
- * reads as a sentence ("2 of 120 lines affected."). */
+ * reads as a sentence ("2 of 120 lines affected."). With no trains on any of them today and nothing
+ * reported, the badge is the gray "No trains today", as on a line. */
 function ModeCard({ label, reports }: { label: string; reports: LineStatusReport[] }) {
   if (reports.length === 0) {
     return <StatusCard title={label} reason="No lines tracked." />;
   }
 
   const affected = reports.filter((report) => !isGoodSeverity(worstStatus(report).statusSeverity));
+  const withoutTrains = reports.filter((report) => noTrainsToday(report) !== undefined).length;
+  const noTrains = noneHasTrains(reports);
   const lines = `${reports.length} line${reports.length === 1 ? '' : 's'}`;
 
   return (
     <StatusCard
       title={label}
-      badge={<StatusBadge severity={worstSeverityAcross(reports)} />}
-      reason={affected.length === 0 ? `${lines}, all running normally.` : `${affected.length} of ${lines} affected.`}
+      badge={
+        noTrains && affected.length === 0 ? <NoTrainsBadge /> : <StatusBadge severity={worstSeverityAcross(reports)} />
+      }
+      reason={[
+        affected.length > 0
+          ? `${affected.length} of ${lines} affected.`
+          : withoutTrains > 0
+            ? `${lines}, none affected.`
+            : `${lines}, all running normally.`,
+        ...(noTrains
+          ? ['No trains today on any of these lines.']
+          : withoutTrains > 0
+            ? [`${withoutTrains} ${withoutTrains === 1 ? 'has' : 'have'} no trains today.`]
+            : []),
+      ].join(' ')}
     />
   );
 }

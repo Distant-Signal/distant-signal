@@ -318,8 +318,10 @@ export async function getLineStatus(ids: string[], detail: boolean): Promise<Lin
   });
 }
 
+/** Every line at the station, with `allLines`: `linesToMention`
+ * (`lib/stationIssues.ts`) sorts out which have something to say. */
 export async function getStopPointDisruption(crs: string): Promise<LineStatusReport[]> {
-  return fetchJson<LineStatusReport[]>(`${baseUrl()}/StopPoint/${encodeURIComponent(crs)}/Disruption`, {
+  return fetchJson<LineStatusReport[]>(`${baseUrl()}/StopPoint/${encodeURIComponent(crs)}/Disruption?allLines=true`, {
     cache: 'no-store',
   });
 }

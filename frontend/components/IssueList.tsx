@@ -149,12 +149,16 @@ export function IssueList({
   items,
   now,
   subject = 'line',
+  noTrains = false,
   urlPrefix,
   initialFilters: initialFiltersProp,
 }: {
   items: IssueItem[];
   now: number;
   subject?: IssueListSubject;
+  /** The line, or one of the station's, has no trains today, which the page
+   * says itself: "Good service" isn't said. */
+  noTrains?: boolean;
   /** Keeps the filters in the page's URL under these keys (see
    * `IssueListFilters`); without it they are not kept. */
   urlPrefix?: string | undefined;
@@ -251,7 +255,11 @@ export function IssueList({
   // hook unconditional while still skipping all of the chrome below.
   const allGood = statuses.length > 0 && statuses.every((status) => isGoodSeverity(status.statusSeverity));
   if (allGood) {
-    return <Text c="dimmed">Good service. No issues reported on this {subject}.</Text>;
+    return (
+      <Text c="dimmed">
+        {noTrains ? '' : 'Good service. '}No issues reported on this {subject}.
+      </Text>
+    );
   }
 
   // Severity/source chips narrow the pool every tab counts from, but not

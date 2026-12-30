@@ -15,7 +15,7 @@ import {
 } from '@/lib/api';
 import { withStaleFallback } from '@/lib/liveDataCache';
 import { categoryLabel, operatorLabel, operatorLookupLabel, tocNameLookup } from '@/lib/displayLabels';
-import { StatusBadge } from '@/components/StatusBadge';
+import { LineBadge } from '@/components/LineBadge';
 import { RepresentativeInfo } from '@/components/RepresentativeInfo';
 import { IssueList } from '@/components/IssueList';
 import { UpcomingDisruptions } from '@/components/UpcomingDisruptions';
@@ -26,8 +26,8 @@ import { PinToggle } from '@/components/PinToggle';
 import { PageHeader } from '@/components/PageHeader';
 import { ShareButton } from '@/components/ShareButton';
 import { TextLink } from '@/components/TextLink';
-import { worstStatus } from '@/lib/severity';
 import { savedLineKey } from '@/lib/savedLines';
+import { noTrainsBesideBadge, noTrainsToday } from '@/lib/noTrains';
 import { resolveHalfHourlyRange } from '@/lib/history';
 import { londonDayKey } from '@/lib/dateFormat';
 import { parseLinePageParams } from '@/lib/lineTrains';
@@ -475,6 +475,8 @@ export default async function LineDetailPage({
   // comment). London-day, not a bare UTC day: this app's stated
   // network-time convention (lib/dateFormat.ts's own module doc).
   const trainsDate = londonDayKey(new Date(now));
+  const noTrains = statusResult.coverage === 'present' ? noTrainsToday(statusResult.report, new Date(now)) : undefined;
+  const noTrainsText = statusResult.coverage === 'present' ? noTrainsBesideBadge(statusResult.report) : undefined;
 
   return (
     <Stack p="lg" gap="md">
@@ -500,7 +502,7 @@ export default async function LineDetailPage({
               13.87:1). `data-status-badge` is the same `app/globals.css`
               ellipsis-opt-out hook `StatusBadge` carries. */}
           {statusResult.coverage === 'present' ? (
-            <StatusBadge severity={worstStatus(statusResult.report).statusSeverity} />
+            <LineBadge report={statusResult.report} />
           ) : (
             <StateBadge tone="neutral" data-status-badge="">
               {NO_STATUS_BADGE}
@@ -584,6 +586,7 @@ export default async function LineDetailPage({
           nothing to filter, expand, or come back to here. */}
       {statusResult.coverage === 'present' ? (
         <>
+          {noTrainsText !== undefined && <Text>{noTrainsText}</Text>}
           <RepresentativeInfo statuses={statusResult.report.lineStatuses} />
           {/* Every issue here belongs to the line already named in the
               heading, so no per-issue line attribution is needed — that's
@@ -592,6 +595,7 @@ export default async function LineDetailPage({
           <IssueList
             items={statusResult.report.lineStatuses.map((status) => ({ status }))}
             now={now}
+            noTrains={noTrains !== undefined}
             urlPrefix="issue"
           />
           <UpcomingDisruptions upcoming={statusResult.report.upcoming} />
@@ -640,6 +644,7 @@ export default async function LineDetailPage({
               date={trainsDate}
               now={new Date(now)}
               params={trainParams}
+              noTrains={noTrains}
               operatorName={(code) => operatorLookupLabel(code, tocs)}
             />
           </Suspense>

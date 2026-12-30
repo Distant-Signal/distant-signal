@@ -1,3 +1,4 @@
+import { noTrainsToday } from './noTrains';
 import type { LineStatus, LineStatusReport } from './types';
 
 export interface IssueLineRef {
@@ -24,6 +25,18 @@ export function statusKey(status: LineStatus): string {
     status.reason,
     status.validityPeriods.map((p) => `${p.fromDate}/${p.toDate ?? ''}/${p.isNow}`).join(';'),
   ].join(' ');
+}
+
+/** Whether anything is reported on the line. */
+export function hasIssue(report: LineStatusReport): boolean {
+  return report.lineStatuses.some((status) => status.statusSeverity !== 10);
+}
+
+/** The lines through a station that a page has something to say about: an
+ * issue, or no trains today. The api gives every line there
+ * (`getStopPointDisruption`), the rest with their "Good Service". */
+export function linesToMention(reports: LineStatusReport[]): LineStatusReport[] {
+  return reports.filter((report) => hasIssue(report) || noTrainsToday(report) !== undefined);
 }
 
 /** `/StopPoint/{crs}/Disruption` returns one report per line through the

@@ -190,7 +190,7 @@ describe('api client', () => {
   it('getStopPointDisruption fetches the correct URL with no caching', async () => {
     await getStopPointDisruption('WOK');
     expect(fetch).toHaveBeenCalledWith(
-      'http://test-api:8080/StopPoint/WOK/Disruption',
+      'http://test-api:8080/StopPoint/WOK/Disruption?allLines=true',
       expect.objectContaining({ cache: 'no-store' }),
     );
   });
@@ -1656,9 +1656,14 @@ describe('api client path-segment encoding (traversal regression)', () => {
   // single-segment ids, multi-segment `{id}/…` suffixes, the comma-joined
   // multi-id route, the `{from}/to/{to}` range families, and share/join
   // tokens. `intendedPrefix` is the part of the path the crafted segment must
-  // NOT be able to escape.
-  const cases: { name: string; call: () => Promise<unknown>; intendedPrefix: string }[] = [
-    { name: 'getStopPointDisruption', call: () => getStopPointDisruption(PAYLOAD), intendedPrefix: '/StopPoint/' },
+  // NOT be able to escape; `ownQuery` is the one the client itself sends.
+  const cases: { name: string; call: () => Promise<unknown>; intendedPrefix: string; ownQuery?: string }[] = [
+    {
+      name: 'getStopPointDisruption',
+      call: () => getStopPointDisruption(PAYLOAD),
+      intendedPrefix: '/StopPoint/',
+      ownQuery: '?allLines=true',
+    },
     { name: 'getStationSampleStats', call: () => getStationSampleStats(PAYLOAD), intendedPrefix: '/public/stations/' },
     {
       name: 'getStationAccessibility',
@@ -1720,7 +1725,7 @@ describe('api client path-segment encoding (traversal regression)', () => {
     },
   ];
 
-  for (const { name, call, intendedPrefix } of cases) {
+  for (const { name, call, intendedPrefix, ownQuery = '' } of cases) {
     it(`${name} percent-encodes a traversal segment instead of passing it through raw`, async () => {
       await call();
       const url = fetchedUrl();
@@ -1730,15 +1735,17 @@ describe('api client path-segment encoding (traversal regression)', () => {
       expect(url).not.toContain(PAYLOAD);
       // ...so no un-escaped traversal or query-string-opening character from
       // the payload survives anywhere in the built URL.
-      expect(url.slice(BASE.length)).not.toContain('../');
-      expect(url.slice(BASE.length)).not.toContain('?');
+      expect(url.endsWith(ownQuery)).toBe(true);
+      const path = url.slice(BASE.length, url.length - ownQuery.length);
+      expect(path).not.toContain('../');
+      expect(path).not.toContain('?');
 
       // The property that actually matters: `fetch`/`URL` normalization can
       // no longer walk the request out of the route it was meant for.
       const resolved = new URL(url);
       expect(resolved.origin).toBe(BASE);
       expect(resolved.pathname.startsWith(intendedPrefix)).toBe(true);
-      expect(resolved.search).toBe('');
+      expect(resolved.search).toBe(ownQuery);
     });
   }
 

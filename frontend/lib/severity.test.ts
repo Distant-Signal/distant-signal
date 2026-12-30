@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   isGoodSeverity,
+  isProblemSeverity,
   isSeverityGroup,
   severityBadgeLabel,
   severityColor,
@@ -148,6 +149,13 @@ describe('isGoodSeverity', () => {
     expect(isGoodSeverity(6)).toBe(false); // SevereDelays
     expect(isGoodSeverity(22)).toBe(false); // Service Closed (informational, not good)
     expect(isGoodSeverity(999)).toBe(false);
+  });
+});
+
+describe('isProblemSeverity', () => {
+  it('leaves out good service, and what only says something of a line', () => {
+    const problems = Array.from({ length: 28 }, (_, severity) => severity).filter(isProblemSeverity);
+    expect(problems).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24]);
   });
 });
 
