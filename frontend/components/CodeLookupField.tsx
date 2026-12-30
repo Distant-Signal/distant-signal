@@ -237,7 +237,7 @@ export function CodeLookupField({
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key !== 'Enter') return;
     // An option highlighted in the open dropdown is Mantine's to pick.
-    if (combobox.dropdownOpened && combobox.getSelectedOptionIndex() !== -1) return;
+    if (listOpen && combobox.getSelectedOptionIndex() !== -1) return;
     commitTyped();
   }
 
@@ -255,11 +255,13 @@ export function CodeLookupField({
       {optionLabel(suggestion)}
     </Combobox.Option>
   ));
-  const hasOptions = options.length > 0 || showNoMatch;
+  // Open only with something in it: an empty list would read "expanded" to a
+  // screen reader and take an Escape of its own to close.
+  const listOpen = combobox.dropdownOpened && !disabled && !readOnly && (options.length > 0 || showNoMatch);
 
   return (
     <Combobox
-      store={combobox}
+      store={{ ...combobox, dropdownOpened: listOpen }}
       readOnly={readOnly}
       onOptionSubmit={(code) => {
         if (code === NO_MATCH_OPTION_VALUE) return;
@@ -311,7 +313,7 @@ export function CodeLookupField({
           )}
         />
       </Combobox.Target>
-      <Combobox.Dropdown hidden={disabled || readOnly || !hasOptions} data-composed>
+      <Combobox.Dropdown data-composed>
         <Combobox.Options {...(label ? { labelledBy: `${id}-label` } : ariaLabel ? { 'aria-label': ariaLabel } : {})}>
           <ScrollArea.Autosize mah={220} type="scroll" scrollbarSize="var(--combobox-padding)" offsetScrollbars="y">
             {options}
