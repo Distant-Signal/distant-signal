@@ -8,7 +8,7 @@ import { getTransitLine, getTransitLineTimetable, getTransitNetwork } from '@/li
 import { formatDate } from '@/lib/dateFormat';
 import { addCalendarDays } from '@/lib/londonWallClock';
 import { pageMetadata, previewImageAlt } from '@/lib/pageMetadata';
-import { orNotFound, TRANSIT_ID } from '@/lib/transit';
+import { localLineId, orNotFound, TRANSIT_ID } from '@/lib/transit';
 import { directionHeading, isHighFrequencyMode } from '@/lib/transitModes';
 import type { TransitDirection } from '@/lib/types';
 
@@ -78,9 +78,9 @@ async function load(network: string, line: string) {
   return Promise.all([orNotFound(getTransitNetwork(network)), orNotFound(getTransitLine(network, line))]);
 }
 
-/** Whether the timetable has nothing on this line on `date`, either way. An
+/** Whether the timetable has nothing on a line on `date`, either way. An
  * extra: a failure says no. */
-async function dayIsMissing(network: string, line: string, date: string): Promise<boolean> {
+async function hasNothingOn(network: string, line: string, date: string): Promise<boolean> {
   try {
     const { frequency } = await getTransitLine(network, line, date);
     return frequency !== null && !frequency.outsideHorizon && frequency.directions.length === 0;
@@ -134,12 +134,25 @@ export default async function TransitTimetablePage({ params, searchParams }: Par
       branch: branch?.id,
     }),
   );
-  // An empty window asks whether the day has anything at all: Metrolink's
-  // timetable leaves out some days its trams run.
-  const missing =
-    network !== 'tfl' && !timetable.outsideHorizon && timetable.trips.length === 0
-      ? await dayIsMissing(network, line, date)
-      : false;
+  // An empty window asks whether the day has anything at all. Metrolink's
+  // timetable leaves out some days its trams run, and then no line has any;
+  // with others running, it is a day this line doesn't (the Green line's
+  // Sundays).
+  const nothingAllDay =
+    network !== 'tfl' &&
+    !timetable.outsideHorizon &&
+    timetable.trips.length === 0 &&
+    (await hasNothingOn(network, line, date));
+  const dayLeftOut =
+    nothingAllDay &&
+    (
+      await Promise.all(
+        detail.lines
+          .map((other) => localLineId(other.id))
+          .filter((id) => id !== line)
+          .map((id) => hasNothingOn(network, id, date)),
+      )
+    ).every(Boolean);
 
   const base = `/transit/${network}/lines/${line}/timetable`;
   const href = (changes: { date?: string; direction?: TransitDirection; from?: number; branch?: string | null }) => {
@@ -207,7 +220,7 @@ export default async function TransitTimetablePage({ params, searchParams }: Par
       <TransitLineTimetable
         network={network}
         timetable={timetable}
-        missing={missing ? { networkName: detail.name } : null}
+        missing={nothingAllDay ? { checkWith: dayLeftOut ? detail.name : null } : null}
       />
 
       <TransitAttributionNote network={detail} />

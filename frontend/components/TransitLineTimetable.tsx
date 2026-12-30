@@ -19,8 +19,9 @@ import type { TransitLineTimetable as Timetable } from '@/lib/types';
  * the side, one column per trip, its scheduled time at each stop (an en
  * dash where it doesn't call). Each stop's name links to its stop page.
  * Scrolls sideways in its own container, so the page never does. `missing`
- * says the timetable has nothing on this line all day, as
- * `TransitStopBoard`'s. */
+ * says the timetable has nothing on this line all day; `checkWith` names
+ * the network when it has nothing on any line, as the timetable may have
+ * left the day out. */
 export function TransitLineTimetable({
   network,
   timetable,
@@ -28,7 +29,7 @@ export function TransitLineTimetable({
 }: {
   network: string;
   timetable: Timetable;
-  missing?: { networkName: string } | null;
+  missing?: { checkWith: string | null } | null;
 }) {
   if (timetable.outsideHorizon) {
     return <ServiceListNotice>The timetable for this date isn&apos;t published yet.</ServiceListNotice>;
@@ -36,8 +37,9 @@ export function TransitLineTimetable({
   if (missing) {
     return (
       <ServiceListNotice>
-        The timetable lists no departures on this line on this day. It can miss days when trams do run, so check with{' '}
-        {missing.networkName} before you travel.
+        The timetable lists no departures on this line on this day.
+        {missing.checkWith &&
+          ` It can miss days when trams do run, so check with ${missing.checkWith} before you travel.`}
       </ServiceListNotice>
     );
   }
