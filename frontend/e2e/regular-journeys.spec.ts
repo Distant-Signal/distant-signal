@@ -1,6 +1,6 @@
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, type BrowserContext } from '@playwright/test';
 import { scanPageBothSchemes } from './a11y-helpers';
-import type { JourneyTemplateListItem, TripPlanResponse } from '../lib/types';
+import type { TripPlanResponse } from '../lib/types';
 import {
   ITINERARY_DEFAULTS,
   testPublicId,
@@ -20,13 +20,12 @@ test.use({ extraHTTPHeaders: SAME_ORIGIN_HEADERS });
 //
 // Drives the real app and api, logged in as the seed's fixture-owner (see
 // e2e/nav.spec.ts's comment on `E2E_SESSION_COOKIE`). Each test makes its
-// own regular journeys and deletes them again; the seed's pair (900201 and
+// own regular journeys, deleted after it (`made`); the seed's pair (900201 and
 // 900202) is the visual spec's and is left alone. The plan request is
 // answered here (`/Trips/plan` is rate limited, and plan.spec.ts spends
 // that budget on real plans).
 
 const SESSION_COOKIE = process.env.E2E_SESSION_COOKIE;
-const SEEDED = new Set([testTemplateId(900201), testTemplateId(900202)]);
 
 async function logIn(context: BrowserContext): Promise<void> {
   const base = new URL(process.env.E2E_BASE_URL ?? 'http://localhost:3000');
@@ -43,16 +42,14 @@ async function logIn(context: BrowserContext): Promise<void> {
   ]);
 }
 
-/** Deletes every regular journey of the seed user's that this spec made. */
-async function deleteOwn(page: Page, keep: ReadonlySet<string> = SEEDED): Promise<void> {
-  const mine = await page.request.get('/api/JourneyTemplates/mine');
-  if (!mine.ok()) return;
-  for (const template of (await mine.json()) as JourneyTemplateListItem[]) {
-    if (!keep.has(template.publicId) && template.target !== null) {
-      await page.request.delete(`/api/JourneyTemplates/${template.publicId}`);
-    }
-  }
-}
+/** The addresses of what the running test made, deleted after it. */
+const made: string[] = [];
+
+// Not in the tests themselves: a clean-up that fails in a `finally` hides why
+// the test did, and one that ran out of time has none left to clean up in.
+test.afterEach(async ({ page }) => {
+  for (const path of made.splice(0)) await page.request.delete(path);
+});
 
 const KGX_EUS_PLAN: TripPlanResponse = {
   ...TRIP_PLAN_DEFAULTS,
@@ -141,9 +138,8 @@ test.describe('the old journey templates pages', () => {
 
 test.describe('regular journeys', () => {
   test.skip(!SESSION_COOKIE, 'set E2E_SESSION_COOKIE to a raw distant_signal_session value');
-  // One at a time: each test's clean-up deletes the regular journeys the
-  // seed user has made, so a test running beside another would delete
-  // that one's mid-test.
+  // One at a time: they are one person's, and the time away one test adds
+  // skips dates of every regular journey.
   test.describe.configure({ mode: 'serial' });
 
   test('makes a regular journey from Plan a journey', async ({ page, context }) => {
@@ -157,38 +153,43 @@ test.describe('regular journeys', () => {
       const response = await route.fetch();
       await route.fulfill({ response, json: { ...(await response.json()), bankHolidayDivision: null } });
     });
+    // Read on its way through: its body is gone once the page has moved on.
+    await page.route('**/api/JourneyTemplates', async (route) => {
+      const response = await route.fetch();
+      if (route.request().method() === 'POST' && response.ok()) {
+        const { templatePublicId } = (await response.json()) as { templatePublicId: string };
+        made.push(`/api/JourneyTemplates/${templatePublicId}`);
+      }
+      await route.fulfill({ response });
+    });
     const divisionSaved = page.waitForRequest(
       (request) => request.method() === 'PUT' && request.url().endsWith('/api/preferences/bank-holiday-division'),
     );
-    try {
-      // The date picker's first day is today: keep the query's date in range.
-      await page.clock.setFixedTime(new Date('2026-09-17T06:00:00Z'));
-      await page.goto('/plan?origin=KGX&destination=EUS&date=2026-09-17&departAfter=08:00');
-      await page.getByRole('button', { name: 'Find routes' }).click();
-      // The card's stretched label covers its radio (a clickable card).
-      const option = page.getByRole('radio', { name: /^08:10 / });
-      await expect(option).toBeAttached();
-      await option.check({ force: true });
-      await page.getByRole('button', { name: 'Make this a regular journey' }).click();
+    // The date picker's first day is today: keep the query's date in range.
+    await page.clock.setFixedTime(new Date('2026-09-17T06:00:00Z'));
+    await page.goto('/plan?origin=KGX&destination=EUS&date=2026-09-17&departAfter=08:00');
+    await page.getByRole('button', { name: 'Find routes' }).click();
+    // The card's stretched label covers its radio (a clickable card).
+    const option = page.getByRole('radio', { name: /^08:10 / });
+    await expect(option).toBeAttached();
+    await option.check({ force: true });
+    await page.getByRole('button', { name: 'Make this a regular journey' }).click();
 
-      await expect(page).toHaveURL(/\/journeys\/regular\/new$/);
-      await expect(page.getByRole('heading', { level: 1, name: 'New regular journey' })).toBeVisible();
-      await expect(page.getByText('Your usual train: 08:10 London Kings Cross to London Euston')).toBeVisible();
-      await expect(page.getByRole('switch', { name: 'Skip bank holidays' })).toBeChecked();
-      await expect(page.getByRole('combobox', { name: /Whose bank holidays/ })).toHaveValue('England and Wales');
-      const axe = await scanPageBothSchemes(page);
-      expect(axe.violations).toEqual([]);
+    await expect(page).toHaveURL(/\/journeys\/regular\/new$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'New regular journey' })).toBeVisible();
+    await expect(page.getByText('Your usual train: 08:10 London Kings Cross to London Euston')).toBeVisible();
+    await expect(page.getByRole('switch', { name: 'Skip bank holidays' })).toBeChecked();
+    await expect(page.getByRole('combobox', { name: /Whose bank holidays/ })).toHaveValue('England and Wales');
+    const axe = await scanPageBothSchemes(page);
+    expect(axe.violations).toEqual([]);
 
-      await page.getByRole('button', { name: 'Save regular journey' }).click();
-      // The answer is saved to Preferences (the seed's own choice again).
-      expect((await divisionSaved).postDataJSON()).toEqual({ division: 'england-and-wales' });
-      await expect(page).toHaveURL(/\/journeys\/regular$/);
-      await expect(
-        page.getByRole('link', { name: 'London Kings Cross to London Euston, leave after 08:00' }),
-      ).toBeVisible();
-    } finally {
-      await deleteOwn(page);
-    }
+    await page.getByRole('button', { name: 'Save regular journey' }).click();
+    // The answer is saved to Preferences (the seed's own choice again).
+    expect((await divisionSaved).postDataJSON()).toEqual({ division: 'england-and-wales' });
+    await expect(page).toHaveURL(/\/journeys\/regular$/);
+    await expect(
+      page.getByRole('link', { name: 'London Kings Cross to London Euston, leave after 08:00' }),
+    ).toBeVisible();
   });
 
   test('skips the next date with its return journey, and undoes it', async ({ page, context }) => {
@@ -218,35 +219,32 @@ test.describe('regular journeys', () => {
       templatePublicId: string;
       returnTemplatePublicId: string;
     };
+    made.push(`/api/JourneyTemplates/${templateId}`, `/api/JourneyTemplates/${returnTemplateId}`);
 
-    try {
-      await page.goto('/journeys/regular');
-      const card = page.locator('[data-regular-pair]', { hasText: 'leave after 07:15' });
-      await expect(
-        card.getByRole('link', { name: 'London Euston to London Kings Cross, leave after 18:00' }),
-      ).toBeVisible();
-      const axe = await scanPageBothSchemes(page);
-      expect(axe.violations).toEqual([]);
+    await page.goto('/journeys/regular');
+    const card = page.locator('[data-regular-pair]', { hasText: 'leave after 07:15' });
+    await expect(
+      card.getByRole('link', { name: 'London Euston to London Kings Cross, leave after 18:00' }),
+    ).toBeVisible();
+    const axe = await scanPageBothSchemes(page);
+    expect(axe.violations).toEqual([]);
 
-      await card.getByRole('button', { name: 'Skip next' }).click();
-      const dialog = page.getByRole('dialog', { name: /^Skip \d{1,2} [A-Z][a-z]{2} \d{4}\?$/ });
-      await expect(dialog.getByRole('checkbox', { name: 'Skip the return journey too' })).toBeChecked();
-      await dialog.getByRole('button', { name: /^Skip \d/ }).click();
-      await expect(card.getByText(/^Skipped \d{1,2} [A-Z][a-z]{2} \d{4}\.$/)).toBeVisible();
+    await card.getByRole('button', { name: 'Skip next' }).click();
+    const dialog = page.getByRole('dialog', { name: /^Skip \d{1,2} [A-Z][a-z]{2} \d{4}\?$/ });
+    await expect(dialog.getByRole('checkbox', { name: 'Skip the return journey too' })).toBeChecked();
+    await dialog.getByRole('button', { name: /^Skip \d/ }).click();
+    await expect(card.getByText(/^Skipped \d{1,2} [A-Z][a-z]{2} \d{4}\.$/)).toBeVisible();
 
-      for (const id of [templateId, returnTemplateId]) {
-        const detail = await page.request.get(`/api/JourneyTemplates/${id}`);
-        expect(((await detail.json()) as { skippedDates: string[] }).skippedDates).toHaveLength(1);
-      }
+    for (const id of [templateId, returnTemplateId]) {
+      const detail = await page.request.get(`/api/JourneyTemplates/${id}`);
+      expect(((await detail.json()) as { skippedDates: string[] }).skippedDates).toHaveLength(1);
+    }
 
-      await card.getByRole('button', { name: 'Undo' }).click();
-      await expect(card.getByRole('button', { name: 'Skip next' })).toBeVisible();
-      for (const id of [templateId, returnTemplateId]) {
-        const detail = await page.request.get(`/api/JourneyTemplates/${id}`);
-        expect(((await detail.json()) as { skippedDates: string[] }).skippedDates).toEqual([]);
-      }
-    } finally {
-      await deleteOwn(page);
+    await card.getByRole('button', { name: 'Undo' }).click();
+    await expect(card.getByRole('button', { name: 'Skip next' })).toBeVisible();
+    for (const id of [templateId, returnTemplateId]) {
+      const detail = await page.request.get(`/api/JourneyTemplates/${id}`);
+      expect(((await detail.json()) as { skippedDates: string[] }).skippedDates).toEqual([]);
     }
   });
 
@@ -267,48 +265,45 @@ test.describe('regular journeys', () => {
     });
     expect(created.ok(), await created.text()).toBe(true);
     const { templatePublicId: templateId } = (await created.json()) as { templatePublicId: string };
+    made.push(`/api/JourneyTemplates/${templateId}`);
     const skipped = async () => {
       const detail = await page.request.get(`/api/JourneyTemplates/${templateId}`);
       return ((await detail.json()) as { skippedDates: string[] }).skippedDates;
     };
 
-    try {
-      await page.goto(`/journeys/regular/${templateId}`);
-      const dates = page.getByRole('group', { name: 'Next dates' });
-      // Every day: the next 8 days, each on.
-      await expect(dates.getByRole('checkbox')).toHaveCount(8);
-      const axe = await scanPageBothSchemes(page);
-      expect(axe.violations).toEqual([]);
+    await page.goto(`/journeys/regular/${templateId}`);
+    const dates = page.getByRole('group', { name: 'Next dates' });
+    // Every day: the next 8 days, each on.
+    await expect(dates.getByRole('checkbox')).toHaveCount(8);
+    const axe = await scanPageBothSchemes(page);
+    expect(axe.violations).toEqual([]);
 
-      const second = dates.getByRole('checkbox').nth(1);
-      // Mantine's chip hides its input: the label is what a person taps.
-      const secondLabel = dates.locator('label').nth(1);
-      await expect(second).toBeChecked();
-      await secondLabel.click();
-      await expect(second).not.toBeChecked();
-      await expect(dates.getByText('Skipped')).toBeVisible();
-      await expect.poll(skipped).toHaveLength(1);
-      await secondLabel.click();
-      await expect(second).toBeChecked();
-      await expect.poll(skipped).toEqual([]);
+    const second = dates.getByRole('checkbox').nth(1);
+    // Mantine's chip hides its input: the label is what a person taps.
+    const secondLabel = dates.locator('label').nth(1);
+    await expect(second).toBeChecked();
+    await secondLabel.click();
+    await expect(second).not.toBeChecked();
+    await expect(dates.getByText('Skipped')).toBeVisible();
+    await expect.poll(skipped).toHaveLength(1);
+    await secondLabel.click();
+    await expect(second).toBeChecked();
+    await expect.poll(skipped).toEqual([]);
 
-      await page.getByRole('button', { name: 'Skip next' }).click();
-      const dialog = page.getByRole('dialog');
-      await dialog.getByRole('combobox', { name: 'How many dates' }).selectOption('3');
-      await expect(dialog).toHaveAccessibleName('Skip 3 dates?');
-      await dialog.getByRole('button', { name: 'Skip 3 dates' }).click();
-      await expect(page.getByText(/^Skipped 3 dates, from /)).toBeVisible();
-      expect(await skipped()).toHaveLength(3);
-      await page.getByRole('button', { name: 'Undo' }).click();
-      await expect(page.getByRole('button', { name: 'Skip next' })).toBeVisible();
-      expect(await skipped()).toEqual([]);
+    await page.getByRole('button', { name: 'Skip next' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('combobox', { name: 'How many dates' }).selectOption('3');
+    await expect(dialog).toHaveAccessibleName('Skip 3 dates?');
+    await dialog.getByRole('button', { name: 'Skip 3 dates' }).click();
+    await expect(page.getByText(/^Skipped 3 dates, from /)).toBeVisible();
+    expect(await skipped()).toHaveLength(3);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByRole('button', { name: 'Skip next' })).toBeVisible();
+    expect(await skipped()).toEqual([]);
 
-      // The form's preview comes from the same rule.
-      await page.goto('/journeys/regular/new');
-      await expect(page.getByText(/^Next dates: /)).toBeVisible();
-    } finally {
-      await deleteOwn(page);
-    }
+    // The form's preview comes from the same rule.
+    await page.goto('/journeys/regular/new');
+    await expect(page.getByText(/^Next dates: /)).toBeVisible();
   });
 
   test('pauses until a date, and time away in Preferences skips every regular journey', async ({ page, context }) => {
@@ -328,61 +323,56 @@ test.describe('regular journeys', () => {
     });
     expect(created.ok(), await created.text()).toBe(true);
     const { templatePublicId: templateId } = (await created.json()) as { templatePublicId: string };
+    made.push(`/api/JourneyTemplates/${templateId}`);
     const detail = async () =>
       (await (await page.request.get(`/api/JourneyTemplates/${templateId}`)).json()) as {
         pausedUntil: string | null;
         upcomingDates: { date: string; skipReason: string | null }[];
       };
-    const awayIds: string[] = [];
 
-    try {
-      // Pause until the third upcoming date: the first two show "Paused".
-      const { upcomingDates } = await detail();
-      const restart = upcomingDates[2]!.date;
-      const res = await page.request.put(`/api/JourneyTemplates/${templateId}/paused-until`, {
-        data: { pausedUntil: restart },
-      });
-      expect(res.ok()).toBe(true);
-      await page.goto(`/journeys/regular/${templateId}`);
-      await expect(page.getByText(/^Paused until \d{1,2} [A-Z][a-z]{2} \d{4}\.$/)).toBeVisible();
-      await expect(page.getByRole('group', { name: 'Next dates' }).getByText('Paused')).toHaveCount(2);
-      const axe = await scanPageBothSchemes(page);
-      expect(axe.violations).toEqual([]);
-      await page.getByRole('button', { name: 'Start again now' }).click();
-      await expect(page.getByRole('button', { name: 'Pause until' })).toBeVisible();
-      await expect.poll(async () => (await detail()).pausedUntil).toBeNull();
+    // Pause until the third upcoming date: the first two show "Paused".
+    const { upcomingDates } = await detail();
+    const restart = upcomingDates[2]!.date;
+    const res = await page.request.put(`/api/JourneyTemplates/${templateId}/paused-until`, {
+      data: { pausedUntil: restart },
+    });
+    expect(res.ok()).toBe(true);
+    await page.goto(`/journeys/regular/${templateId}`);
+    await expect(page.getByText(/^Paused until \d{1,2} [A-Z][a-z]{2} \d{4}\.$/)).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Next dates' }).getByText('Paused')).toHaveCount(2);
+    const axe = await scanPageBothSchemes(page);
+    expect(axe.violations).toEqual([]);
+    await page.getByRole('button', { name: 'Start again now' }).click();
+    await expect(page.getByRole('button', { name: 'Pause until' })).toBeVisible();
+    await expect.poll(async () => (await detail()).pausedUntil).toBeNull();
 
-      // The Pause until dialog passes axe too.
-      await page.getByRole('button', { name: 'Pause until' }).click();
-      await expect(page.getByRole('dialog', { name: 'Pause until a date?' })).toBeVisible();
-      // Once it has faded in: mid-transition, axe reads its colours half-mixed.
-      await expect(page.locator('.mantine-Modal-content')).toHaveCSS('opacity', '1');
-      const dialogAxe = await scanPageBothSchemes(page);
-      expect(dialogAxe.violations).toEqual([]);
-      await page.getByRole('button', { name: 'Cancel' }).click();
+    // The Pause until dialog passes axe too.
+    await page.getByRole('button', { name: 'Pause until' }).click();
+    await expect(page.getByRole('dialog', { name: 'Pause until a date?' })).toBeVisible();
+    // Once it has faded in: mid-transition, axe reads its colours half-mixed.
+    await expect(page.locator('.mantine-Modal-content')).toHaveCSS('opacity', '1');
+    const dialogAxe = await scanPageBothSchemes(page);
+    expect(dialogAxe.violations).toEqual([]);
+    await page.getByRole('button', { name: 'Cancel' }).click();
 
-      // Time away, added in Preferences, skips this regular journey's dates.
-      const away = await page.request.post('/api/preferences/time-away', {
-        data: { startsOn: upcomingDates[1]!.date, endsOn: upcomingDates[1]!.date, label: 'E2E away' },
-      });
-      expect(away.ok(), await away.text()).toBe(true);
-      awayIds.push(((await away.json()) as { period: { publicId: string } }).period.publicId);
-      await page.goto('/account/preferences');
-      const section = page.getByRole('region', { name: 'Time away' });
-      await expect(section.getByText(/^E2E away: /)).toBeVisible();
-      // The whole page, with the new card's period and Connected apps on it.
-      const prefsAxe = await scanPageBothSchemes(page);
-      expect(prefsAxe.violations).toEqual([]);
-      await expect.poll(async () => (await detail()).upcomingDates[1]!.skipReason).toBe('away');
+    // Time away, added in Preferences, skips this regular journey's dates.
+    const away = await page.request.post('/api/preferences/time-away', {
+      data: { startsOn: upcomingDates[1]!.date, endsOn: upcomingDates[1]!.date, label: 'E2E away' },
+    });
+    expect(away.ok(), await away.text()).toBe(true);
+    const { period } = (await away.json()) as { period: { publicId: string } };
+    made.push(`/api/preferences/time-away/${period.publicId}`);
+    await page.goto('/account/preferences');
+    const section = page.getByRole('region', { name: 'Time away' });
+    await expect(section.getByText(/^E2E away: /)).toBeVisible();
+    // The whole page, with the new card's period and Connected apps on it.
+    const prefsAxe = await scanPageBothSchemes(page);
+    expect(prefsAxe.violations).toEqual([]);
+    await expect.poll(async () => (await detail()).upcomingDates[1]!.skipReason).toBe('away');
 
-      await section.getByRole('button', { name: /^Delete time away, E2E away/ }).click();
-      await expect(section.getByText(/Journeys for those dates are added again as usual\./)).toBeVisible();
-      awayIds.length = 0;
-      await expect.poll(async () => (await detail()).upcomingDates[1]!.skipReason).toBeNull();
-    } finally {
-      for (const id of awayIds) await page.request.delete(`/api/preferences/time-away/${id}`);
-      await page.request.delete(`/api/JourneyTemplates/${templateId}`);
-    }
+    await section.getByRole('button', { name: /^Delete time away, E2E away/ }).click();
+    await expect(section.getByText(/Journeys for those dates are added again as usual\./)).toBeVisible();
+    await expect.poll(async () => (await detail()).upcomingDates[1]!.skipReason).toBeNull();
   });
 
   test('repeats every other week or on chosen dates, and keeps a later date', async ({ page, context }) => {
@@ -404,45 +394,42 @@ test.describe('regular journeys', () => {
     });
     expect(created.ok(), await created.text()).toBe(true);
     const { templatePublicId: templateId } = (await created.json()) as { templatePublicId: string };
+    made.push(`/api/JourneyTemplates/${templateId}`);
 
-    try {
-      await page.goto('/journeys/regular');
-      await expect(page.getByText(/^Mon, Wed, every other week/).first()).toBeVisible();
+    await page.goto('/journeys/regular');
+    await expect(page.getByText(/^Mon, Wed, every other week/).first()).toBeVisible();
 
-      // "Add a date" ten days ahead keeps the date for the evening before.
-      await page.goto(`/journeys/regular/${templateId}`);
-      await page.getByRole('button', { name: 'Add a date' }).click();
-      // London's date ten days on, written out (noon UTC, so no zone moves the day).
-      const shown = new Intl.DateTimeFormat('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'UTC',
-      }).format(new Date(`${londonDate(10)}T12:00:00Z`));
-      const field = page.getByRole('dialog', { name: 'Add a date' }).getByLabel('Date');
-      await field.fill(shown);
-      await field.blur();
-      await page.getByRole('button', { name: 'Add journey' }).click();
-      await expect(page.getByText(/The journey is added the evening before\.$/)).toBeVisible();
-      const detail = (await (await page.request.get(`/api/JourneyTemplates/${templateId}`)).json()) as {
-        extraDates: string[];
-      };
-      expect(detail.extraDates).toHaveLength(1);
+    // "Add a date" ten days ahead keeps the date for the evening before.
+    await page.goto(`/journeys/regular/${templateId}`);
+    await page.getByRole('button', { name: 'Add a date' }).click();
+    // London's date ten days on, written out (noon UTC, so no zone moves the day).
+    const shown = new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(new Date(`${londonDate(10)}T12:00:00Z`));
+    const field = page.getByRole('dialog', { name: 'Add a date' }).getByLabel('Date');
+    await field.fill(shown);
+    await field.blur();
+    await page.getByRole('button', { name: 'Add journey' }).click();
+    await expect(page.getByText(/The journey is added the evening before\.$/)).toBeVisible();
+    const detail = (await (await page.request.get(`/api/JourneyTemplates/${templateId}`)).json()) as {
+      extraDates: string[];
+    };
+    expect(detail.extraDates).toHaveLength(1);
 
-      // The form: every other week asks which week, a list of dates asks for dates.
-      await page.goto('/journeys/regular/new');
-      await page.getByRole('combobox', { name: 'Repeats' }).click();
-      await page.getByRole('option', { name: 'Every other week' }).click();
-      await expect(page.getByRole('radio', { name: 'Starting this week' })).toBeChecked();
-      await expect(page.getByText(/^Next dates: /)).toBeVisible();
-      const axe = await scanPageBothSchemes(page);
-      expect(axe.violations).toEqual([]);
-      await page.getByRole('combobox', { name: 'Repeats' }).click();
-      await page.getByRole('option', { name: 'On dates I choose' }).click();
-      await expect(page.getByText('Choose at least one date.')).toBeVisible();
-    } finally {
-      await page.request.delete(`/api/JourneyTemplates/${templateId}`);
-    }
+    // The form: every other week asks which week, a list of dates asks for dates.
+    await page.goto('/journeys/regular/new');
+    await page.getByRole('combobox', { name: 'Repeats' }).click();
+    await page.getByRole('option', { name: 'Every other week' }).click();
+    await expect(page.getByRole('radio', { name: 'Starting this week' })).toBeChecked();
+    await expect(page.getByText(/^Next dates: /)).toBeVisible();
+    const axe = await scanPageBothSchemes(page);
+    expect(axe.violations).toEqual([]);
+    await page.getByRole('combobox', { name: 'Repeats' }).click();
+    await page.getByRole('option', { name: 'On dates I choose' }).click();
+    await expect(page.getByText('Choose at least one date.')).toBeVisible();
   });
 
   test('finds five trains to pick the usual one from, and pages later and earlier', async ({ page, context }) => {
@@ -511,23 +498,20 @@ test.describe('regular journeys', () => {
     });
     expect(created.ok(), await created.text()).toBe(true);
     const { templatePublicId: templateId } = (await created.json()) as { templatePublicId: string };
+    made.push(`/api/JourneyTemplates/${templateId}`);
 
-    try {
-      await page.goto('/journeys/regular');
-      await expect(page.getByText('Fridays: leave after 05:15').first()).toBeVisible();
+    await page.goto('/journeys/regular');
+    await expect(page.getByText('Fridays: leave after 05:15').first()).toBeVisible();
 
-      await page.goto(`/journeys/regular/${templateId}`);
-      await expect(page.getByText(/^Fridays: leave after 05:15\. Your usual train: 05:20 /)).toBeVisible();
+    await page.goto(`/journeys/regular/${templateId}`);
+    await expect(page.getByText(/^Fridays: leave after 05:15\. Your usual train: 05:20 /)).toBeVisible();
 
-      await page.goto('/journeys/regular/new');
-      await page.getByRole('switch', { name: /Different time on some days/ }).check();
-      await expect(page.getByRole('combobox', { name: 'Day' })).toHaveValue('Fridays');
-      await expect(page.getByText('Choose a time first.')).toBeVisible();
-      const axe = await scanPageBothSchemes(page);
-      expect(axe.violations).toEqual([]);
-    } finally {
-      await page.request.delete(`/api/JourneyTemplates/${templateId}`);
-    }
+    await page.goto('/journeys/regular/new');
+    await page.getByRole('switch', { name: /Different time on some days/ }).check();
+    await expect(page.getByRole('combobox', { name: 'Day' })).toHaveValue('Fridays');
+    await expect(page.getByText('Choose a time first.')).toBeVisible();
+    const axe = await scanPageBothSchemes(page);
+    expect(axe.violations).toEqual([]);
   });
 
   test('a regular journey page passes axe', async ({ page, context }) => {
