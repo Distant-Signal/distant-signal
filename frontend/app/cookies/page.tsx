@@ -86,7 +86,7 @@ const LOCAL_STORAGE: readonly StorageItem[] = [
     purpose:
       'Only when you delete a journey or stop tracking a train: notes which one, your account and the time, so that it can be finished if you leave the page before we answer.',
     lasts:
-      'Until the delete is finished or fails, you log out, or you close the tab. If a later page finished it, the note stays, marked as finished, until you log out or close the tab. It is not used after 5 minutes.',
+      'Until the delete is finished or fails, you log out or delete your account, or you close the tab. If a later page finished it, the note stays, marked as finished, until you log out, delete your account or close the tab. It is not used after 5 minutes.',
   },
   {
     name: ANALYTICS_OPT_IN_STORAGE_KEY,
