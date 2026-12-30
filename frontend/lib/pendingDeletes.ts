@@ -70,7 +70,7 @@ interface Delivery {
   id: string;
   /** Every key whose row goes with it: its own, and a train's journeys'. */
   hides: readonly string[];
-  onDeleted: (() => void) | undefined;
+  onDeleted: ((alreadyGone: boolean) => void) | undefined;
   onRestored: (() => void) | undefined;
 }
 
@@ -244,9 +244,11 @@ async function attempt(item: Delivery, keepalive: boolean, storedAt: number | nu
   const turn = {};
   latest.set(key, turn);
   let message: string | null = null;
+  let alreadyGone = false;
   try {
     const response = await fetch(url(id), { method: 'DELETE', keepalive });
-    if (!response.ok && response.status !== 404) {
+    alreadyGone = response.status === 404;
+    if (!response.ok && !alreadyGone) {
       message = await failureFromResponse(failure[0], failure[1], response);
     }
   } catch {
@@ -262,7 +264,7 @@ async function attempt(item: Delivery, keepalive: boolean, storedAt: number | nu
   latest.delete(key);
   if (storedAt !== null) forgetStoredDelete(key, message === null);
   if (message === null) {
-    item.onDeleted?.();
+    item.onDeleted?.(alreadyGone);
     return;
   }
   const wasResent = resent.has(key);
@@ -296,8 +298,12 @@ export function setDeletesAccount(id: string | null | undefined): void {
 }
 
 /** Sends again what an earlier page in this tab sent and got no answer to,
- * and keeps its rows hidden. `onSettled` runs after each answer. */
-export function resendStoredDeletes(onSettled: () => void): void {
+ * and keeps its rows hidden. `onChanged` runs after each answer, except a 404:
+ * the page before did get it through, so this page is up to date but for a
+ * row it hides. That is the usual case, and a refresh that is still loading
+ * makes Firefox undo the visitor's next full navigation (Next.js falls back
+ * to loading the current page when the refresh is cut off). */
+export function resendStoredDeletes(onChanged: () => void): void {
   const unanswered = account === null ? [] : keepStoredDeletesOf(account);
   const items = unanswered.map(({ kind, id, journeys, at }) => ({
     at,
@@ -306,8 +312,10 @@ export function resendStoredDeletes(onSettled: () => void): void {
       kind,
       id,
       hides: keysOf(kind, id, journeys),
-      onDeleted: onSettled,
-      onRestored: onSettled,
+      onDeleted: (alreadyGone: boolean) => {
+        if (!alreadyGone) onChanged();
+      },
+      onRestored: onChanged,
     },
   }));
   for (const { item } of items) for (const key of item.hides) resent.add(key);

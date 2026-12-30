@@ -104,7 +104,9 @@ test.describe('undoing a journey delete (logged in)', () => {
     await confirmDelete(page, journeyId);
     // A full navigation fires pagehide, well inside the 10 seconds.
     await page.goto('/privacy');
-    await expect.poll(() => status(request, journeyId as string), { timeout: 5_000 }).toBe(404);
+    // Chromium drops some of these: then this page sends it again once its
+    // scripts have run, which on a busy runner can take over five seconds.
+    await expect.poll(() => status(request, journeyId as string), { timeout: 15_000 }).toBe(404);
   });
 
   test.describe('when the browser drops the DELETE', () => {

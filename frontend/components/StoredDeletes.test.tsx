@@ -36,7 +36,12 @@ describe('StoredDeletes', () => {
     vi.unstubAllGlobals();
   });
 
-  it.each([204, 404])('sends it again, hidden meanwhile, and is done with a %s', async (status) => {
+  // No refresh for a 404: the page was made after the delete, or just before
+  // it. A refresh still loading makes Firefox undo the next full navigation.
+  it.each([
+    [204, 1],
+    [404, 0],
+  ])('sends it again, hidden meanwhile, and is done with a %s', async (status, refreshes) => {
     let answer = (_: Response): void => {};
     fetchMock.mockReturnValue(new Promise<Response>((resolve) => (answer = resolve)));
     render(page('alex'));
@@ -49,7 +54,7 @@ describe('StoredDeletes', () => {
     expect(storedDeletes()).toEqual([]);
     expect(getPendingDeletes().failures).toEqual([]);
     expect(screen.queryByText('Trip to York')).not.toBeInTheDocument();
-    expect(refresh).toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledTimes(refreshes);
   });
 
   it('shows it again and says so when it fails, and stops trying', async () => {
