@@ -33,6 +33,7 @@ function incident(overrides: Partial<IncidentDetail> = {}): IncidentDetail {
     operators: ['VT', 'AW'],
     affectedStations: [],
     priority: 2,
+    cause: null,
     validityPeriods: [{ fromDate: '2026-10-30T13:50:00Z', toDate: null, isNow: true }],
     isPlanned: false,
     isCleared: false,

@@ -2115,6 +2115,56 @@ a[data-text-link-tone='inherit'] {
   white-space: normal;
 }
 
+/* A chosen operator or cause, and an option in its list, wraps when it is
+ * wider than its field, as with large text: Mantine keeps a chosen one on one
+ * line and cuts it short. */
+:is(.listFilterPanel, .listFilterSheet) .mantine-Pill-root {
+  flex: 0 1 auto;
+  height: auto;
+  min-height: var(--pill-height);
+  border-radius: calc(var(--pill-height) / 2);
+}
+
+/* The cross is sized as a share of its button, so without a width here the
+ * pill leaves room for it at its full size. */
+:is(.listFilterPanel, .listFilterSheet) .mantine-Pill-remove {
+  width: 2em;
+}
+
+:is(.listFilterPanel, .listFilterSheet) :is(.mantine-Pill-label, .mantine-MultiSelect-option) {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+:is(.listFilterPanel, .listFilterSheet) .mantine-MultiSelect-option > span {
+  min-width: 0;
+}
+
+:is(.listFilterPanel, .listFilterSheet) .mantine-MultiSelect-wrapper {
+  container: filter-field / inline-size;
+}
+
+/* Too narrow to have the clear button and arrow beside what is chosen: they
+ * go above it, so it has the field's whole width. The list's own padding is an
+ * inline style. */
+@container filter-field (max-width: 14rem) {
+  .mantine-MultiSelect-input:has(.mantine-Pill-root) {
+    padding-inline-end: var(--input-padding-inline-start);
+  }
+
+  .mantine-MultiSelect-input .mantine-MultiSelect-pillsList:has(.mantine-Pill-root) {
+    padding-block-start: 1.75rem;
+    padding-inline-end: 0 !important;
+  }
+
+  .mantine-MultiSelect-input:has(.mantine-Pill-root) ~ .mantine-MultiSelect-section {
+    bottom: auto;
+    height: 2.25rem;
+  }
+}
+
 /* The phone sheet's "Filters" title, drawn like the popover's h5 title. */
 .listFilterSheetTitle {
   font-size: var(--mantine-h5-font-size);

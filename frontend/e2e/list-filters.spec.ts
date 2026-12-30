@@ -87,6 +87,28 @@ test.describe('/incidents', () => {
     await expect(page.getByRole('heading', { name: 'Currently affects' })).toHaveCount(0);
   });
 
+  test('filters by cause, says how many have none, and keeps it in the URL', async ({ page }) => {
+    const signalling = page.getByRole('link', { name: /Signalling problems between London Kings Cross/ });
+    await page.goto('/incidents?period=all');
+    await expect(signalling).toBeVisible();
+    await page.getByRole('button', { name: 'Filters' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Filters' });
+    await dialog.getByRole('combobox', { name: 'Cause' }).click();
+    await page.getByRole('option', { name: 'Signal or communications fault' }).click();
+    await expect(page).toHaveURL(/[?&]cause=signal_failure(&|$)/);
+
+    await page.reload();
+    await expect(signalling).toBeVisible();
+    await expect(page.getByText('Cause: Signal or communications fault')).toBeVisible();
+    await expect(page.getByRole('link', { name: /Planned engineering work/ })).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: /no known cause\.$/ })).toHaveCount(1);
+
+    await page.goto('/incidents?period=all&cause=none');
+    await expect(page.getByRole('link', { name: /Buses replace trains between Middlesbrough/ })).toBeVisible();
+    await expect(signalling).toHaveCount(0);
+    await expect(page.getByText(/^Cause: /)).toHaveCount(0);
+  });
+
   test('on a phone the filters are a bottom sheet', async ({ page }) => {
     await page.setViewportSize(PHONE);
     await page.goto('/incidents');
@@ -152,6 +174,46 @@ for (const path of ['/lines', '/incidents']) {
     expect(await cutText(dialog.locator('.mantine-Chip-label'))).toEqual([]);
   });
 }
+
+test('a chosen cause is as wide as its label and cross', async ({ page }) => {
+  await page.goto('/incidents?period=all&cause=points_failure');
+  await page.getByRole('button', { name: 'Filters' }).click();
+  const pill = page.getByRole('dialog', { name: 'Filters' }).locator('.mantine-Pill-root');
+  await expect(pill).toBeVisible();
+  const spare = await pill.evaluate(
+    (el) => el.getBoundingClientRect().right - el.querySelector('.mantine-Pill-remove')!.getBoundingClientRect().right,
+  );
+  expect(Math.abs(spare)).toBeLessThanOrEqual(1);
+});
+
+test('with 200% text on a small phone, several causes and their open list are all readable', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/incidents?period=all&cause=signal_failure,track_fault,emergency_services_incident,none');
+  await setTextSize(page, 200);
+  await page.getByRole('button', { name: 'Filters' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Filters' });
+  await expect(dialog.locator('.mantine-Pill-root')).toHaveCount(4);
+  await dialog.getByRole('combobox', { name: 'Cause' }).click();
+  const options = dialog.getByRole('option');
+  await expect(options).toHaveCount(21);
+  expect(await cutText(dialog.locator('.mantine-Pill-label'))).toEqual([]);
+  expect(await cutText(options)).toEqual([]);
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  // The list stays when its field is scrolled out of sight.
+  const lastPill = dialog.locator('.mantine-Pill-root').last();
+  await options.first().evaluate((el) => {
+    const sheet = el.closest('.listFilterSheet')!;
+    const list = el.closest('.mantine-MultiSelect-dropdown')!;
+    sheet.scrollTop += list.getBoundingClientRect().top - sheet.getBoundingClientRect().top + 40;
+  });
+  await expect(lastPill).not.toBeInViewport();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await expect(options.first()).toBeVisible();
+  // An option at the end of the list can be reached and picked.
+  await options.filter({ hasText: 'Operating problem' }).click();
+  await expect(dialog.locator('.mantine-Pill-root')).toHaveCount(5);
+  await expect(page).toHaveURL(/operational_incident/);
+});
 
 test('with 200% text on a small phone, a chip that matches nothing stays in sight', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });

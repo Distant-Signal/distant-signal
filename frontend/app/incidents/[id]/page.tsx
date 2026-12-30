@@ -10,6 +10,7 @@ import { sanitizeDescription } from '@/lib/sanitizeHtml';
 import { IncidentStateBadge } from '@/components/IncidentStateBadge';
 import { ShareButton } from '@/components/ShareButton';
 import { TextLink } from '@/components/TextLink';
+import { causeLabel } from '@/lib/incidentCause';
 import { formatDateTime, TIMES_IN_UK_LOCAL_TIME } from '@/lib/dateFormat';
 import { operatorLabel, tocNameLookup } from '@/lib/displayLabels';
 import { stationLabel } from '@/lib/stationLabel';
@@ -119,6 +120,7 @@ export default async function IncidentDetailPage({ params }: { params: Promise<{
   const tocLookup = tocNameLookup(tocs);
   const stationNamesByCrs = new Map(incident.affectedStations.map((crs, i) => [crs, stationNames[i]]));
   const state = incident.state;
+  const cause = causeLabel(incident.cause);
 
   return (
     <Stack p="lg" gap="md">
@@ -171,6 +173,15 @@ export default async function IncidentDetailPage({ params }: { params: Promise<{
           for this same field. */}
       {incident.operators.length > 0 && (
         <Text c="dimmed">Operators: {incident.operators.map((code) => operatorLabel(code, tocLookup)).join(', ')}</Text>
+      )}
+
+      {cause && (
+        <Stack gap={0}>
+          <Text>Cause: {cause}</Text>
+          <Text size="xs" c="dimmed">
+            Worked out by software from National Rail&apos;s messages about this incident, so it can be wrong.
+          </Text>
+        </Stack>
       )}
 
       {/* `data-rich-text`: see the identical hook and full rationale on

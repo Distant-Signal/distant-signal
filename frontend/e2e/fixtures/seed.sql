@@ -254,6 +254,12 @@ ON CONFLICT (incident_id) DO UPDATE SET
   validity_periods = EXCLUDED.validity_periods, affected_lines = EXCLUDED.affected_lines,
   fetched_at = EXCLUDED.fetched_at, first_seen_at = EXCLUDED.first_seen_at;
 
+-- Their causes, as the enricher stores them. The upcoming one has none, so
+-- list-filters.spec.ts can check that a cause filter says so.
+UPDATE incidents SET extracted_category = 'signal_failure' WHERE incident_id = 'FIXTURE-INCIDENT-1';
+UPDATE incidents SET extracted_category = 'engineering_works' WHERE incident_id = 'FIXTURE-INCIDENT-ENDED';
+UPDATE incidents SET extracted_category = 'other' WHERE incident_id = 'FIXTURE-INCIDENT-UPCOMING';
+
 -- ---------------------------------------------------------------------
 -- Shared train identity + a pinned RESOLVED subscription (the second
 -- train_subscriptions row -- see the unresolved one's comment above for why

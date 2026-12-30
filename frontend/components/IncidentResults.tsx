@@ -5,6 +5,7 @@ import { StateBadge } from './StateBadge';
 import { TextLink } from './TextLink';
 import { LoadingText } from '@/components/LoadingText';
 import { formatDateTime } from '@/lib/dateFormat';
+import { causeLabel } from '@/lib/incidentCause';
 import { affectsSummary, type IncidentResults as IncidentResultsState } from '@/lib/incidentSearch';
 
 /** The archive's results column: one of loading, the empty prompt, an
@@ -136,7 +137,8 @@ export function IncidentResults({
             </Group>
             {/* At most two badges: planned work (real-time is the default
                 and needs no badge) and the incident's state. What it
-                affects is plain dimmed text, operators by name. */}
+                affects is plain dimmed text, operators by name, and so is the
+                cause, where one is known. */}
             <Group gap="xs">
               {row.isPlanned && <StateBadge tone="planned">Planned work</StateBadge>}
               <IncidentStateBadge
@@ -146,6 +148,11 @@ export function IncidentResults({
                 startsAt={row.startsAt}
                 validityEndedAt={row.validityEndedAt}
               />
+              {causeLabel(row.cause) && (
+                <Text size="xs" c="dimmed">
+                  Cause: {causeLabel(row.cause)}
+                </Text>
+              )}
             </Group>
             {affectsSummary(row, tocNamesByCode, lineNamesById) && (
               <Text size="xs" c="dimmed">

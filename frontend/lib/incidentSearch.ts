@@ -1,3 +1,4 @@
+import type { CauseFilter } from '@/lib/incidentCause';
 import { nowInLondon } from '@/lib/londonWallClock';
 import type { IncidentSummary } from '@/lib/types';
 
@@ -93,6 +94,9 @@ export type IncidentResults =
       /** Every incident the search matches (`GET /public/incidents`'
        * `total`, first page only), or `null` from an api that predates it. */
       total: number | null;
+      /** With a cause filter, how many incidents match the others but have no
+       * known cause (first page only). */
+      withoutCause: number | null;
     }
   | 'error'
   | null;
@@ -108,6 +112,7 @@ export interface IncidentFilters {
   preset: DatePreset | null;
   planned: 'all' | 'planned' | 'realtime';
   state: StateFilter;
+  causes: readonly CauseFilter[];
   priorityMin: number | '';
   priorityMax: number | '';
 }
@@ -124,6 +129,7 @@ export const INCIDENT_URL_PARAMS = [
   'planned',
   'state',
   'cleared',
+  'cause',
   'priority_min',
   'priority_max',
 ] as const;
@@ -148,6 +154,7 @@ export function incidentSearchParams(
   if (filters.planned === 'planned') params.set('planned', 'true');
   if (filters.planned === 'realtime') params.set('planned', 'false');
   if (filters.state !== 'all') params.set('state', filters.state);
+  if (filters.causes.length > 0) params.set('cause', filters.causes.join(','));
   if (filters.priorityMin !== '') params.set('priority_min', String(filters.priorityMin));
   if (filters.priorityMax !== '') params.set('priority_max', String(filters.priorityMax));
   return params;
@@ -209,6 +216,7 @@ export function activeIncidentFilterCount(filters: IncidentFilters): number {
     (filters.preset === '30d' ? 0 : 1) +
     (filters.planned === 'all' ? 0 : 1) +
     (filters.state === 'all' ? 0 : 1) +
+    filters.causes.length +
     (filters.priorityMin !== '' || filters.priorityMax !== '' ? 1 : 0)
   );
 }

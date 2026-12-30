@@ -215,6 +215,7 @@ function previewIncident(overrides: Partial<IncidentDetail>): IncidentDetail {
     operators: [],
     affectedStations: [],
     priority: 2,
+    cause: null,
     validityPeriods: [],
     isPlanned: false,
     isCleared: false,

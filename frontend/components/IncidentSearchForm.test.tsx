@@ -62,7 +62,8 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-function okResponse(body: IncidentSearchResponse) {
+function okResponse(page: Omit<IncidentSearchResponse, 'withoutCause'> & { withoutCause?: number | null }) {
+  const body: IncidentSearchResponse = { withoutCause: null, ...page };
   return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) } as Response);
 }
 
@@ -102,6 +103,7 @@ function summary(
     affectedStations: [],
     affectedLines: ['south-western'],
     priority: 3,
+    cause: null,
     isPlanned: false,
     isCleared: false,
     firstSeenAt: '2026-08-30T09:00:00Z',
@@ -311,6 +313,37 @@ describe('IncidentSearchForm', () => {
 
     await waitFor(() => expect(lastRequestUrl().searchParams.get('state')).toBe('upcoming'));
     await waitFor(() => expect(window.location.search).toContain('state=upcoming'));
+  });
+
+  it('filters by cause, in the request and the URL, and says how many have none', async () => {
+    fetchMock.mockReturnValue(okResponse({ results: [], nextCursor: null, total: 8, withoutCause: 12 }));
+    renderWithMantine(<IncidentSearchForm lines={TEST_LINES} tocs={TEST_TOCS} initialCause="fire,gremlins" />);
+    await searchSettled();
+    expect(requestUrl(0).searchParams.get('cause')).toBe('fire');
+    expect(screen.getByRole('status')).toHaveTextContent('8 incidents match. 12 others have no known cause.');
+
+    openFilters();
+    fireEvent.click(screen.getByRole('combobox', { name: 'Cause' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'No known cause' }));
+    await waitFor(() => expect(lastRequestUrl().searchParams.get('cause')).toBe('fire,none'));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('cause')).toBe('fire,none'));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^8 incidents match\.$/));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(lastRequestUrl().searchParams.has('cause')).toBe(false));
+  });
+
+  it("gives a row's cause, and nothing where it isn't known", async () => {
+    fetchMock.mockReturnValue(
+      okResponse({
+        results: [summary({ incidentId: '1', cause: 'signal_failure' }), summary({ incidentId: '2' })],
+        nextCursor: null,
+        total: 2,
+      }),
+    );
+    renderWithMantine(<IncidentSearchForm lines={TEST_LINES} tocs={TEST_TOCS} />);
+    expect(await screen.findAllByText(/^Cause: /)).toHaveLength(1);
+    expect(screen.getByText('Cause: Signal or communications fault')).toBeInTheDocument();
   });
 
   it('restores Upcoming from ?state=upcoming', async () => {
