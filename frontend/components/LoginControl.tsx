@@ -2,33 +2,34 @@
 
 import { Suspense, type ReactNode } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Button, Stack } from '@mantine/core';
 import { tokens } from '@/lib/theme';
+import { LOGIN_PAGE_PATH } from '@/lib/loginHref';
 import { useLoginHref } from './useLoginHref';
 import { TextLink } from './TextLink';
 import { LoginConsentNote } from './LoginConsentNote';
 
 type TextSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
-/** The app's one login control: a link to the backend's login redirect
- * carrying a `return_to` for the current page (`useLoginHref`), so
- * `GET /auth/callback` (`crates/api/src/routes/auth.rs`) sends the visitor
- * back here.
+/** The app's one login control: a link to `/account`, which logged out
+ * says what an account gives you and which accounts work, and whose button
+ * goes on to the login service (`LogInPrompt`). It carries a `return_to` for
+ * the current page (`useLoginHref`), so `GET /auth/callback`
+ * (`crates/api/src/routes/auth.rs`) sends the visitor back here.
  *
  * - `variant="link"` (the default) is a `TextLink`: "Log in to delete this
  *   ticket" under a failed action, or "Log in" in the nav bar.
+ *   On the log-in page itself it is marked as the current page.
  * - `variant="button"` is a filled `Button` rendered as the same link, for
  *   a page whose one anonymous action is logging in (`/groups/join`,
- *   `/groups`, `/account`), so it carries the weight the logged-in
+ *   `/groups`), so it carries the weight the logged-in
  *   equivalent's button does. It keeps its natural width in any parent
  *   (`align="flex-start"`, not a full-column bar). It is followed by the LEG-1 consent note
  *   unless `consentNote={false}` (`LoginPromptModal` places its own).
  *
- * `prefetch={false}` is required, not decorative: the href is not a page
- * but `crates/api/src/routes/auth.rs`'s `login` handler, which writes a
- * `login_state` row and overwrites the `login_state` cookie. Next's
- * viewport prefetch would fire it for every anonymous page view and race a
- * real login click's state.
+ * `prefetch={false}`: the nav's is on every page, and few visitors press
+ * it, so a prefetch would cost a session check per anonymous page view.
  *
  * A Client Component because `useLoginHref` reads `usePathname()` and
  * `useSearchParams()`. The button variant isolates that read behind its
@@ -93,8 +94,15 @@ function LoginTextLink({
   size: TextSize | undefined;
 }) {
   const href = useLoginHref();
+  const isCurrent = usePathname() === LOGIN_PAGE_PATH;
   return (
-    <TextLink href={href} underline={underline} prefetch={false} size={size}>
+    <TextLink
+      href={href}
+      underline={underline}
+      prefetch={false}
+      size={size}
+      ariaCurrent={isCurrent ? 'page' : undefined}
+    >
       {children}
     </TextLink>
   );

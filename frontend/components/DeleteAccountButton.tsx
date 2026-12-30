@@ -23,7 +23,11 @@ export function DeleteAccountButton() {
   const [typed, setTyped] = useState('');
   const confirmed = typed.trim().toLowerCase() === DELETE_ACCOUNT_CONFIRMATION;
   const pathname = usePathname();
-  const search = useSearchParams().toString();
+  const params = new URLSearchParams(useSearchParams());
+  // An earlier failed login's marker (`LoginFailedNotice`), which would say
+  // that this one failed too.
+  params.delete('login');
+  const search = params.toString();
   const returnTo = search ? `${pathname}?${search}` : pathname;
   // The api wants a recent login for this; `reauth=1` makes the login ask again.
   const reauthHref = `/api/auth/login?reauth=1&return_to=${encodeURIComponent(returnTo)}`;

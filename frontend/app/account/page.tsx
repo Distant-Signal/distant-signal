@@ -1,12 +1,16 @@
-import { Button, Card, Stack, Text, Title } from '@mantine/core';
+import { Alert, Button, Card, Stack, Text, Title } from '@mantine/core';
 import { PageColumn } from '@/components/PageColumn';
 import { SectionTitle } from '@/components/SectionTitle';
 import type { Metadata } from 'next';
-import { getSessionOrLoggedOut } from '@/lib/api';
-import { LoginControl } from '@/components/LoginControl';
+import { redirect } from 'next/navigation';
+import { getSessionIfKnown } from '@/lib/api';
+import { LogInPrompt } from '@/components/LogInPrompt';
+import { LoginFailedNotice } from '@/components/LoginFailedNotice';
 import { DeleteAccountButton } from '@/components/DeleteAccountButton';
 import { SessionControls } from '@/components/SessionControls';
 import { ButtonLink } from '@/components/ButtonLink';
+import { LOGIN_PAGE_PATH, loginPageHref, safeReturnTo } from '@/lib/loginHref';
+import { tokens } from '@/lib/theme';
 import { pageMetadata } from '@/lib/pageMetadata';
 
 // Session-dependent: never prerender (see app/page.tsx's own comment).
@@ -15,32 +19,71 @@ export const revalidate = 0;
 const METADATA_TITLE = 'Account & data';
 const METADATA_DESCRIPTION = 'Download the personal data Distant Signal holds about you, or delete your account.';
 
-export const metadata: Metadata = pageMetadata(METADATA_TITLE, METADATA_DESCRIPTION);
+const LOGIN_TITLE = 'Log in or sign up';
+const LOGIN_DESCRIPTION =
+  'What a Distant Signal account gives you, what works without one and which accounts you can use.';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const session = await getSessionIfKnown();
+  return session?.authenticated === false
+    ? pageMetadata(LOGIN_TITLE, LOGIN_DESCRIPTION)
+    : pageMetadata(METADATA_TITLE, METADATA_DESCRIPTION);
+}
 
 /** `/account` -- the visitor's data rights in one place (UK legal audit
  * LEG-4/LEG-5): download everything held about them as JSON
  * (`GET /api/account/export`, UK GDPR Arts. 15 and 20), and delete the
  * account (`DeleteAccountButton`, Art. 17). The retention sentence mirrors
  * the api's default `PAST_TRAVEL_RETENTION_DAYS` (548 days, 18 months)
- * and the backup retention (up to 14 days); see docs/personal-data-retention.md. */
-export default async function AccountPage() {
-  const session = await getSessionOrLoggedOut();
+ * and the backup retention (up to 14 days); see docs/personal-data-retention.md.
+ *
+ * Logged out, it is where every "Log in" control leads (`LogInPrompt`), with
+ * the page to come back to in `return_to`. When the session check fails it
+ * says so instead. */
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ return_to?: string | string[]; login?: string | string[] }>;
+}) {
+  const session = await getSessionIfKnown();
 
-  if (!session.authenticated) {
+  const { return_to, login } = await searchParams;
+  const returnTo = safeReturnTo(return_to);
+  const loginFailed = login === 'failed';
+
+  if (session === null) {
+    // Neither sent on nor asked to log in: a login may just have worked. The
+    // 30-second refresh checks again too, and goes on once it can.
     return (
-      <PageColumn width="form">
+      <PageColumn width="form" gap="lg">
         <Title order={1}>Account &amp; data</Title>
-        <Text>Log in to download your data or delete your account.</Text>
-        <LoginControl variant="button" title="Log in (needs a Distant Signal account)">
-          Log in
-        </LoginControl>
+        <LoginFailedNotice failed={loginFailed} />
+        <Alert color="red">
+          <Stack gap="sm" align="flex-start">
+            <Text size="sm">Couldn&apos;t check whether you&apos;re logged in. Try again.</Text>
+            {/* A plain link: a full load, whatever the router has kept. */}
+            <Button
+              component="a"
+              href={returnTo === null ? LOGIN_PAGE_PATH : loginPageHref(returnTo)}
+              variant="default"
+              mih={tokens.button.touch}
+            >
+              Try again
+            </Button>
+          </Stack>
+        </Alert>
       </PageColumn>
     );
   }
+  if (!session.authenticated) return <LogInPrompt returnTo={returnTo ?? LOGIN_PAGE_PATH} loginFailed={loginFailed} />;
+  // Logged in already, in another tab say: on to where the link was going.
+  if (returnTo !== null) redirect(returnTo);
 
   return (
     <PageColumn width="form" gap="lg">
       <Title order={1}>Account &amp; data</Title>
+      {/* From "Delete my account", which asks for a new login first. */}
+      <LoginFailedNotice failed={loginFailed} />
 
       <Card withBorder component="section" aria-labelledby="download-heading">
         <Stack gap="sm" align="flex-start">

@@ -105,7 +105,7 @@ describe('ConfirmActionButton', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await confirm();
     const link = await screen.findByRole('link', { name: 'Log in to delete this thing' });
-    expect(link).toHaveAttribute('href', '/api/auth/login?return_to=%2Fgroups%2Fgrp-1');
+    expect(link).toHaveAttribute('href', '/account?return_to=%2Fgroups%2Fgrp-1');
     expect(screen.queryByText('no session')).not.toBeInTheDocument();
   });
 

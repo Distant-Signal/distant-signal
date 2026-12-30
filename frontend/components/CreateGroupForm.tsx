@@ -84,7 +84,7 @@ export function CreateGroupForm() {
       >
         {submitting ? 'Creating' : 'Create group'}
       </GatedButton>
-      <LoginPromptModal opened={needsLoginState.needsLogin} onClose={needsLoginState.reset}>
+      <LoginPromptModal opened={needsLoginState.needsLogin} onClose={needsLoginState.reset} loses="form">
         Log in to create a group.
       </LoginPromptModal>
     </Stack>

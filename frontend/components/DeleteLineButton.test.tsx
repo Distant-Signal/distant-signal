@@ -71,7 +71,7 @@ describe('DeleteLineButton', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm delete line' }));
 
     const loginLink = await screen.findByRole('link', { name: 'Log in to delete a line' });
-    expect(loginLink).toHaveAttribute('href', '/api/auth/login?return_to=%2Flines%2Fcustom-my-commute');
+    expect(loginLink).toHaveAttribute('href', '/account?return_to=%2Flines%2Fcustom-my-commute');
     expect(screen.queryByText('no session')).not.toBeInTheDocument();
     expect(pushMock).not.toHaveBeenCalled();
   });

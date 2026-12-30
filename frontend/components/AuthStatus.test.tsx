@@ -59,7 +59,7 @@ describe('AuthStatus', () => {
     renderWithMantine(<AuthStatus session={loggedOut} />);
     const link = screen.getByRole('link', { name: 'Log in' });
     expect(link).toBeInTheDocument();
-    expect(link).toHaveAttribute('href', '/api/auth/login?return_to=%2F');
+    expect(link).toHaveAttribute('href', '/account?return_to=%2F');
   });
 
   // The nav's "Log in" renders at 14px (`sm`), the size the chrome's other text-link-styled controls

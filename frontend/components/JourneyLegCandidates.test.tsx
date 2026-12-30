@@ -614,7 +614,7 @@ describe('JourneyLegCandidates', () => {
     expect(screen.queryByText("Couldn't load candidate trains right now. Try again.")).not.toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'Log in' })).toHaveAttribute(
       'href',
-      '/api/auth/login?return_to=%2Fjourneys%2F1',
+      '/account?return_to=%2Fjourneys%2F1',
     );
   });
 
@@ -649,7 +649,7 @@ describe('JourneyLegCandidates', () => {
 
     expect(await screen.findByRole('link', { name: 'Log in' })).toHaveAttribute(
       'href',
-      '/api/auth/login?return_to=%2Fjourneys%2F1',
+      '/account?return_to=%2Fjourneys%2F1',
     );
   });
 

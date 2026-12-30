@@ -918,7 +918,7 @@ export function PlanTripFlow({
           )}
         </Group>
       )}
-      <LoginPromptModal opened={needsLoginState.needsLogin} onClose={needsLoginState.reset}>
+      <LoginPromptModal opened={needsLoginState.needsLogin} onClose={needsLoginState.reset} loses="route">
         {loginFor && loginFor.routeId !== routeId
           ? `Log in to ${loginFor.verb} the route you chose before, ${loginFor.name}.`
           : `Log in to ${saveVerb} this journey.`}

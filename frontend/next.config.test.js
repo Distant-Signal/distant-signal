@@ -133,6 +133,20 @@ describe('next.config.mjs redirects', () => {
     ]);
   });
 
+  // A login cancelled at the login service comes back to the home page.
+  it('sends a failed login on the home page to the log-in page, and only that', async () => {
+    if (!nextConfig.redirects) throw new Error('next.config.mjs defines no redirects()');
+    const entries = await nextConfig.redirects();
+    expect(entries.filter((entry) => entry.source === '/')).toEqual([
+      {
+        source: '/',
+        has: [{ type: 'query', key: 'login', value: 'failed' }],
+        destination: '/account',
+        permanent: false,
+      },
+    ]);
+  });
+
   it('sends the old journey templates pages to Regular journeys for good', async () => {
     if (!nextConfig.redirects) throw new Error('next.config.mjs defines no redirects()');
     const entries = await nextConfig.redirects();

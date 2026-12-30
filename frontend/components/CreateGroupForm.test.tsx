@@ -75,6 +75,7 @@ describe('CreateGroupForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create group' }));
 
     expect(await screen.findByText('Log in to create a group.')).toBeInTheDocument();
+    expect(screen.getByText(/fill in this form again/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Log in' })).toBeInTheDocument();
     expect(pushMock).not.toHaveBeenCalled();
   });

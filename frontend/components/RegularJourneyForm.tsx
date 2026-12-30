@@ -1103,7 +1103,7 @@ export function RegularJourneyForm({
       >
         Save regular journey
       </Button>
-      <LoginPromptModal opened={needsLoginState.needsLogin} onClose={needsLoginState.reset}>
+      <LoginPromptModal opened={needsLoginState.needsLogin} onClose={needsLoginState.reset} loses="form">
         Log in to save a regular journey.
       </LoginPromptModal>
     </Stack>

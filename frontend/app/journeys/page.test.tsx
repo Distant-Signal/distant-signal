@@ -130,10 +130,7 @@ describe('JourneysPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Journeys' })).toBeInTheDocument();
     expect(screen.getByText('Log in to see your journeys and how your trains ran.')).toBeInTheDocument();
     expect(screen.queryByText('Log in required')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute(
-      'href',
-      '/api/auth/login?return_to=%2Fjourneys',
-    );
+    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/account?return_to=%2Fjourneys');
   });
 
   it('null (not logged in): offers Plan a journey first, as a button, then a train search', async () => {

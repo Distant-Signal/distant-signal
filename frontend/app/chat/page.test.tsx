@@ -68,7 +68,7 @@ describe('ChatPage', () => {
     const link = screen.getByRole('link', {
       name: 'Log in to ask about live departures, disruptions and journeys',
     });
-    expect(link).toHaveAttribute('href', '/api/auth/login?return_to=%2Fchat');
+    expect(link).toHaveAttribute('href', '/account?return_to=%2Fchat');
   });
 
   // The chat has no access group any more: any account gets it, with no

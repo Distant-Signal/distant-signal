@@ -328,7 +328,7 @@ describe('CustomLineForm', () => {
     expect(await screen.findByText('Log in to edit a custom line.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute(
       'href',
-      '/api/auth/login?return_to=%2Flines%2Fmy-line%2Fedit',
+      '/account?return_to=%2Flines%2Fmy-line%2Fedit',
     );
     expect(screen.queryByText('no session')).not.toBeInTheDocument();
   });

@@ -334,7 +334,7 @@ export function CustomLineForm({
         </Stack>
       </Collapse>
       {error && <Alert color="red">{error}</Alert>}
-      <LoginPromptModal opened={needsLoginState.needsLogin} onClose={needsLoginState.reset}>
+      <LoginPromptModal opened={needsLoginState.needsLogin} onClose={needsLoginState.reset} loses="form">
         Log in to {existingLine ? 'edit' : 'create'} a custom line.
       </LoginPromptModal>
       {cancelHref ? (

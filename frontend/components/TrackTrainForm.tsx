@@ -861,7 +861,7 @@ export function TrackTrainForm({
       />
       {/* The modal copy follows the mode: in window mode nothing is tracked yet
           (a window search has no chosen train). */}
-      <LoginPromptModal opened={needsLoginState.needsLogin} onClose={needsLoginState.reset}>
+      <LoginPromptModal opened={needsLoginState.needsLogin} onClose={needsLoginState.reset} loses="form">
         {mode === 'window' ? 'Log in to search for a train.' : 'Log in to track this train.'}
       </LoginPromptModal>
     </Stack>

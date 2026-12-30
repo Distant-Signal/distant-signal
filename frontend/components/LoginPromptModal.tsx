@@ -4,6 +4,13 @@ import { Group, Modal, Text } from '@mantine/core';
 import { LoginConsentNote } from './LoginConsentNote';
 import { LoginControl } from './LoginControl';
 
+/** What a visitor has to do again once they come back logged in, by what
+ * the page can't keep. */
+const REDO = {
+  form: "You'll need to fill in this form again after you log in.",
+  route: "You'll need to search and choose your route again after you log in.",
+};
+
 /** Thin, fully-controlled presentational wrapper -- mirrors
  * `ConfirmActionButton`'s own
  * `<Modal opened={opened} onClose={close}>` usage. The button is
@@ -38,15 +45,20 @@ import { LoginControl } from './LoginControl';
 export function LoginPromptModal({
   opened,
   onClose,
+  loses,
   children,
 }: {
   opened: boolean;
   onClose: () => void;
+  /** Set where the visitor's entries are not kept while they log in, so
+   * the box says so: a form's fields, or the planner's chosen route. */
+  loses?: keyof typeof REDO | undefined;
   children: React.ReactNode;
 }) {
   return (
     <Modal opened={opened} onClose={onClose} title="Log in required" closeButtonProps={{ 'aria-label': 'Close' }}>
       <Text>{children}</Text>
+      {loses && <Text mt="xs">{REDO[loses]}</Text>}
       {/* LEG-1: only once the terms and privacy notice are published. */}
       <LoginConsentNote mt="sm" />
       <Group justify="end" mt="md">

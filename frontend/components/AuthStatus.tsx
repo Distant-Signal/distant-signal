@@ -13,9 +13,8 @@ import type { SessionInfo } from '@/lib/types';
  * `AccountMenu`) need `'use client'`; the branch between them is a
  * server-side decision, so it stays here.
  *
- * Logged out: a plain nav link to `/api/auth/login` — a full browser
- * navigation is enough to kick off the OIDC redirect, no client JS
- * required (see `crates/api/src/routes/auth.rs`'s `login` handler).
+ * Logged out: a plain nav link to the page that explains logging in
+ * (`LogInPrompt`), whose button starts it; no client JS required.
  *
  * Logged in: an avatar that opens `AccountMenu`. This used to render the
  * display name as visible text next to a full "Log out" `Button`, which
