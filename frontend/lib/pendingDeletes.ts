@@ -68,7 +68,9 @@ interface Delivery {
   key: string;
   kind: DeleteKind;
   id: string;
-  /** Every key whose row goes with it: its own, and a train's journeys'. */
+  /** A train's own journeys (`ScheduleDeleteInput.journeys`). */
+  journeys: readonly string[];
+  /** Every key whose row goes with it: its own, and `journeys`'. */
   hides: readonly string[];
   /** Sent again for an earlier page, which may be waiting for the answer. */
   forEarlierPage: boolean;
@@ -77,7 +79,6 @@ interface Delivery {
 }
 
 interface Entry extends PendingDelete, Delivery {
-  journeys: readonly string[];
   keepsId: boolean;
   timer: ReturnType<typeof setTimeout> | null;
   remaining: number;
@@ -273,18 +274,52 @@ async function attempt(item: Delivery, keepalive: boolean, storedAt: number | nu
       for (const hidden of item.hides) deleted.add(hidden);
       publish();
     }
-    item.onDeleted?.(alreadyGone);
+    const kept = await stillThere(item.journeys);
+    if (kept.length > 0) showAgain([key, ...kept.map((journey) => deleteKey('journey', journey))]);
+    item.onDeleted?.(alreadyGone && kept.length === 0);
     return;
   }
-  const wasResent = resent.has(key);
-  for (const hidden of item.hides) {
-    deleted.delete(hidden);
-    resent.delete(hidden);
-  }
-  if (wasResent) hideDeletedRows([...resent]);
   failures = [...failures.filter((f) => f.key !== key), { key, message }];
-  publish();
+  showAgain(item.hides);
   item.onRestored?.();
+}
+
+function showAgain(keys: readonly string[]): void {
+  for (const key of keys) {
+    deleted.delete(key);
+    resent.delete(key);
+  }
+  hideDeletedRows([...resent]);
+  publish();
+}
+
+/** How long to wait to hear whether a journey is gone. */
+const STILL_THERE_TIMEOUT_MS = 2_000;
+
+/** Which of a train's own journeys the api kept when it stopped tracking the
+ * train: one that was given another leg since the page was made is no longer
+ * the train's own, and keeps the train too. One that can't be read counts as
+ * gone, as it nearly always is, and so does one that isn't answered in time:
+ * the refresh and logging out wait for this. */
+async function stillThere(journeys: readonly string[]): Promise<string[]> {
+  if (journeys.length === 0) return [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeUp = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), STILL_THERE_TIMEOUT_MS);
+  });
+  const there = await Promise.all(
+    journeys.map((id) =>
+      Promise.race([
+        timeUp,
+        fetch(DELETES.journey.url(id)).then(
+          ({ ok }) => ok,
+          () => false,
+        ),
+      ]),
+    ),
+  );
+  clearTimeout(timer);
+  return journeys.filter((_, index) => there[index]);
 }
 
 const isStored = (key: string) => storedDeletes().some((entry) => deleteKey(entry.kind, entry.id) === key);
@@ -320,6 +355,7 @@ export function resendStoredDeletes(onChanged: () => void): void {
       key: deleteKey(kind, id),
       kind,
       id,
+      journeys: journeys ?? [],
       hides: keysOf(kind, id, journeys),
       forEarlierPage: true,
       onDeleted: (alreadyGone: boolean) => {
