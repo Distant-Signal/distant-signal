@@ -1,7 +1,7 @@
 import type { ComboboxProps, MantineThemeComponents, PopoverProps } from '@mantine/core';
 
-/** Mantine theme settings for what a field opens: an option list, or a
- * calendar, whose popover is set through each date field.
+/** Mantine theme settings for what a field or button opens: an option list, a
+ * menu, or a calendar, whose popover is set through each date field.
  *
  * `hideDetached` is Mantine's own habit of hiding an open list once its field
  * is out of sight. A list taller than the room for it (a calendar with large
@@ -19,6 +19,7 @@ export function listTheme(
   const calendar = { defaultProps: { popoverProps: settings } };
   return {
     Combobox: { defaultProps: settings },
+    Menu: { defaultProps: settings },
     DateInput: calendar,
     DatePickerInput: calendar,
     DateTimePicker: calendar,

@@ -111,6 +111,36 @@ test.describe('open lists', () => {
     await expect(lastWeek).toBeInViewport({ ratio: 1 });
   });
 
+  for (const [screen, viewport] of [
+    ['a small phone', { width: 320, height: 568 }],
+    ['a phone on its side', { width: 844, height: 390 }],
+  ] as const) {
+    test(`with 200% text on ${screen}, the arrow keys reach the end of the journey menu`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/journeys/${JOURNEY_ID}`);
+      // The number moves to the journey's own address, a new page with its own text size.
+      await page.waitForURL(/\/journeys\/j_/);
+      await setTextSize(page, 200);
+      const button = page.getByRole('button', { name: 'More actions for this journey' });
+      await waitUntilHydrated(button);
+      await button.click();
+      const items = page.getByRole('menuitem');
+      await expect(items.first()).toBeFocused();
+      const menu = await page.getByRole('menu').boundingBox();
+      expect(menu!.height, 'the menu to be taller than the screen').toBeGreaterThan(viewport.height);
+      for (let item = 1; item < (await items.count()); item++) {
+        await page.keyboard.press('ArrowDown');
+        await expect(items.nth(item)).toBeFocused();
+      }
+      await expect(button).not.toBeInViewport();
+      const last = page.getByRole('menuitem', { name: 'Delete journey' });
+      await expect(last).toBeFocused();
+      await expect(last).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('dialog', { name: 'Delete this journey?' })).toBeVisible();
+    });
+  }
+
   for (const { path, open, dialogName, label } of ESCAPE_DIALOGS) {
     test(`${dialogName}: Escape closes the calendar, then the dialog`, async ({ page }) => {
       // "Track this journey again" shows its date once the routes have answered.

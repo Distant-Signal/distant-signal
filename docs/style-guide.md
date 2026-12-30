@@ -750,7 +750,7 @@ used, rather than as a literal in a component.
   mount; live train data and station boards are exempt for an age under 90
   minutes across the 02:00 to 03:00 UTC lull. When the freshness fetch fails
   the panel is one line, "Couldn't load data freshness. Try again."
-- **Open option lists and calendars** follow `lib/listTheme.ts`, set once for
+- **Open option lists, menus and calendars** follow `lib/listTheme.ts`, set once for
   each place, so a field passes no `withinPortal` or `hideDetached`. On a page
   the list stays open and scrolls with its field; in a dialog or drawer it
   hides once its field is out of sight, or it would hang outside; in the
