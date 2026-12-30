@@ -1,7 +1,7 @@
 'use client';
 
 import type { RouteShortcuts } from '@/lib/routeShortcuts';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Anchor, Button, Group, List, ListItem, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { GatedButton } from '@/components/GatedButton';
 import { useRouter } from 'next/navigation';
@@ -11,7 +11,6 @@ import { ItineraryOption } from './ItineraryOption';
 import { useNeedsLogin } from './useNeedsLogin';
 import { LoginPromptModal } from './LoginPromptModal';
 import {
-  optionLabelText,
   isTooLargeSearchError,
   noResultHint,
   noResultMessage,
@@ -21,7 +20,15 @@ import {
 } from '@/lib/tripPlan';
 import { planPageSearch, type PlanFormInitial } from '@/lib/tripPlanUrl';
 import { listsDepartures, loadMore, PlanSession, searchPlan } from '@/lib/planSearch';
-import { isDone, listPlan, shownEntries, startList, type PageDirection, type PlanList } from '@/lib/tripPlanPaging';
+import {
+  isDone,
+  listPlan,
+  NEXT_LABELS,
+  shownEntries,
+  startList,
+  type PageDirection,
+  type PlanList,
+} from '@/lib/tripPlanPaging';
 import { formatDate } from '@/lib/dateFormat';
 import { calendarAt, timingMode, timingSummary } from '@/lib/tripPlanTiming';
 import { captureScrollAnchor, restoreScrollAnchor, type ScrollAnchor } from '@/lib/scrollAnchor';
@@ -30,7 +37,6 @@ import {
   mergeStationNames,
   nameStationsIn,
   planStationNames,
-  stationInSentence,
   stationNameToSave,
   type PlanStationNames,
 } from '@/lib/planStationNames';
@@ -71,12 +77,13 @@ import { apiRefusalMessage, describeFailure } from '@/lib/failure';
 import { newSaveKey, savedNothing, type SaveKey } from '@/lib/saveAttempt';
 import { trackFeature } from '@/lib/usageAnalytics';
 
-/** Whether a "Compare options" result is an option other than the fastest
- * (labelled, but not "Fastest"), for the usage counts (DS-190). */
+/** Whether a "Compare options" result is an option other than the fastest, for
+ * the usage counts (DS-190): labelled, but not "Fastest", nor only as a later
+ * or earlier departure. */
 function isOtherOption(itinerary: TripPlanItinerary, query: TripPlanQuery | null): boolean {
   if (query?.results !== 'options') return false;
-  const labels = itinerary.labels ?? [];
-  return labels.length > 0 && !labels.some((label) => label.kind === 'fastest');
+  const kinds = (itinerary.labels ?? []).map((label) => label.kind);
+  return kinds.some((kind) => !NEXT_LABELS.has(kind)) && !kinds.includes('fastest');
 }
 
 /** One route's save, kept whatever is chosen or searched for meanwhile. The
@@ -682,7 +689,7 @@ export function PlanTripFlow({
       stopAccess: plan?.access,
       operatorName: operatorCatalogue ? nameOfOperator : undefined,
     };
-    const entry = list ? shownEntries(list)[index] : undefined;
+    const entry = list?.entries[index];
     if (!showsDepartures) {
       // The save sends every part of the journey, so it is judged whole.
       const parts = plan?.segments.flatMap((segment) => segment.itineraries[index] ?? []) ?? [];
@@ -694,16 +701,12 @@ export function PlanTripFlow({
         />
       );
     }
-    const isOtherRoute = list !== null && index >= list.entries.length;
-    const alternative = isOtherRoute ? journey?.labels?.find((label) => label.kind === 'alternative') : undefined;
     return (
       <DepartureOption
         {...props}
-        setOff={entry && { minutes: entry.departure, serviceDate: list?.serviceDate ?? answeredQuery.date }}
+        setOff={entry && { minutes: entry.departure, serviceDate: list.serviceDate }}
         extraChangeMinutes={plan.appliedExtraChangeMinutes}
-        // Also one chosen among the other routes that a later page moved.
-        initiallyOpen={props.selected || plan.segments[segmentIndex]?.itineraries.length === 1}
-        via={alternative ? optionLabelText(alternative, (code) => stationInSentence(code, stationNames)) : undefined}
+        initiallyOpen={plan.segments[segmentIndex]?.itineraries.length === 1}
       />
     );
   }
@@ -719,6 +722,29 @@ export function PlanTripFlow({
       );
     });
   }
+
+  /** Which way the departures under their own heading go, if this list has any. */
+  const apartWay = list?.apartWay ?? null;
+
+  function renderPageControl(direction: PageDirection) {
+    if (!list) return null;
+    const looking = stillLooking(list) && searchDirection(list) === direction;
+    return (
+      <PageControl
+        direction={direction}
+        done={isDone(list, direction) ? noMoreRoutes(direction, list) : null}
+        short={shortPageNote(direction, list)}
+        error={pagingError?.direction === direction ? pagingError.message : null}
+        nothingYet={nothingYet === direction || looking ? noRoutesYet(direction, list) : null}
+        loading={paging === direction}
+        otherLoading={paging !== null}
+        onLoad={() => void loadPage(direction)}
+      />
+    );
+  }
+
+  const segmentName = (segment: TripPlanResponse['segments'][number]) =>
+    `${planCodeLabel(segment.originCrs)} to ${planCodeLabel(segment.destinationCrs)}`;
 
   const operatorOnly = (operators: string[]) => operatorOnlyLabel(operators, nameOfOperator, preferEntries);
 
@@ -796,22 +822,7 @@ export function PlanTripFlow({
           <Text size="sm">{notice.message}</Text>
         </Alert>
       ))}
-      {list && (
-        <PageControl
-          direction="earlier"
-          done={isDone(list, 'earlier') ? noMoreRoutes('earlier', list) : null}
-          short={shortPageNote('earlier', list)}
-          error={pagingError?.direction === 'earlier' ? pagingError.message : null}
-          nothingYet={
-            nothingYet === 'earlier' || (stillLooking(list) && searchDirection(list) === 'earlier')
-              ? noRoutesYet('earlier', list)
-              : null
-          }
-          loading={paging === 'earlier'}
-          otherLoading={paging !== null}
-          onLoad={() => void loadPage('earlier')}
-        />
-      )}
+      {apartWay !== 'earlier' && renderPageControl('earlier')}
       {/* `ds-no-scroll-anchor`: the scroll position is held by
           `restoreScrollAnchor` alone, never twice. Only with a plan: an
           empty Stack still takes the outer Stack's gap, which put 16px
@@ -822,7 +833,7 @@ export function PlanTripFlow({
             // Computed once per segment -- reused for both the heading and
             // the "no route found" alert below, so the two can never drift
             // out of sync with each other's formatting.
-            const segmentLabel = `${planCodeLabel(segment.originCrs)} to ${planCodeLabel(segment.destinationCrs)}`;
+            const segmentLabel = segmentName(segment);
             return (
               <Stack key={segmentIndex} gap="xs">
                 <Text component="h2" fw={600}>
@@ -861,32 +872,29 @@ export function PlanTripFlow({
               </Stack>
             );
           })}
+          {/* The earlier departures go last, with the button for more of them,
+              so the button for later ones comes here. */}
+          {apartWay === 'earlier' && renderPageControl('later')}
+          {list && list.apart.length > 0 && (
+            <Stack gap="xs" data-apart-trains>
+              <Text component={plan.segments.length === 1 ? 'h3' : 'h2'} fw={600}>
+                {apartWay === 'earlier' ? 'Earlier departures' : 'Later departures'}
+              </Text>
+              {plan.segments.map((segment, segmentIndex) => (
+                <Fragment key={segmentIndex}>
+                  {plan.segments.length > 1 && (
+                    <Text component="h3" size="sm" fw={600}>
+                      {segmentName(segment)}
+                    </Text>
+                  )}
+                  {renderOptions(segmentIndex, segment.itineraries.slice(list.entries.length), list.entries.length)}
+                </Fragment>
+              ))}
+            </Stack>
+          )}
         </Stack>
       )}
-      {list && (
-        <PageControl
-          direction="later"
-          done={isDone(list, 'later') ? noMoreRoutes('later', list) : null}
-          short={shortPageNote('later', list)}
-          error={pagingError?.direction === 'later' ? pagingError.message : null}
-          nothingYet={
-            nothingYet === 'later' || (stillLooking(list) && searchDirection(list) === 'later')
-              ? noRoutesYet('later', list)
-              : null
-          }
-          loading={paging === 'later'}
-          otherLoading={paging !== null}
-          onLoad={() => void loadPage('later')}
-        />
-      )}
-      {list && list.others.length > 0 && (
-        <Stack gap="xs" className="ds-no-scroll-anchor" data-other-routes>
-          <Text component="h3" fw={600}>
-            Other routes
-          </Text>
-          {renderOptions(0, plan?.segments[0]?.itineraries.slice(list.entries.length) ?? [], list.entries.length)}
-        </Stack>
-      )}
+      {renderPageControl(apartWay ?? 'later')}
       {saveFailure &&
         (saveFailure.late && saveFailure.routeId !== routeId ? (
           <LateSaveFailure failure={saveFailure.late} canChooseAgain={saveFailure.late.searched === searchedPlan} />
@@ -1073,13 +1081,13 @@ function PageControl({
   );
 }
 
-/** The search's outcome for the live region: how many routes it found. */
+/** The search's outcome for the live region: how many routes it found, each
+ * whole, with every stop to call at. */
 function routesFoundAnnouncement(plan: TripPlanResponse, list: PlanList | null): string {
-  const others = list?.others.length ?? 0;
-  const shown = list ? listPlan(list) : plan;
-  const routes = shown.segments.reduce((total, segment) => total + segment.itineraries.length, 0) - others;
-  if (routes + others === 0) return 'No routes found.';
+  const routes = list ? list.entries.length : Math.min(...plan.segments.map(({ itineraries }) => itineraries.length));
+  const apart = list?.apart.length ?? 0;
+  if (routes + apart === 0) return 'No routes found.';
   const found = routes === 1 ? '1 route found' : `${routes} routes found`;
-  if (others === 0) return `${found}.`;
-  return `${found}, and ${others === 1 ? '1 other route' : `${others} other routes`}.`;
+  if (apart === 0) return `${found}.`;
+  return `${found}, and ${apart} ${list?.apartWay} ${apart === 1 ? 'departure' : 'departures'}.`;
 }

@@ -1,7 +1,13 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 // Types only (erased): scripts/visual-tests.py ships this spec into its
 // container with nothing but @playwright/test beside it.
-import type { TripPlanItinerary, TripPlanLeg, TripPlanResponse, TripPlanTransitLeg } from '../lib/types';
+import type {
+  PlannerOperatorCatalogue,
+  TripPlanItinerary,
+  TripPlanLeg,
+  TripPlanResponse,
+  TripPlanTransitLeg,
+} from '../lib/types';
 import type * as Api from '../lib/api-types';
 
 // Visual regression screenshots of the main pages, at phone (390px) and
@@ -582,7 +588,7 @@ async function openGroupDialog(page: Page, path: string, button: string, title: 
   await expect(page.getByRole('dialog', { name: title })).toBeVisible();
 }
 
-/** A plain search's five departures, one of each thing a card can say:
+/** Two pages of a plain search's departures, one of each thing a card can say:
  * direct and on time, a slower direct train it overtakes, a change with a
  * late train, a cancelled train, and two changes after a walk. */
 function departuresPlan(): TripPlanResponse {
@@ -678,7 +684,7 @@ function departuresPlan(): TripPlanResponse {
   ];
   return {
     ...tramPlan('tram'),
-    count: 5,
+    count: 3,
     resumeFrom: { time: '07:51:00', dayOffset: 0 },
     segments: [
       {
@@ -755,26 +761,138 @@ function namedPlan(): TripPlanResponse {
   };
 }
 
-/** Searches from Stockport to Leeds on /plan, answered by `answer`. */
-async function mockPlan(page: Page, answer: TripPlanResponse) {
-  await page.route('**/api/Trips/plan?*', (route) => route.fulfill({ json: answer }));
+/** What the api answers Compare options' `count=5` with: the fastest train,
+ * another train company's, a route by tram, and two later departures. */
+function comparePlan(): TripPlanResponse {
+  const base = departuresPlan();
+  const [slow, fast] = base.segments[0]!.itineraries as [TripPlanItinerary, TripPlanItinerary];
+  /** `fast`'s next train. */
+  const later = (uid: string, departs: string, arrives: string): TripPlanItinerary => ({
+    ...fast,
+    legs: fast.legs.map((leg) =>
+      leg.kind === 'train'
+        ? {
+            ...leg,
+            trainUid: uid,
+            scheduledDeparture: departs,
+            scheduledArrival: arrives,
+            publicDeparture: departs,
+            publicArrival: arrives,
+          }
+        : leg,
+    ),
+  });
+  // A company with a long name, as the card and its badge have to fit it.
+  const other = {
+    ...slow,
+    legs: slow.legs.map((leg) => (leg.kind === 'train' ? { ...leg, operator: 'LM' } : leg)),
+  };
+  type Option = [itinerary: TripPlanItinerary, departs: string, arrives: string, label: Api.OptionLabel];
+  const options: Option[] = [
+    [fast, '07:12:00', '08:29:00', { kind: 'fastest' }],
+    [other, '07:05:00', '08:52:00', { kind: 'otherOperator', operators: ['LM'] }],
+    [tramPlan('tram').segments[0]!.itineraries[0]!, '07:00:00', '09:00:00', { kind: 'alternative', viaCrs: 'MCV' }],
+    [later('E2ECO4', '07:42:00', '08:59:00'), '07:42:00', '08:59:00', { kind: 'laterTrain' }],
+    [later('E2ECO5', '08:12:00', '09:29:00'), '08:12:00', '09:29:00', { kind: 'laterTrain' }],
+  ];
+  const { resumeFrom: _resumeFrom, ...plan } = base;
+  return {
+    ...plan,
+    results: 'options',
+    count: 5,
+    segments: [
+      {
+        ...base.segments[0]!,
+        itineraries: options.map(([itinerary, , , label]) => ({ ...itinerary, labels: [label] })),
+      },
+    ],
+    journeys: options.map(([itinerary, departs, arrives, label]) => ({
+      changeCount: itinerary.changeCount,
+      accessChangeCount: 0,
+      departure: { time: departs, dayOffset: 0 },
+      arrival: { time: arrives, dayOffset: 0 },
+      totalDurationMinutes: itinerary.totalDurationMinutes,
+      labels: [label],
+    })),
+  };
+}
+
+/** `plan` with only its journeys `from` to `to`. */
+const slicePlan = (plan: TripPlanResponse, from: number, to: number): TripPlanResponse => ({
+  ...plan,
+  count: 3,
+  segments: plan.segments.map((segment) => ({ ...segment, itineraries: segment.itineraries.slice(from, to) })),
+  journeys: plan.journeys.slice(from, to),
+});
+
+/** Names the operators of `comparePlan` in the catalogue that the page's data
+ * (`__next_f`) comes with. The seed names none of them, as /operators would list
+ * any it did. Edited in the browser: `route.fetch` can't reach the site from
+ * the container of scripts/visual-tests.py. */
+async function nameOperators(page: Page) {
+  const named: PlannerOperatorCatalogue['operators'] = [
+    { code: 'LM', name: 'London Northwestern Railway' },
+    { code: 'NT', name: 'Northern' },
+    { code: 'TP', name: 'TransPennine Express' },
+  ];
+  await page.addInitScript(
+    (entries) => {
+      const withNames = (chunk: unknown): unknown =>
+        Array.isArray(chunk)
+          ? chunk.map((part: unknown) =>
+              typeof part === 'string'
+                ? part.replace(/"planOperators":\{.*?"operators":\[/s, (start) => `${start}${entries},`)
+                : part,
+            )
+          : chunk;
+      const data: unknown[] = [];
+      // Next puts its own `push` in place once it has loaded.
+      let push: (...chunks: unknown[]) => number = Array.prototype.push;
+      Object.defineProperty(data, 'push', {
+        get:
+          () =>
+          (...chunks: unknown[]) =>
+            push.apply(data, chunks.map(withNames)),
+        set: (next: typeof push) => {
+          push = next;
+        },
+      });
+      Object.assign(window, { __next_f: data });
+    },
+    JSON.stringify(named).slice(1, -1),
+  );
+}
+
+/** Searches from Stockport to Leeds on /plan, answered by each of `answers` in
+ * turn. */
+async function mockPlan(page: Page, ...answers: TripPlanResponse[]) {
+  await page.route('**/api/Trips/plan?*', (route) => route.fulfill({ json: answers.shift() }));
   await page.route('**/api/stations?*', (route) => {
     const code = (new URL(route.request().url()).searchParams.get('q') ?? '').toUpperCase();
     const name = TRAM_PLAN_STATIONS[code];
     return route.fulfill({ json: name ? [{ code, name }] : [] });
   });
   await page.clock.setFixedTime(FIXED_NOW);
-  await page.goto('/plan?origin=SPT&destination=LDS&date=2026-09-17&departAfter=07:00', { waitUntil: 'networkidle' });
+  await page.goto(
+    `/plan?origin=SPT&destination=LDS&date=2026-09-17&departAfter=07:00&results=${answers[0]!.results === 'options' ? 'options' : 'fastest'}`,
+    { waitUntil: 'networkidle' },
+  );
   await page.addStyleTag({ content: NO_MOTION_CSS });
   await page.evaluate(() => document.fonts.ready);
-  if (answer.results === 'options') await page.getByText('Compare options', { exact: true }).click();
   await page.getByRole('button', { name: 'Find routes' }).click();
 }
 
 /** `departuresPlan`'s results, with the third departure chosen. */
 async function showDepartures(page: Page) {
-  await mockPlan(page, departuresPlan());
+  const plan = departuresPlan();
+  await mockPlan(
+    page,
+    { ...slicePlan(plan, 0, 3), resumeFrom: { time: '07:37:00', dayOffset: 0 } },
+    slicePlan(plan, 3, 5),
+  );
   const cards = page.locator('[data-plan-entry]');
+  await expect(cards).toHaveCount(3);
+  await page.getByRole('button', { name: 'Later routes' }).click();
   await expect(cards).toHaveCount(5);
   await expect(cards.nth(2).locator('[data-departure-summary]')).toContainText('Change at Manchester Piccadilly');
   await expect(cards.nth(4).locator('[data-departure-summary]')).toContainText('Board at 08:14');
@@ -966,31 +1084,10 @@ for (const scheme of SCHEMES) {
         });
       }
 
-      // A plain search's five departures, the third chosen.
+      // Two pages of a plain search's departures, the third chosen.
       test('plan-departures', async ({ page }) => {
         const results = await showDepartures(page);
         await expect(results).toHaveScreenshot(`plan-departures-${scheme}-${width}.png`, {
-          animations: 'disabled',
-          caret: 'hide',
-        });
-      });
-
-      // The other routes under a page of departures, the first chosen.
-      test('plan-other-routes', async ({ page }) => {
-        const answer = departuresPlan();
-        await mockPlan(page, {
-          ...answer,
-          results: 'departures',
-          journeys: answer.journeys.map((journey, i) => ({
-            ...journey,
-            labels: i >= 3 ? [{ kind: 'alternative' as const, viaCrs: i === 3 ? 'MCV' : 'MAN' }] : [],
-          })),
-        });
-        const others = page.locator('[data-other-routes]');
-        await expect(others.getByText('Via Manchester Victoria')).toBeVisible();
-        await others.getByRole('radio').first().check({ force: true });
-        await page.mouse.move(0, 0);
-        await expect(others).toHaveScreenshot(`plan-other-routes-${scheme}-${width}.png`, {
           animations: 'disabled',
           caret: 'hide',
         });
@@ -1018,41 +1115,17 @@ for (const scheme of SCHEMES) {
         });
       }
 
-      // "Compare options": the card that shows its legs from the start,
-      // one of two chosen.
+      // "Compare options": the card that shows its legs from the start. Three
+      // routes that differ, the first chosen, then two later departures.
       test('plan-options', async ({ page }) => {
-        const answer = tramPlan('tram');
-        const segment = answer.segments[0]!;
-        const byTram = segment.itineraries[0]!;
-        const direct: TripPlanItinerary = {
-          ...byTram,
-          legs: departuresPlan().segments[0]!.itineraries[0]!.legs,
-          changeCount: 0,
-          totalDurationMinutes: 107,
-          scheduledOnly: false,
-          labels: [{ kind: 'fastest' }],
-        };
-        await page.route('**/api/Trips/plan?*', (route) =>
-          route.fulfill({
-            json: { ...answer, results: 'options', segments: [{ ...segment, itineraries: [direct, byTram] }] },
-          }),
-        );
-        await page.route('**/api/stations?*', (route) => {
-          const code = (new URL(route.request().url()).searchParams.get('q') ?? '').toUpperCase();
-          const name = TRAM_PLAN_STATIONS[code];
-          return route.fulfill({ json: name ? [{ code, name }] : [] });
-        });
-        await page.clock.setFixedTime(FIXED_NOW);
-        await page.goto('/plan?origin=SPT&destination=LDS&date=2026-09-17&departAfter=07:00', {
-          waitUntil: 'networkidle',
-        });
-        await page.addStyleTag({ content: NO_MOTION_CSS });
-        await page.evaluate(() => document.fonts.ready);
-        await page.getByText('Compare options', { exact: true }).click();
-        await page.getByRole('button', { name: 'Find routes' }).click();
+        await nameOperators(page);
+        await mockPlan(page, comparePlan());
         const cards = page.locator('[data-plan-entry]');
-        await expect(cards).toHaveCount(2);
-        await expect(cards.nth(1).getByText('MAN · Manchester Piccadilly', { exact: false }).first()).toBeVisible();
+        await expect(cards).toHaveCount(5);
+        const later = page.locator('[data-apart-trains]');
+        await expect(later.getByRole('heading', { name: 'Later departures' })).toBeVisible();
+        await expect(cards.nth(1).getByText('With London Northwestern Railway')).toBeVisible();
+        await expect(cards.nth(2).getByText('Via Manchester Victoria')).toBeVisible();
         await cards.nth(0).getByRole('radio').check({ force: true });
         await page.mouse.move(0, 0);
         await expect(cards.first().locator('xpath=../..')).toHaveScreenshot(`plan-options-${scheme}-${width}.png`, {

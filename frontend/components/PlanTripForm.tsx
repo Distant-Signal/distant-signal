@@ -543,7 +543,7 @@ export function PlanTripForm({
                 waypointCrs: waypoints,
                 ...(mode === 'arriveBy' ? { arriveBy: time } : { departAfter: time }),
               })
-            ? 'Will show up to five departures.'
+            ? 'Will show up to three departures.'
             : 'Will show the fastest route only.'}{' '}
         {mode === 'arriveBy' ? 'Will search by arrival time.' : 'Will search by departure time.'}
       </VisuallyHidden>

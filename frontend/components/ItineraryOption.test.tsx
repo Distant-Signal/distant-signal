@@ -68,6 +68,44 @@ describe('ItineraryOption', () => {
     expect(screen.queryByText('Fastest')).not.toBeInTheDocument();
   });
 
+  it('names the train company of an option with another one, with every other label', () => {
+    renderWithMantine(
+      <ItineraryOption
+        itinerary={{
+          ...trainItinerary,
+          labels: [{ kind: 'otherOperator', operators: ['LM'] }, { kind: 'moreTimeToChange' }, { kind: 'laterTrain' }],
+        }}
+        selected={false}
+        onSelect={() => {}}
+        operatorName={(code) => (code === 'LM' ? 'London Northwestern Railway' : code)}
+      />,
+    );
+    expect(screen.getByText('With London Northwestern Railway')).toBeInTheDocument();
+    expect(screen.getByText('More time to change')).toBeInTheDocument();
+    expect(screen.getByText('Later departure')).toBeInTheDocument();
+  });
+
+  it('describes the radio by the badges beside it', () => {
+    renderWithMantine(
+      <>
+        {(['fastest', 'laterTrain'] as const).map((kind) => (
+          <ItineraryOption
+            key={kind}
+            itinerary={{ ...trainItinerary, labels: [{ kind }, { kind: 'moreTimeToChange' }] }}
+            selected={false}
+            onSelect={() => {}}
+          />
+        ))}
+      </>,
+    );
+    const [first, second] = screen.getAllByRole('radio');
+    for (const said of ['Fastest', 'More time to change', 'Direct']) {
+      expect(first).toHaveAccessibleDescription(expect.stringContaining(said));
+    }
+    expect(second).toHaveAccessibleDescription(expect.stringContaining('Later departure'));
+    expect(second).not.toHaveAccessibleDescription(expect.stringContaining('Fastest'));
+  });
+
   it('shows no labels for a fastest-mode itinerary', () => {
     const { container } = renderWithMantine(
       <ItineraryOption itinerary={trainItinerary} selected={false} onSelect={() => {}} />,

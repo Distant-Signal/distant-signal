@@ -8,11 +8,11 @@ import {
 import {
   countedReach,
   daysBetween,
+  departuresAsked,
   isDone,
   mergePage,
   mergeSweep,
   pageQuery,
-  wantsOtherRoutes,
   type PageDirection,
   type PlanList,
   type Sweep,
@@ -26,7 +26,9 @@ import type { TripPlanResponse } from './types';
  * (`DepartureOption`) only see the pages. */
 
 /** How many departures a plain search lists, and each page adds. */
-export const DEPARTURES_PER_PAGE = 5;
+export const DEPARTURES_PER_PAGE = 3;
+/** How many options "Compare options" asks for, the most the api takes. */
+export const OPTIONS_TO_COMPARE = 5;
 /** The most `count` takes (`crates/api/src/routes/trips.rs`: `MAX_COUNT`). */
 const MAX_DEPARTURES = 8;
 
@@ -60,19 +62,14 @@ export function listsDepartures(
 }
 
 /** `sent` (from [`apiQuery`]) as `results=departures`: the api's own list of
- * the next departures, with up to two other routes when `otherRoutes`. `null`
- * for a search that lists none, one the api refuses it for ("Prefer these"
- * operators), or one with a cap on changes: `departures` leaves out every route
- * over it, where a plain search shows the route and says so. */
-export function departuresRequest(sent: TripPlanQuery, otherRoutes: boolean): TripPlanRequest | null {
+ * the next departures, without the other routes it can add. `null` for a search
+ * that lists none, one the api refuses it for ("Prefer these" operators), or
+ * one with a cap on changes: `departures` leaves out every route over it, where
+ * a plain search shows the route and says so. */
+export function departuresRequest(sent: TripPlanQuery): TripPlanRequest | null {
   if (!listsDepartures(sent)) return null;
   if (operatorFilterParam(sent)?.[0] === 'preferOperator' || sent.maxChanges !== undefined) return null;
-  return {
-    ...sent,
-    results: 'departures',
-    count: DEPARTURES_PER_PAGE,
-    ...(!otherRoutes && { alternatives: false }),
-  };
+  return { ...sent, results: 'departures', count: DEPARTURES_PER_PAGE, alternatives: false };
 }
 
 /** `sent` (from [`apiQuery`]) asking for the next `count` departures with
@@ -111,9 +108,10 @@ export class RequestBudget {
   }
 }
 
-/** Which searches the api has refused `results=departures` for, for as long as
+/** Which searches the api has refused one kind of request for
+ * (`results=departures`, or a `count` with "Compare options"), for as long as
  * the planner stays open, so that none is asked twice. */
-export class DeparturesSupport {
+export class RequestSupport {
   private off = false;
   private readonly refused = new Set<string>();
 
@@ -145,7 +143,8 @@ const hasOptions = (query: TripPlanQuery) => searchOptions(query).some((option) 
 /** What the requests of one planner share. */
 export class PlanSession {
   readonly budget = new RequestBudget();
-  readonly departures = new DeparturesSupport();
+  readonly departures = new RequestSupport();
+  readonly compareCount = new RequestSupport();
 }
 
 /** A newer search has taken this one's place: its answer is nobody's. */
@@ -168,7 +167,7 @@ class Asker {
   /** How many requests the next page can take: two when `results=departures`
    * can turn out to be busy. */
   private pageCost(sent: TripPlanQuery): number {
-    return !this.busy && departuresRequest(sent, false) !== null && this.session.departures.has(sent) ? 2 : 1;
+    return !this.busy && departuresRequest(sent) !== null && this.session.departures.has(sent) ? 2 : 1;
   }
 
   /** Whether to go on by itself with the page for `sent`, or with a search for
@@ -178,16 +177,16 @@ class Asker {
   }
 
   private canSpend(cost: number, query: TripPlanQuery): boolean {
-    const keep = departuresRequest(apiQuery(query), false) !== null && this.session.departures.has(query) ? 2 : 1;
+    const keep = departuresRequest(apiQuery(query)) !== null && this.session.departures.has(query) ? 2 : 1;
     return this.spent + cost <= MAX_REQUESTS_PER_PAGE && this.session.budget.canGoOn(cost, keep);
   }
 
   /** The answer to `sent`, as `results=departures` or, when that is refused or
    * busy, as [`fallbackRequest`]. Both say where the next page starts
    * (`resumeFrom`) and mean the same by it, so either can follow the other. */
-  async ask(sent: TripPlanQuery, otherRoutes: boolean): Promise<TripPlanResponse> {
+  async ask(sent: TripPlanQuery): Promise<TripPlanResponse> {
     const { departures } = this.session;
-    const request = departuresRequest(sent, otherRoutes);
+    const request = departuresRequest(sent);
     if (request === null || !departures.has(sent)) return this.fetch(fallbackRequest(sent));
     let refused = false;
     if (!this.busy) {
@@ -213,6 +212,26 @@ class Asker {
     }
   }
 
+  /** The first answer for "Compare options": up to [`OPTIONS_TO_COMPARE`],
+   * the last of them later (or earlier) trains, or the few that differ from an
+   * api that refuses the `count`, or is too busy for it: it runs few such
+   * searches at once. A further page asks for those few alone. */
+  async compare(sent: TripPlanQuery): Promise<TripPlanResponse> {
+    const { compareCount } = this.session;
+    if (!compareCount.has(sent)) return this.fetch(sent);
+    let refused = false;
+    try {
+      return await this.fetch({ ...sent, count: OPTIONS_TO_COMPARE });
+    } catch (error) {
+      if (!(error instanceof TripPlanError) || (error.status !== 400 && error.status !== 503)) throw error;
+      refused = error.status === 400;
+    }
+    if (!this.isCurrent()) throw new Superseded();
+    const plan = await this.fetch(sent);
+    if (refused) compareCount.refuse(sent);
+    return plan;
+  }
+
   /** The slow direct trains of one date, `null` when it has no timetable
    * (404), or the api doesn't know a stop on it (400): the day before the
    * first one published, say. The pages beside it are still whole. */
@@ -235,7 +254,7 @@ class Asker {
 const isEmpty = (plan: TripPlanResponse) => plan.segments.every((segment) => segment.itineraries.length === 0);
 
 /** Whether an answer says that nothing is left after it. */
-const isLastPage = (plan: TripPlanResponse) => (plan.count ? !plan.resumeFrom : isEmpty(plan));
+const isLastPage = (plan: TripPlanResponse) => (departuresAsked(plan) ? !plan.resumeFrom : isEmpty(plan));
 
 /** The visitor's own search. Its first page can be empty with more after it
  * (`resumeFrom`), so it looks a little further before saying so. */
@@ -247,7 +266,7 @@ export async function searchPlan(
   const asker = new Asker(session, isCurrent);
   let sent = apiQuery(query);
   for (let request = 1; ; request += 1) {
-    const plan = await asker.ask(sent, true);
+    const plan = await (query.results === 'options' ? asker.compare(sent) : asker.ask(sent));
     const page = { plan, serviceDate: sent.date };
     if (!isEmpty(plan) || !plan.resumeFrom || request >= MAX_REQUESTS_PER_SEARCH || !isCurrent()) return page;
     if (!asker.canGoOn(sent, query)) return page;
@@ -325,7 +344,7 @@ export async function loadMore(
         plan = await asker.sweep(sent);
         merged = mergeSweep(more.list, plan);
       } else {
-        plan = await asker.ask(sent, wantsOtherRoutes(more.list));
+        plan = await asker.ask(sent);
         merged = mergePage(more.list, direction, plan, sent.date, sent.acrossMidnight);
       }
     } catch (error) {
@@ -338,7 +357,7 @@ export async function loadMore(
     if (plan) more.plans.push(plan);
     if (isDone(more.list, direction)) break;
     if (more.added > 0 && !(direction === 'earlier' && more.list.sweep)) break;
-    if (more.added === 0 && plan?.count && request >= MAX_REQUESTS_WITH_NOTHING_NEW) break;
+    if (more.added === 0 && plan && departuresAsked(plan) && request >= MAX_REQUESTS_WITH_NOTHING_NEW) break;
   }
   return more;
 }

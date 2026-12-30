@@ -76,18 +76,18 @@ describe('PlanTripForm', () => {
     renderWithMantine(<PlanTripForm onSubmit={vi.fn()} />);
     const said = (text: RegExp) => expect(screen.getByText(text)).toBeInTheDocument();
     const time = screen.getByLabelText('Time (optional)');
-    said(/Will show up to five departures\./);
+    said(/Will show up to three departures\./);
     for (const [value, text] of [
       ['', /Will show the fastest route only\./],
-      ['02:59', /Will show up to five departures\./],
+      ['02:59', /Will show up to three departures\./],
       ['', /Will show the fastest route only\./],
-      ['09:00', /Will show up to five departures\./],
+      ['09:00', /Will show up to three departures\./],
     ] as const) {
       fireEvent.change(time, { target: { value } });
       said(text);
     }
     fireEvent.click(screen.getByText('Add a stop to call at'));
-    said(/Will show up to five departures\./);
+    said(/Will show up to three departures\./);
     fireEvent.change(screen.getAllByPlaceholderText('Station name or code')[2]!, { target: { value: 'YRK' } });
     said(/Will show the fastest route only\./);
   });

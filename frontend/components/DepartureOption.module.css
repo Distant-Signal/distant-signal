@@ -1,5 +1,5 @@
 /* A plain search's result card (`DepartureOption`). The summary is a row of
-   fixed columns from `sm` up, so five cards compare down the list, and two
+   fixed columns from `sm` up, so the cards compare down the list, and two
    lines below that: times and duration, then the badges. A media query, not
    a container one: a container would hold the card's stretched target. */
 
