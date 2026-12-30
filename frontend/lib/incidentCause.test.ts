@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { CAUSE_OPTIONS, causeLabel, parseCauses, withoutCauseNote } from './incidentCause';
+import { CAUSE_OPTIONS, CAUSES_SHOWN, causeLabel, parseCauses, withoutCauseNote } from './incidentCause';
 
-describe('incident causes', () => {
+it.skipIf(CAUSES_SHOWN)('names no cause and drops ?cause= while causes are hidden', () => {
+  expect(causeLabel('points_failure')).toBeNull();
+  expect(parseCauses('fire,none')).toEqual([]);
+});
+
+describe.skipIf(!CAUSES_SHOWN)('incident causes', () => {
   it('says nothing for no cause, an older api or a cause it does not know', () => {
     expect(causeLabel('points_failure')).toBe('Points failure');
     for (const cause of [null, undefined, 'none', 'other', 'toString']) expect(causeLabel(cause)).toBeNull();

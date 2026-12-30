@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { logInAs } from './missFixtures';
 import { brokenWords, cutText, setTextSize } from './narrow';
+import { CAUSES_SHOWN } from '../lib/incidentCause';
 
 // The compact search and filters bar (components/ListFilterBar.tsx) beyond
 // /lines (see e2e/lines.spec.ts for that page): /incidents and /trains,
@@ -90,6 +91,7 @@ test.describe('/incidents', () => {
   });
 
   test('filters by cause, says how many have none, and keeps it in the URL', async ({ page }) => {
+    test.skip(!CAUSES_SHOWN, 'causes are hidden');
     const signalling = page.getByRole('link', { name: /Signalling problems between London Kings Cross/ });
     await page.goto('/incidents?period=all');
     await expect(signalling).toBeVisible();
@@ -135,13 +137,15 @@ test.describe('/incidents', () => {
 
     // With a cause too: what it leaves out is counted on the line alone.
     const shared = page.url();
-    await page.goto(`${shared}&cause=signal_failure`);
-    await expect(page.getByRole('link', { name: /Signalling problems between London Kings Cross/ })).toBeVisible();
-    await expect(page.getByRole('status').filter({ hasText: '1 incident matches.' })).toHaveCount(1);
-    await expect(page.getByText(/no known cause/)).toHaveCount(0);
-    await page.goto('/incidents?period=all&cause=signal_failure');
-    await expect(page.getByRole('status').filter({ hasText: /no known cause\.$/ })).toHaveCount(1);
-    await page.goto(shared);
+    if (CAUSES_SHOWN) {
+      await page.goto(`${shared}&cause=signal_failure`);
+      await expect(page.getByRole('link', { name: /Signalling problems between London Kings Cross/ })).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: '1 incident matches.' })).toHaveCount(1);
+      await expect(page.getByText(/no known cause/)).toHaveCount(0);
+      await page.goto('/incidents?period=all&cause=signal_failure');
+      await expect(page.getByRole('status').filter({ hasText: /no known cause\.$/ })).toHaveCount(1);
+      await page.goto(shared);
+    }
 
     // Somebody else, and a line that was never there: the same page.
     await context.clearCookies();
@@ -219,6 +223,7 @@ for (const path of ['/lines', '/incidents']) {
 }
 
 test('a chosen cause is as wide as its label and cross', async ({ page }) => {
+  test.skip(!CAUSES_SHOWN, 'causes are hidden');
   await page.goto('/incidents?period=all&cause=points_failure');
   await page.getByRole('button', { name: 'Filters' }).click();
   const pill = page.getByRole('dialog', { name: 'Filters' }).locator('.mantine-Pill-root');
@@ -230,6 +235,7 @@ test('a chosen cause is as wide as its label and cross', async ({ page }) => {
 });
 
 test('with 200% text on a small phone, several causes and their open list are all readable', async ({ page }) => {
+  test.skip(!CAUSES_SHOWN, 'causes are hidden');
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/incidents?period=all&cause=signal_failure,track_fault,emergency_services_incident,none');
   await setTextSize(page, 200);

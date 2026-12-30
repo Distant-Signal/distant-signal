@@ -804,7 +804,8 @@ used, rather than as a literal in a component.
   filtered list says how many rows are left with a way back
   (`ListResultSummary`: "3 lines match. Show all lines"), announced from a
   hidden `role="status"`. Not hide-on-scroll.
-- **An incident's cause** (`lib/incidentCause.ts`): plain dimmed text beside
+- **An incident's cause** (`lib/incidentCause.ts`, which hides all of this
+  while `CAUSES_SHOWN` is off): plain dimmed text beside
   the badges in the archive ("Cause: Signal or communications fault"), a line
   of its own on the incident's page. Software reads it from National Rail's
   messages, and the page and the filter both say so. A label is true of

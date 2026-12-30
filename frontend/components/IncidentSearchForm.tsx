@@ -7,7 +7,14 @@ import { DatePickerInput } from '@/components/LazyDateFields';
 import { PICKER_DATE_FORMAT } from '@/lib/dateFormat';
 import { londonCalendarDay, londonDayEndIso, londonDayStartIso } from '@/lib/londonWallClock';
 import { IncidentResults } from './IncidentResults';
-import { CAUSE_OPTIONS, NO_CAUSE, parseCauses, withoutCauseNote, type CauseFilter } from '@/lib/incidentCause';
+import {
+  CAUSE_OPTIONS,
+  CAUSES_SHOWN,
+  NO_CAUSE,
+  parseCauses,
+  withoutCauseNote,
+  type CauseFilter,
+} from '@/lib/incidentCause';
 import { noOptionsFound } from './noOptionsFound';
 import { countLabel, ListFilterBar, type ListNoun } from './ListFilterBar';
 import { ListResultSummary } from './ListResultSummary';
@@ -494,19 +501,21 @@ export function IncidentSearchForm({
         clearButtonProps={{ 'aria-label': 'Clear line filter' }}
         comboboxProps={IN_PANEL}
       />
-      <MultiSelect
-        label="Cause"
-        placeholder={causes.length === 0 ? 'Any cause' : undefined}
-        description="Worked out by software from National Rail's messages about each incident, so it can be wrong or missing."
-        data={CAUSE_OPTIONS}
-        value={causes}
-        onChange={(next) => setCauses(parseCauses(next))}
-        searchable
-        clearable
-        nothingFoundMessage={noOptionsFound('No matching causes')}
-        clearButtonProps={{ 'aria-label': 'Clear cause filter' }}
-        comboboxProps={IN_PANEL}
-      />
+      {CAUSES_SHOWN && (
+        <MultiSelect
+          label="Cause"
+          placeholder={causes.length === 0 ? 'Any cause' : undefined}
+          description="Worked out by software from National Rail's messages about each incident, so it can be wrong or missing."
+          data={CAUSE_OPTIONS}
+          value={causes}
+          onChange={(next) => setCauses(parseCauses(next))}
+          searchable
+          clearable
+          nothingFoundMessage={noOptionsFound('No matching causes')}
+          clearButtonProps={{ 'aria-label': 'Clear cause filter' }}
+          comboboxProps={IN_PANEL}
+        />
+      )}
       <ChipRow
         label="Period"
         value={preset ?? 'custom'}

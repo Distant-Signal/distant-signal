@@ -4,6 +4,12 @@ import type { IncidentCause } from '@/lib/api-types';
  * (`cause` on the api's incidents). An incident with no known cause shows
  * nothing. */
 
+/** Whether the site shows causes at all. Off until the incidents stored before
+ * causes were read from the text have had theirs read again: until then
+ * theirs can be wrong. Off, nothing names a cause, the archive has no Cause
+ * filter and `?cause=` is dropped from a link. */
+export const CAUSES_SHOWN = false as boolean;
+
 /** Each cause in the words the railway uses with passengers, in the
  * order the filter lists them: the railway's equipment, what was in the way,
  * the weather, people, then the railway's staff. The enricher files some
@@ -49,14 +55,15 @@ export const CAUSE_OPTIONS: { value: CauseFilter; label: string }[] = [
 ];
 
 /** The label for an incident's cause, or `null` where there is nothing to
- * say: no known cause, or one newer than this list. */
+ * say: no known cause, one newer than this list, or causes aren't shown. */
 export function causeLabel(cause: string | null | undefined): string | null {
-  return cause && isCause(cause) ? CAUSE_LABELS[cause] : null;
+  return CAUSES_SHOWN && cause && isCause(cause) ? CAUSE_LABELS[cause] : null;
 }
 
 /** The causes named by a `?cause=` list. Anything else in it is dropped,
  * as for the archive's other filters. */
 export function parseCauses(param: string | readonly string[] | undefined): CauseFilter[] {
+  if (!CAUSES_SHOWN) return [];
   const values = typeof param === 'string' ? param.split(',') : (param ?? []);
   return [...new Set(values)].filter((value): value is CauseFilter => value === NO_CAUSE || isCause(value));
 }

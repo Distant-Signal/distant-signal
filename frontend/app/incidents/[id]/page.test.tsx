@@ -8,6 +8,7 @@ import { notFound } from 'next/navigation';
 import { formatDateTime } from '@/lib/dateFormat';
 import type { IncidentDetail, Suggestion } from '@/lib/types';
 import { INCIDENT_TIMING_DEFAULTS } from '@/test/apiDefaults';
+import { CAUSES_SHOWN } from '@/lib/incidentCause';
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
@@ -418,7 +419,7 @@ describe('generateMetadata', () => {
     expect(vi.mocked(notFound)).toHaveBeenCalled();
   });
 
-  it('gives the cause and where it comes from, and nothing where none is known', async () => {
+  it.skipIf(!CAUSES_SHOWN)('gives the cause and where it comes from, and nothing where none is known', async () => {
     const params = Promise.resolve({ id: '12345' });
     vi.mocked(api.getIncident).mockResolvedValue(detail({ cause: 'signal_failure' }));
     const { unmount } = renderWithMantine(await IncidentDetailPage({ params }));

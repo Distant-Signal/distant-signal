@@ -8,6 +8,7 @@ import { IncidentSearchForm } from './IncidentSearchForm';
 import type { IncidentSearchResponse, LineSummary, Suggestion } from '@/lib/types';
 import { savedLineKey, type SavedLine, type SavedLinesLoad } from '@/lib/savedLines';
 import { INCIDENT_TIMING_DEFAULTS } from '@/test/apiDefaults';
+import { CAUSES_SHOWN } from '@/lib/incidentCause';
 
 // Same rationale as `TrainSearchForm.test.tsx`'s identical mock: `DatePickerInput`'s
 // real popover calendar has no real `<input>` `fireEvent.change` can drive.
@@ -336,7 +337,7 @@ describe('IncidentSearchForm', () => {
       expect(requestUrl(0).searchParams.get('line')).toBe(OWN.id);
     });
 
-    it('work with the cause filter, and say what it leaves out', async () => {
+    it.skipIf(!CAUSES_SHOWN)('work with the cause filter, and say what it leaves out', async () => {
       fetchMock.mockReturnValueOnce(okResponse({ results: [summary()], nextCursor: null, total: 1, withoutCause: 2 }));
       const { unmount } = render({ initialLine: savedLineKey(OWN.id), initialCause: 'fire' });
       const status = { ignore: '[role=status]' };
@@ -435,7 +436,7 @@ describe('IncidentSearchForm', () => {
       fireEvent.click(more);
       expect(more).toHaveFocus();
       // Those with no known cause were never counted.
-      expect(await screen.findByText('3 incidents match. Others may have no known cause.', status)).toBeInTheDocument();
+      expect(await screen.findByText(/^3 incidents match\./, status)).toBeInTheDocument();
       expect(screen.getByText('1 more incident loaded.')).toBeInTheDocument();
       expect(screen.getByText(/^You've reached the end/).closest('[role=status]')).toHaveFocus();
     });
@@ -679,7 +680,19 @@ describe('IncidentSearchForm', () => {
     await waitFor(() => expect(window.location.search).toContain('state=upcoming'));
   });
 
-  it('filters by cause, in the request and the URL, and says how many have none', async () => {
+  it.skipIf(CAUSES_SHOWN)('has no cause, filter or ?cause= while causes are hidden', async () => {
+    fetchMock.mockReturnValue(
+      okResponse({ results: [summary({ cause: 'signal_failure' })], nextCursor: null, total: 1, withoutCause: null }),
+    );
+    renderWithMantine(<IncidentSearchForm lines={TEST_LINES} tocs={TEST_TOCS} initialCause="fire" />);
+    await searchSettled();
+    expect(requestUrl(0).searchParams.has('cause')).toBe(false);
+    expect(screen.queryByText(/^Cause: /)).not.toBeInTheDocument();
+    openFilters();
+    expect(screen.queryByRole('combobox', { name: 'Cause' })).not.toBeInTheDocument();
+  });
+
+  it.skipIf(!CAUSES_SHOWN)('filters by cause, in the request and the URL, and says how many have none', async () => {
     fetchMock.mockReturnValue(okResponse({ results: [], nextCursor: null, total: 8, withoutCause: 12 }));
     renderWithMantine(<IncidentSearchForm lines={TEST_LINES} tocs={TEST_TOCS} initialCause="fire,gremlins" />);
     await searchSettled();
@@ -697,7 +710,7 @@ describe('IncidentSearchForm', () => {
     await waitFor(() => expect(lastRequestUrl().searchParams.has('cause')).toBe(false));
   });
 
-  it("gives a row's cause, and nothing where it isn't known", async () => {
+  it.skipIf(!CAUSES_SHOWN)("gives a row's cause, and nothing where it isn't known", async () => {
     fetchMock.mockReturnValue(
       okResponse({
         results: [summary({ incidentId: '1', cause: 'signal_failure' }), summary({ incidentId: '2' })],
