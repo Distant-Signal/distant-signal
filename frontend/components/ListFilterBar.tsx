@@ -9,6 +9,7 @@ import {
   Drawer,
   Group,
   Loader,
+  MantineThemeProvider,
   Popover,
   PopoverDropdown,
   PopoverTarget,
@@ -72,6 +73,15 @@ function FiltersIcon() {
   );
 }
 
+/** Mantine's own defaults for an option list or calendar don't suit one in
+ * the panel. Portalled, it counts as outside the popover, so a choice from it
+ * closes the panel, and it is outside the sheet's focus trap. Hidden once its
+ * field is out of sight (`hideDetached`), it vanished as people scrolled to
+ * its end, where it is taller than the panel: a small phone with large text.
+ * `Combobox` has its own default for `withinPortal`, so both are named. */
+const LISTS_IN_PANEL = { defaultProps: { withinPortal: false, hideDetached: false } };
+const PANEL_THEME = { components: { Combobox: LISTS_IN_PANEL, Popover: LISTS_IN_PANEL } };
+
 /** What a list holds, singular and plural: `{ one: 'line', other: 'lines' }`. */
 export interface ListNoun {
   one: string;
@@ -94,7 +104,8 @@ export function countLabel(count: number, noun: ListNoun): string {
  * - `searchLabel` (with `query`/`onQueryChange`): the built-in search box.
  *   `search` replaces it with another control (the /trains Station field).
  *   Neither gives a filters-only bar.
- * - `children`: the panel's fields. None gives a search-only bar.
+ * - `children`: the panel's fields. None gives a search-only bar. Their
+ *   option lists and calendars open inside the panel (`PANEL_THEME`).
  * - `trailing`: inline content after the button (IssueList's tabs).
  * - `sticky` (default): sticks to the top of the page at every width.
  *   It bleeds over the page's `lg` side padding so the stuck rule spans
@@ -204,7 +215,7 @@ export function ListFilterBar({
 
   const panel = (
     <Stack gap="md">
-      {children}
+      <MantineThemeProvider theme={PANEL_THEME}>{children}</MantineThemeProvider>
       {matchCount === 0 && (
         <Text size="sm" c="dimmed">
           No {noun.other} match these filters.

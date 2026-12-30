@@ -35,12 +35,6 @@ import { paramValue, useInitialSearchParams } from '@/lib/useInitialSearchParams
 import { useUrlFilterSync } from '@/lib/useUrlFilterSync';
 import { useFilteredDocumentTitle } from '@/lib/useFilteredDocumentTitle';
 
-/** An open list or calendar sits in the filters' panel and scrolls with it.
- * Mantine would hide it once its field is out of sight, but with large text on a
- * small phone a list is taller than the panel: it vanished as people
- * scrolled to its end, and a tap landed on what was behind it. */
-const IN_PANEL = { withinPortal: false, hideDetached: false };
-
 const NO_LINES: LineSummary[] = [];
 const NO_SAVED_LINES: SavedLinesLoad = { own: [], shared: [], loggedIn: null };
 
@@ -459,11 +453,6 @@ export function IncidentSearchForm({
   // Every `clearable` field below carries an explicit `clearButtonProps`
   // aria-label (Mantine's own clear button has no accessible name, which
   // axe's `button-name` flags).
-  //
-  // Option lists and the date picker render inside the panel
-  // (`withinPortal: false`): a portalled dropdown counts as outside the
-  // popover, so picking an option closed the whole panel, and it would sit
-  // outside the sheet's focus trap.
   const panelFields: ReactNode = (
     <>
       <MultiSelect
@@ -479,7 +468,6 @@ export function IncidentSearchForm({
         // over nothing.
         nothingFoundMessage={noOptionsFound('No matching operators')}
         clearButtonProps={{ 'aria-label': 'Clear operator filter' }}
-        comboboxProps={IN_PANEL}
       />
       <Select
         label="Line"
@@ -492,7 +480,6 @@ export function IncidentSearchForm({
         clearable
         nothingFoundMessage={noOptionsFound('No matching lines')}
         clearButtonProps={{ 'aria-label': 'Clear line filter' }}
-        comboboxProps={IN_PANEL}
       />
       <MultiSelect
         label="Cause"
@@ -505,7 +492,6 @@ export function IncidentSearchForm({
         clearable
         nothingFoundMessage={noOptionsFound('No matching causes')}
         clearButtonProps={{ 'aria-label': 'Clear cause filter' }}
-        comboboxProps={IN_PANEL}
       />
       <ChipRow
         label="Period"
@@ -529,7 +515,6 @@ export function IncidentSearchForm({
             onChange={setFromDate}
             clearable
             clearButtonProps={{ 'aria-label': 'Clear the from date' }}
-            popoverProps={IN_PANEL}
           />
           <DatePickerInput
             valueFormat={PICKER_DATE_FORMAT}
@@ -539,7 +524,6 @@ export function IncidentSearchForm({
             onChange={setToDate}
             clearable
             clearButtonProps={{ 'aria-label': 'Clear the to date' }}
-            popoverProps={IN_PANEL}
           />
         </Group>
       )}

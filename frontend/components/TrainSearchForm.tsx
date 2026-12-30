@@ -546,12 +546,8 @@ export function TrainSearchForm({
   const stationError = stationCrs.length > 0 && !stationValid ? codeError : null;
   const stopsAtError = between && stopsAt.length > 0 && !CRS_PATTERN.test(stopsAt.trim()) ? codeError : null;
 
-  // Inside the filters popover the option lists and the date picker render
-  // in place (`withinPortal: false`): a portalled dropdown counts as outside
-  // the popover, so picking an option closed the whole panel, and it would
-  // sit outside the phone sheet's focus trap.
+  // The same fields go in the filters panel, once there are results.
   const inPanel = live;
-  const comboboxProps = inPanel ? { withinPortal: false } : undefined;
 
   const timeNoun = arrivals ? 'arrival' : 'departure';
 
@@ -571,19 +567,13 @@ export function TrainSearchForm({
         maxDate={dateBounds.maxDate}
         clearable
         clearButtonProps={{ 'aria-label': 'Clear the date' }}
-        {...(inPanel && { popoverProps: { withinPortal: false } })}
       />
     </>
   );
 
   const operatorAndTimes = (
     <>
-      <TrainOperatorSelect
-        data={operatorOptions}
-        value={operators}
-        onChange={setOperators}
-        comboboxProps={comboboxProps}
-      />
+      <TrainOperatorSelect data={operatorOptions} value={operators} onChange={setOperators} />
       {/* All four time filters are `TimeFilterInput` -- a native
        * `<input type="time">` with a clock button that opens the platform
        * time picker and a clear button. Its value is already exactly the
@@ -704,7 +694,6 @@ export function TrainSearchForm({
         errors={stopErrors}
         opened={advancedOpened}
         onOpenedChange={setAdvancedOpened}
-        comboboxProps={comboboxProps}
         scope={
           between
             ? `These look at the train's route between ${stationDisplay} and ${stopsAtDisplay}.`

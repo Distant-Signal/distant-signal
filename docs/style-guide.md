@@ -758,8 +758,10 @@ used, rather than as a literal in a component.
   named "Filters" ending in "Clear filters" and "Show *n* lines" (or "Show
   lines" while the count is not known). That last row stays in view while
   the fields scroll. A panel that can outgrow a laptop window passes
-  `scrollablePanel`. Escape closes an open option list first, then the panel, and
-  focus returns to the button. Variants:
+  `scrollablePanel`. Option lists and calendars open inside the panel and
+  stay open when their field scrolls away. The bar sees to that, so a field
+  passes no `withinPortal` or `hideDetached`. Escape closes an open option
+  list first, then the panel, and focus returns to the button. Variants:
   - *Sticky* (the default), for a page's main list: /lines, /incidents,
     /trains (after the first search), /operators, a transit network's A to Z
     of stops (`/transit/[network]/stops`).

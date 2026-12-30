@@ -229,6 +229,82 @@ test('a chosen cause is as wide as its label and cross', async ({ page }) => {
   expect(Math.abs(spare)).toBeLessThanOrEqual(1);
 });
 
+// Mantine hides an open list once its field is out of sight. In a panel it
+// vanished under the finger of anyone scrolling to its end. On its side,
+// /lines has too few fields to scroll one away.
+const SMALL_PHONE = { screen: 'a small phone with 200% text', viewport: { width: 320, height: 568 }, text: 200 };
+const ON_ITS_SIDE = { screen: 'a phone on its side', viewport: { width: 844, height: 390 }, text: 100 };
+for (const { path, field, screen, viewport, text } of [
+  { path: '/lines', field: 'Operator', ...SMALL_PHONE },
+  { path: '/trains', field: 'Operator (optional)', ...SMALL_PHONE },
+  { path: '/trains', field: 'Operator (optional)', ...ON_ITS_SIDE },
+  { path: '/incidents', field: 'Cause', ...SMALL_PHONE },
+  { path: '/incidents', field: 'Cause', ...ON_ITS_SIDE },
+]) {
+  test(`${path}: on ${screen}, an open list stays when its field scrolls away`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto(path === '/trains' ? `/trains?station=${REAL_STATION_CRS}` : path);
+    await setTextSize(page, text);
+    await page.getByRole('button', { name: 'Filters' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Filters' });
+    if (path === '/trains') {
+      await dialog.getByRole('button', { name: /Advanced options/ }).click();
+      await expect(dialog.getByRole('combobox', { name: 'Starts at' })).toBeVisible();
+    }
+    const combobox = dialog.getByRole('combobox', { name: field, exact: true });
+    await combobox.click();
+    const option = dialog.getByRole('option').first();
+    await expect(option).toBeVisible();
+    await combobox.evaluate((el) => {
+      const sheet = el.closest('.listFilterSheet')!;
+      sheet.scrollTop += el.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top + 20;
+    });
+    await expect(combobox).not.toBeInViewport();
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await expect(option).toBeVisible();
+  });
+}
+
+for (const { path, field, screen, viewport, text } of [
+  { path: `/trains?station=${REAL_STATION_CRS}`, field: 'Date (optional)', ...SMALL_PHONE },
+  {
+    path: `/trains?station=${REAL_STATION_CRS}`,
+    field: 'Date (optional)',
+    screen: 'a laptop',
+    viewport: { width: 1366, height: 768 },
+    text: 100,
+  },
+  { path: '/incidents?period=custom', field: 'From', ...SMALL_PHONE },
+]) {
+  test(`${path}: on ${screen}, a day can be picked once the date field scrolls away`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto(path);
+    await setTextSize(page, text);
+    await page.getByRole('button', { name: 'Filters' }).click();
+    const panel = page.getByRole('dialog', { name: 'Filters' });
+    if (path.startsWith('/trains')) {
+      // Enough fields for the laptop's panel to scroll.
+      await panel.getByRole('button', { name: /Advanced options/ }).click();
+      await expect(panel.getByRole('combobox', { name: 'Starts at' })).toBeVisible();
+    }
+    const date = panel.getByRole('button', { name: field, exact: true });
+    await date.click();
+    const days = panel.locator('[data-dates-dropdown] table button:not([disabled])');
+    await expect(days.first()).toBeVisible();
+    await date.evaluate((el) => {
+      const scroller = el.closest('.listFilterSheet, .listFilterPanelScroll')!;
+      scroller.scrollTop += el.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + 20;
+    });
+    await expect(date).not.toBeInViewport();
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await expect(days.last()).toBeVisible();
+    await days.last().click();
+    await expect(days).toHaveCount(0);
+    await expect(panel).toBeVisible();
+    await expect(page).toHaveURL(path.startsWith('/trains') ? /[?&]date=/ : /[?&]from=/);
+  });
+}
+
 test('with 200% text on a small phone, several causes and their open list are all readable', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/incidents?period=all&cause=signal_failure,track_fault,emergency_services_incident,none');

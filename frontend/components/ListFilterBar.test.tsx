@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { act, fireEvent, screen, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, render, waitFor, within } from '@testing-library/react';
+import { Select } from '@mantine/core';
 import { renderWithMantine } from '@/test/render';
 import { countLabel, ListFilterBar } from './ListFilterBar';
 import { ListResultSummary } from './ListResultSummary';
@@ -9,6 +10,27 @@ import { useFilteredDocumentTitle } from '@/lib/useFilteredDocumentTitle';
 const NOUN = { one: 'incident', other: 'incidents' };
 
 describe('ListFilterBar', () => {
+  it('opens a list inside its panel, so a choice from it leaves the panel open', async () => {
+    const onChange = vi.fn();
+    renderWithMantine(
+      <ListFilterBar noun={NOUN} matchCount={3}>
+        <Select label="Cause" data={['Flooding', 'Fire']} onChange={onChange} />
+      </ListFilterBar>,
+      { asOnSite: true },
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Filters/ }));
+    // jsdom has no layout, so the site's own Mantine takes the Filters button
+    // to be out of sight and hides the panel.
+    const hidden = true;
+    const panel = await screen.findByRole('dialog', { name: 'Filters', hidden });
+    fireEvent.click(await within(panel).findByRole('combobox', { name: 'Cause', hidden }));
+    const option = await within(panel).findByRole('option', { name: 'Fire', hidden });
+    fireEvent.mouseDown(option);
+    fireEvent.click(option);
+    expect(onChange).toHaveBeenCalledWith('Fire', expect.anything());
+    expect(screen.getByRole('button', { name: /Filters/ })).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('renders a search box and a Filters button whose panel shows the count', () => {
     const onQueryChange = vi.fn();
     renderWithMantine(

@@ -11,6 +11,9 @@ type RenderWithMantineOptions = RenderOptions & {
   // Render as on a small screen. jsdom's window is always 1024 px wide, so
   // this moves the `md` breakpoint above it instead.
   phone?: boolean;
+  // Render as the site does, without `env="test"` (below), where Mantine
+  // always draws a list in place and never hides it. Wait for what opens.
+  asOnSite?: boolean;
 };
 
 const phoneTheme = mergeThemeOverrides(theme, { breakpoints: { md: '80em' } });
@@ -37,12 +40,12 @@ const phoneTheme = mergeThemeOverrides(theme, { breakpoints: { md: '80em' } });
 // and a hidden tab panel's update could commit either before or after an
 // assertion ran. Production keeps Mantine's default env.
 export function renderWithMantine(ui: ReactNode, options: RenderWithMantineOptions = {}) {
-  const { defaultColorScheme, phone = false, ...renderOptions } = options;
+  const { defaultColorScheme, phone = false, asOnSite = false, ...renderOptions } = options;
   return render(
     <MantineProvider
       theme={phone ? phoneTheme : theme}
       {...(defaultColorScheme !== undefined && { defaultColorScheme })}
-      env="test"
+      env={asOnSite ? 'default' : 'test'}
     >
       {ui}
     </MantineProvider>,
