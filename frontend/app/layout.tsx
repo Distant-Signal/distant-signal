@@ -10,6 +10,7 @@ import { BrowserSecretsGuard } from '@/components/BrowserSecretsGuard';
 import { BuildHeader } from '@/components/BuildHeader';
 import { BuildUpdateNotice } from '@/components/BuildUpdateNotice';
 import { configuredMinBuild } from '@/lib/minBuild';
+import { KeepEarlyInput } from '@/components/KeepEarlyInput';
 import { ServiceWorkerRegister } from '@/components/ServiceWorkerRegister';
 import { UsageTracker } from '@/components/UsageTracker';
 import { OpenDataAttribution } from '@/components/OpenDataAttribution';
@@ -34,6 +35,7 @@ import { GroupSummariesProvider } from '@/lib/useGroupSummaries';
 import { NONCE_HEADER } from '@/lib/csp';
 import { PRIDE_MODE_SCRIPT } from '@/lib/prideMode';
 import { previewCards, SITE_DESCRIPTION, SITE_NAME, TITLE_TEMPLATE } from '@/lib/pageMetadata';
+import { EARLY_INPUT_SCRIPT } from '@/lib/earlyInput';
 import { getConfiguredSiteOrigin } from '@/lib/siteOrigin';
 import type { DataFreshness } from '@/lib/types';
 
@@ -257,6 +259,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Hides journeys whose delete is about to be sent again
             (lib/storedDeletes.ts), before the first paint. */}
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: STORED_DELETES_SCRIPT }} />
+        {/* Notes what is filled in before React takes the page over, for
+            KeepEarlyInput below (lib/earlyInput.ts). */}
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: EARLY_INPUT_SCRIPT }} />
         <a href="#main-content" className="skip-link">
           Skip to content
         </a>
@@ -376,7 +381,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                       <PersonalTokenNotice notice={personalTokenNotice} />
                     </Box>
                   )}
-                  {children}
+                  <KeepEarlyInput>{children}</KeepEarlyInput>
                 </Container>
                 <OpenDataAttribution />
                 <PendingDeleteToasts />

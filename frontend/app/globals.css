@@ -2578,6 +2578,12 @@ main .mantine-List-itemLabel {
   overflow-anchor: none;
 }
 
+/* Round the whole page's content without being a box of its own
+   (`KeepEarlyInput`). */
+.ds-contents {
+  display: contents;
+}
+
 .ds-self-start {
   align-self: flex-start;
 }
