@@ -54,6 +54,7 @@ export const ROUTE_TEMPLATES = [
   '/lines/[id]/history',
   '/lines/[id]/timetable',
   '/lines/new',
+  '/logged-out',
   '/network/history',
   '/offline',
   '/operators',

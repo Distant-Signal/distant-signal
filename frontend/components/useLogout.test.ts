@@ -11,6 +11,8 @@ vi.mock('@/lib/browserAccountData', () => ({
   forgetThisDevicePush: vi.fn(),
 }));
 
+const LOGIN_SERVICE_URL = 'https://sso.example.invalid/log-out/';
+
 describe('useLogout', () => {
   const calls: string[] = [];
 
@@ -34,6 +36,7 @@ describe('useLogout', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   // The api's logout keeps push subscriptions: the device is forgotten
@@ -54,11 +57,47 @@ describe('useLogout', () => {
     resetPendingDeletes();
   });
 
-  it('still clears and refreshes when the logout request fails', async () => {
+  // The api may have ended the session and only its answer been lost. The page
+  // sends someone who is still logged in to the home page.
+  it.each([
+    ['its answer is lost', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the api refuses', () => Promise.resolve(new Response(null, { status: 503 }))],
+  ])('clears, and says that the login service may remember this browser, when %s', async (_name, answer) => {
+    vi.stubGlobal('location', { replace: (url: string) => calls.push(`leave to ${url}`) });
+    vi.mocked(fetch).mockImplementation(answer);
+    const { result } = renderHook(() => useLogout());
+    await act(() => result.current.logout());
+    expect(calls).toEqual(['forget push', 'clear storage', 'leave to /logged-out?login-service=unreachable']);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('clears and stays on the page when there is no connection to load another with', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const replace = vi.fn();
+    vi.stubGlobal('location', { replace });
     vi.mocked(fetch).mockRejectedValue(new TypeError('Failed to fetch'));
     const { result } = renderHook(() => useLogout());
     await act(() => result.current.logout());
     expect(clearBrowserAccountData).toHaveBeenCalledTimes(1);
+    expect(replace).not.toHaveBeenCalled();
     expect(refresh).toHaveBeenCalledTimes(1);
+    expect(result.current.loggingOut).toBe(false);
+  });
+
+  it.each([
+    ['goes to the login service', true, LOGIN_SERVICE_URL],
+    ['goes to our own page when the login service does not answer', false, '/logged-out?login-service=unreachable'],
+  ])('%s, once the session and the browser data are gone', async (_name, loginServiceReachable, destination) => {
+    vi.stubGlobal('location', { replace: (url: string) => calls.push(`leave to ${url}`) });
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      calls.push(`fetch ${String(url)}`);
+      return Response.json({ loginServiceLogoutUrl: LOGIN_SERVICE_URL, loginServiceReachable });
+    });
+    const { result } = renderHook(() => useLogout());
+    await act(() => result.current.logout());
+    expect(calls).toEqual(['forget push', 'fetch /api/auth/logout', 'clear storage', `leave to ${destination}`]);
+    expect(refresh).not.toHaveBeenCalled();
+    // The page is on its way elsewhere: the button doesn't come back.
+    expect(result.current.loggingOut).toBe(true);
   });
 });

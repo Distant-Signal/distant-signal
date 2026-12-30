@@ -3,6 +3,13 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { clearBrowserAccountData, forgetThisDevicePush } from '@/lib/browserAccountData';
+import {
+  leaveLoggedOut,
+  LOGIN_SERVICE_UNREACHABLE_HREF,
+  requestLogout,
+  type LoginServiceLogout,
+  type LogoutFailure,
+} from '@/lib/loginServiceLogout';
 import { settlePendingDeletes } from '@/lib/pendingDeletes';
 
 /** The log-out action, as a hook rather than as a component — the
@@ -15,11 +22,19 @@ import { settlePendingDeletes } from '@/lib/pendingDeletes';
  * Posts to the same-origin `/api/*` proxy (see `app/api/[...path]/route.ts`)
  * rather than `lib/api.ts` — this runs in the browser and cannot reach the
  * `api` service directly (same reasoning as `PinToggle`/
- * `DeleteLineButton`). `/auth/logout` is documented as idempotent even
- * with no session, so this doesn't need to branch on the response status
- * before refreshing — either way the session cookie is gone (or was
- * already gone) once the request completes, so `router.refresh()` in
- * `finally` re-renders the nav's server-side session check regardless.
+ * `DeleteLineButton`). `/auth/logout` is idempotent even with no session,
+ * and ends the Distant Signal session before anything else, whatever state
+ * the login service is in.
+ *
+ * Then the browser goes to the login service, which forgets it and sends it
+ * back to `/logged-out`. Only this browser is logged out: other devices and
+ * connected apps carry on ("Log out everywhere" is for those). If the login
+ * service doesn't answer, `/logged-out` says so and offers to try again. It
+ * does so too when the request failed, as the session may be over with only
+ * the answer lost; someone who is still logged in goes on to the home page.
+ * If the api has nothing to do there, or this device is offline and couldn't
+ * load another page, `router.refresh()` re-renders the nav's server-side
+ * session check, which shows whether the session survived.
  *
  * DQ5 (FE-3): also clears the browser-held MCP tokens and Anthropic key
  * (`clearBrowserAccountData`), whatever the request's outcome, so the next
@@ -34,24 +49,29 @@ export function useLogout() {
 
   async function logout() {
     setLoggingOut(true);
+    let next: LoginServiceLogout | LogoutFailure = { kind: 'failed' };
     try {
       // First, while the session still exists to authorise the deletes.
       await settlePendingDeletes();
       await forgetThisDevicePush();
-      await fetch('/api/auth/logout', { method: 'POST' });
+      next = await requestLogout();
     } catch {
       // Swallowed deliberately, not ignored: every caller wires this
       // straight to an `onClick`, so a rejection here is a promise
-      // nothing is awaiting -- an unhandled rejection in the console
-      // rather than anything a visitor can see or act on. There is also
-      // nothing useful to do with it, because the `finally` below is
-      // already the whole response: refresh, and let the server say
-      // whether the session survived.
-    } finally {
-      clearBrowserAccountData();
-      setLoggingOut(false);
-      router.refresh();
+      // nothing is awaiting. It counts as a failed request below.
     }
+    clearBrowserAccountData();
+    // Still "logging out" in these two: the page is on its way elsewhere.
+    if (next.kind === 'go') {
+      leaveLoggedOut(next.url);
+      return;
+    }
+    if (next.kind === 'unreachable' || (next.kind === 'failed' && navigator.onLine)) {
+      leaveLoggedOut(LOGIN_SERVICE_UNREACHABLE_HREF);
+      return;
+    }
+    setLoggingOut(false);
+    router.refresh();
   }
 
   return { logout, loggingOut };

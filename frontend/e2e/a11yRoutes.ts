@@ -142,6 +142,8 @@ export const PUBLIC_ROUTES: [name: string, path: string][] = [
   // render their login prompt here; LOGGED_IN_ROUTES has them signed in.
   ['/account', '/account'],
   ['/account/deleted', '/account/deleted'],
+  ['/logged-out', '/logged-out?login-service=ended'],
+  ['/logged-out (login service unreachable)', '/logged-out?login-service=unreachable'],
   ['/account/connected-apps (anonymous login prompt)', '/account/connected-apps'],
   // No such app is registered on the e2e api, so signed in this is the
   // consent page's "couldn't load" state; anonymous it is the login prompt.

@@ -20,6 +20,7 @@ const NO_THIRD_PARTY_DATA: Readonly<Record<string, string>> = {
   'account/connected-apps/page.tsx': "the visitor's own connected apps",
   'account/connected-apps/[client]/page.tsx': "the visitor's own connected apps",
   'account/deleted/page.tsx': 'a confirmation',
+  'logged-out/page.tsx': 'a confirmation',
   'account/notifications/page.tsx': "the visitor's own notification settings",
   'account/preferences/page.tsx': "the visitor's own preferences",
   'chat/callback/page.tsx': 'a sign-in redirect',

@@ -120,8 +120,8 @@ describe('PrivacyPage assistant connection', () => {
     expect(text).toMatch(/only if a group owner or admin has turned this on/);
     expect(text).toMatch(/journey names are hidden from it/);
     expect(text).toMatch(/Connected apps/);
-    expect(text).toMatch(/90 days without use/);
-    expect(text).toMatch(/log out of our login service/);
+    expect(text).toMatch(/when the login you made it with runs out, at most 30 days after you logged in/);
+    expect(text).toMatch(/when you use Log out everywhere on your account page\. The ordinary Log out does not end it/);
     expect(text).toMatch(/keep these logs for 31 days/);
     expect(text).toMatch(/for 30 days/);
     expect(text).toMatch(/After a connection ends we keep a record of it .* for one year, then delete it\./);
