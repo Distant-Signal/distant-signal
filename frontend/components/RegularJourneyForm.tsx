@@ -31,9 +31,12 @@ import { formatDate, PICKER_DATE_FORMAT } from '@/lib/dateFormat';
 import { describeFailure, failureFromResponse } from '@/lib/failure';
 import { addCalendarDays, londonToday } from '@/lib/londonWallClock';
 import {
+  dayMostChangesText,
   earlierTrainsBound,
   isUsualOption,
   laterTrainsBound,
+  mostChanges,
+  mostChangesText,
   queryOptionsFromPlan,
   REGULAR_JOURNEYS_HREF,
   takeRegularJourneyDraft,
@@ -256,6 +259,7 @@ function UsualTrainPicker({
   onPick,
   disabledReason,
   operatorCatalogue,
+  limit = null,
 }: {
   label: string;
   /** What to search: `null` while the form can't say yet. */
@@ -271,6 +275,8 @@ function UsualTrainPicker({
   onPick: (pick: UsualPick) => void;
   disabledReason: string | null;
   operatorCatalogue: PlannerOperatorCatalogue | null | undefined;
+  /** The most train changes the plans have (`mostChangesText`). */
+  limit?: string | null;
 }) {
   const [plan, setPlan] = useState<TripPlanResponse | null>(null);
   const [planDate, setPlanDate] = useState<string | null>(null);
@@ -336,6 +342,11 @@ function UsualTrainPicker({
       {usual?.summary && (
         <Text size="sm">
           {label}: {usual.summary}
+        </Text>
+      )}
+      {usual && limit && (
+        <Text size="sm" c="dimmed">
+          {limit}
         </Text>
       )}
       <Group gap="xs">
@@ -409,6 +420,7 @@ function DayOverridesField({
   trainLabel,
   waitReason,
   operatorCatalogue,
+  limitFor,
 }: {
   drafts: DayOverrideDraft[];
   onChange: (drafts: DayOverrideDraft[]) => void;
@@ -422,6 +434,9 @@ function DayOverridesField({
   /** Why no row can search yet (no stations, no usual train there). */
   waitReason: string;
   operatorCatalogue: PlannerOperatorCatalogue | null | undefined;
+  /** What to say of the most changes on the days `on` with their own `usual`
+   * train; `null` when there is nothing to add. */
+  limitFor?: (on: string, usual: UsualItinerary) => string | null;
 }) {
   const [nextKey, setNextKey] = useState(1);
   const unused = (except: DayOverrideDraft | null) =>
@@ -499,6 +514,7 @@ function DayOverridesField({
               onPick={(usual) => update(draft, { usual })}
               disabledReason={reason}
               operatorCatalogue={operatorCatalogue}
+              limit={(name && draft.usual && limitFor?.(name, draft.usual.itinerary)) || null}
             />
           </Stack>
         );
@@ -839,6 +855,20 @@ export function RegularJourneyForm({
     return next && endsOn && next > endsOn ? null : next;
   }
 
+  // The way back is planned with no options, so with no limit on changes.
+  const asked = planOptions?.maxChanges ?? 0;
+  const most = mostChanges(planOptions, [usual?.itinerary]);
+  function dayLimit(on: string, own: UsualItinerary): string | null {
+    const theirs = mostChanges(planOptions, [usual?.itinerary, own]);
+    return theirs === null || theirs === most ? null : dayMostChangesText(on, theirs);
+  }
+  // The days that say they can have more: the usual train's sentence is about
+  // the others.
+  const raisedDays = overrides.flatMap(({ weekday, usual: own }) =>
+    weekday !== null && overrideDays.includes(weekday) && own && dayLimit('', own.itinerary) ? [weekday] : [],
+  );
+  const everyDayRaised = raisedDays.length > 0 && overrideDays.every((day) => raisedDays.includes(day));
+
   // A changed route or time makes the picked train someone else's.
   function changeOutbound(apply: () => void) {
     apply();
@@ -1046,6 +1076,11 @@ export function RegularJourneyForm({
           onPick={setUsual}
           disabledReason={searchReason}
           operatorCatalogue={operatorCatalogue}
+          limit={
+            most === null || everyDayRaised
+              ? null
+              : mostChangesText(most, asked, { otherDays: raisedDays.length > 0, wayThere: withReturn })
+          }
         />
       </Stack>
       {overrideDays.length > 0 && (
@@ -1069,6 +1104,7 @@ export function RegularJourneyForm({
           trainLabel="Your usual train"
           waitReason="Choose two different stations first."
           operatorCatalogue={operatorCatalogue}
+          limitFor={dayLimit}
         />
       )}
       <Switch

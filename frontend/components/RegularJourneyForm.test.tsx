@@ -277,6 +277,28 @@ describe('RegularJourneyForm', () => {
     expect(window.sessionStorage.getItem('ds:regular-journey-draft')).toBeNull();
   });
 
+  it('says how many changes the plans have when the search had a limit', async () => {
+    const train = (trainUid: string) => ({ kind: 'train', trainUid, departs: '07:48' });
+    window.sessionStorage.setItem(
+      'ds:regular-journey-draft',
+      JSON.stringify({
+        originCrs: 'WOK',
+        destinationCrs: 'WAT',
+        target: { kind: 'arrive_by', time: '08:30', dayOffset: 0 },
+        planOptions: { maxChanges: 0 },
+        usualItinerary: { legs: [train('W12345'), train('W12346')] },
+        usualSummary: '07:48 Woking to London Waterloo',
+      }),
+    );
+    routeFetch({}, {}, () => json({}));
+    renderWithMantine(<RegularJourneyForm />);
+    const rest = 'can have up to 1 train change, because your usual train has 1. You asked for none.';
+    expect(await screen.findByText(`Each day's plan ${rest}`)).toBeInTheDocument();
+    // The way back has no limit.
+    fireEvent.click(screen.getByRole('switch', { name: 'Add the return journey' }));
+    expect(screen.getByText(`Each day's plan for the way there ${rest}`)).toBeInTheDocument();
+  });
+
   const DRAFT = JSON.stringify({
     originCrs: 'WOK',
     destinationCrs: 'WAT',
@@ -703,6 +725,50 @@ describe('RegularJourneyForm', () => {
         },
       ],
     });
+  });
+
+  it("says that the other days have fewer changes than a weekday's own usual train", async () => {
+    window.sessionStorage.setItem(
+      'ds:regular-journey-draft',
+      JSON.stringify({ ...(JSON.parse(DRAFT) as object), planOptions: { maxChanges: 0 } }),
+    );
+    const friday = plan('W11111', 'WOK', 'WAT', '06:48');
+    const [way] = friday.segments[0]!.itineraries;
+    way!.changeCount = 1;
+    way!.legs.push(
+      plannedTrainLeg({
+        trainUid: 'W11112',
+        serviceDate: '2099-01-05',
+        originCrs: 'CLJ',
+        destinationCrs: 'WAT',
+        scheduledDeparture: '08:05:00',
+        scheduledArrival: '08:20:00',
+        operator: 'SW',
+      }),
+    );
+    routeFetch({}, { WOK: json(friday) }, () => json({}));
+    renderWithMantine(<RegularJourneyForm dayOverridesEnabled />);
+    expect(await screen.findByText("Each day's plan has no train changes.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: /Different time on some days/ }));
+    // Nothing differs until that day has its train.
+    expect(screen.getByText("Each day's plan has no train changes.")).toBeInTheDocument();
+    fireEvent.change(screen.getAllByLabelText('Time')[1]!, { target: { value: '06:45' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find trains' }));
+    await screen.findByText(/Pick the one you usually take\./);
+    pickOnlyTrain();
+    expect(
+      await screen.findByText(
+        'The plan on Fridays can have up to 1 train change, because your usual train that day has 1.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("The other days' plans have no train changes.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'Add the return journey' }));
+    expect(screen.getByText("The other days' plans for the way there have no train changes.")).toBeInTheDocument();
+
+    // With only Fridays left there are no other days.
+    for (const day of ['Mon', 'Tue', 'Wed', 'Thu']) fireEvent.click(screen.getByRole('checkbox', { name: day }));
+    expect(screen.getByText(/^The plan on Fridays can have up to 1 train change/)).toBeInTheDocument();
+    expect(screen.queryByText(/^(The other days' plans|Each day's plan)/)).toBeNull();
   });
 
   it('sends no different time when the switch is off', async () => {
