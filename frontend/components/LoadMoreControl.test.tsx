@@ -1,7 +1,17 @@
 import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { MantineProvider } from '@mantine/core';
+import { theme } from '@/lib/theme';
 import { renderWithMantine } from '@/test/render';
 import { LoadMoreControl } from './LoadMoreControl';
+
+/** What `rerender` needs around it, as `renderWithMantine` puts it. */
+const inMantine = (ui: ReactNode) => (
+  <MantineProvider theme={theme} env="test">
+    {ui}
+  </MantineProvider>
+);
 
 const END_MESSAGE = "You've reached the end. No more results.";
 
@@ -48,10 +58,50 @@ describe('LoadMoreControl', () => {
     expect(onLoadMore).toHaveBeenCalledTimes(1);
   });
 
-  it('disables the button while a page is in flight', () => {
-    renderWithMantine(<LoadMoreControl hasMore loading onLoadMore={() => {}} endMessage={END_MESSAGE} />);
+  it('ignores a press while a page is in flight, and keeps the focus', () => {
+    const onLoadMore = vi.fn();
+    const control = (loading: boolean) => (
+      <LoadMoreControl hasMore loading={loading} onLoadMore={onLoadMore} endMessage={END_MESSAGE} />
+    );
+    const { rerender } = renderWithMantine(control(false));
+    const button = screen.getByRole('button', { name: 'Load more' });
+    button.focus();
+    rerender(inMantine(control(true)));
 
-    expect(screen.getByRole('button', { name: 'Load more' })).toBeDisabled();
+    fireEvent.click(button);
+    expect(onLoadMore).not.toHaveBeenCalled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveFocus();
+  });
+
+  it('says what a page brought, and clears it while the next loads so that it is heard again', () => {
+    const control = (loading: boolean) => (
+      <LoadMoreControl
+        hasMore
+        loading={loading}
+        loadedMessage="20 more incidents loaded."
+        onLoadMore={() => {}}
+        endMessage={END_MESSAGE}
+      />
+    );
+    const { rerender } = renderWithMantine(control(false));
+    expect(screen.getByRole('status')).toHaveTextContent('20 more incidents loaded.');
+    rerender(inMantine(control(true)));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    rerender(inMantine(control(false)));
+    expect(screen.getByRole('status')).toHaveTextContent('20 more incidents loaded.');
+  });
+
+  it('moves the focus to the end message when the last page takes the button away', () => {
+    const control = (hasMore: boolean) => (
+      <LoadMoreControl hasMore={hasMore} loading={false} onLoadMore={() => {}} endMessage={END_MESSAGE} />
+    );
+    const { rerender } = renderWithMantine(control(true));
+    const button = screen.getByRole('button', { name: 'Load more' });
+    button.focus();
+    fireEvent.click(button);
+    rerender(inMantine(control(false)));
+    expect(screen.getByRole('status')).toHaveFocus();
   });
 
   it('reports a failed page and keeps the button for a retry -- it must NOT read as the end of the list', () => {
@@ -64,11 +114,11 @@ describe('LoadMoreControl', () => {
     expect(screen.queryByText(END_MESSAGE)).not.toBeInTheDocument();
   });
 
-  it('hides the previous failure, and disables the button, while the retry is in flight', () => {
+  it('hides the previous failure, and blocks the button, while the retry is in flight', () => {
     renderWithMantine(<LoadMoreControl hasMore loading failed onLoadMore={() => {}} endMessage={END_MESSAGE} />);
 
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
-    expect(screen.getByRole('button', { name: 'Load more' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Load more' })).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('reports the failure rather than claiming the end of the list when there is no cursor left to retry with', () => {

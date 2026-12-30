@@ -1,9 +1,10 @@
 import { Stack, Title, Text } from '@mantine/core';
 import type { Metadata } from 'next';
-import { getAllLines, getAllTocs } from '@/lib/api';
+import { getAllLines, getAllTocs, getSharedGroupCustomLines } from '@/lib/api';
 import { IncidentSearchForm } from '@/components/IncidentSearchForm';
 import { OWN_PREVIEW_IMAGE, pageMetadata } from '@/lib/pageMetadata';
 import { DataCredits } from '@/components/DataCredits';
+import { savedLines } from '@/lib/savedLines';
 
 export const revalidate = 0;
 
@@ -39,13 +40,13 @@ export const metadata: Metadata = pageMetadata(METADATA_TITLE, METADATA_DESCRIPT
  * Server Component shell, mirroring `app/trains/page.tsx`'s structure:
  * reads initial filter values out of `searchParams` (so a filtered link is
  * shareable), fetches the two reference-data lists the filter dropdowns
- * need (both already used the same way on `app/lines/page.tsx`), and
+ * need (both already used the same way on `app/lines/page.tsx`) and the
+ * custom lines shared with the visitor (their own come with the lines), and
  * passes everything down into the interactive `IncidentSearchForm`. Filter
  * changes never re-run this render: the form writes the URL with
- * `history.replaceState`, so the two lists are fetched once per visit. Either
- * reference-data fetch failing degrades to an empty option list rather
- * than crashing the page -- same posture `AllLinesPage` already takes for
- * `getAllTocs()`. */
+ * `history.replaceState`, so the two lists are fetched once per visit. A
+ * failed fetch never crashes the page: the operator list is empty, and the
+ * form keeps the lines it last had, or says it couldn't load a custom line. */
 export default async function IncidentsPage({
   searchParams,
 }: {
@@ -79,7 +80,12 @@ export default async function IncidentsPage({
   const priorityMinParam = Array.isArray(priority_min) ? priority_min[0] : priority_min;
   const priorityMaxParam = Array.isArray(priority_max) ? priority_max[0] : priority_max;
 
-  const [lines, tocs] = await Promise.all([getAllLines().catch(() => []), getAllTocs().catch(() => [])]);
+  const [lines, tocs, shared] = await Promise.all([
+    getAllLines().catch(() => null),
+    getAllTocs().catch(() => []),
+    // `null` when logged out, `undefined` when it couldn't be loaded.
+    getSharedGroupCustomLines().catch(() => undefined),
+  ]);
 
   return (
     <Stack p="lg" gap="md">
@@ -90,6 +96,7 @@ export default async function IncidentsPage({
       </Text>
       <IncidentSearchForm
         lines={lines}
+        savedLines={savedLines(lines, shared)}
         tocs={tocs}
         initialQuery={queryParam}
         initialOperator={operatorParam}

@@ -1,12 +1,13 @@
 'use client';
 
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import { Chip, ChipGroup, Group, InputWrapper, MultiSelect, NumberInput, Select, Stack, Text } from '@mantine/core';
 import { DatePickerInput } from '@/components/LazyDateFields';
 import { PICKER_DATE_FORMAT } from '@/lib/dateFormat';
 import { londonCalendarDay, londonDayEndIso, londonDayStartIso } from '@/lib/londonWallClock';
 import { IncidentResults } from './IncidentResults';
-import { CAUSE_OPTIONS, parseCauses, withoutCauseNote, type CauseFilter } from '@/lib/incidentCause';
+import { CAUSE_OPTIONS, NO_CAUSE, parseCauses, withoutCauseNote, type CauseFilter } from '@/lib/incidentCause';
 import { noOptionsFound } from './noOptionsFound';
 import { countLabel, ListFilterBar, type ListNoun } from './ListFilterBar';
 import { ListResultSummary } from './ListResultSummary';
@@ -20,6 +21,7 @@ import {
   incidentUrlParams,
   initialIncidentPeriod,
   initialStateFilter,
+  MAX_INCIDENT_QUERY_LENGTH,
   parsePriorityParam,
   PRESET_DAYS,
   type DatePreset,
@@ -27,6 +29,7 @@ import {
   type IncidentResults as IncidentResultsState,
   type StateFilter,
 } from '@/lib/incidentSearch';
+import { isUnavailableLine, lineFromParam, type SavedLine, type SavedLinesLoad } from '@/lib/savedLines';
 import { useLiveSearch } from '@/lib/useLiveSearch';
 import { paramValue, useInitialSearchParams } from '@/lib/useInitialSearchParams';
 import { useUrlFilterSync } from '@/lib/useUrlFilterSync';
@@ -37,6 +40,18 @@ import { useFilteredDocumentTitle } from '@/lib/useFilteredDocumentTitle';
  * small phone a list is taller than the panel: it vanished as people
  * scrolled to its end, and a tap landed on what was behind it. */
 const IN_PANEL = { withinPortal: false, hideDetached: false };
+
+const NO_LINES: LineSummary[] = [];
+const NO_SAVED_LINES: SavedLinesLoad = { own: [], shared: [], loggedIn: null };
+
+/** `value`, or the last one that wasn't `null`: the page's lists are fetched
+ * again as it stays open, and one that couldn't be loaded that time is no
+ * reason to forget it. */
+function useLastLoaded<T>(value: T | null): T | null {
+  const [last, setLast] = useState(value);
+  if (value !== null && value !== last) setLast(value);
+  return value ?? last;
+}
 
 const INCIDENT_NOUN: ListNoun = { one: 'incident', other: 'incidents' };
 
@@ -78,6 +93,52 @@ function ChipRow<T extends string>({
   );
 }
 
+/** The Line filter's options: the catalogue lines alone, or in a group of
+ * their own under the visitor's custom lines and those shared with them. */
+function lineOptions(catalogue: readonly LineSummary[], saved: readonly SavedLine[]) {
+  const national = catalogue.map((line) => ({ value: line.id, label: line.name }));
+  if (saved.length === 0) return national;
+  const own = saved.filter((line) => line.isOwn);
+  const shared = saved.filter((line) => !line.isOwn);
+  return [
+    { group: 'Your custom lines', items: own.map((line) => ({ value: line.id, label: line.name })) },
+    {
+      group: 'Custom lines shared with you',
+      items: shared.map((line) => ({ value: line.id, label: `${line.name} (${line.sharedBy})` })),
+    },
+    { group: 'National Rail lines', items: national },
+  ].filter((group) => group.items.length > 0);
+}
+
+/** Which custom line the results are for, and how they were matched. */
+function savedLineNote(line: SavedLine): string {
+  const which = line.isOwn
+    ? `Incidents on your custom line ${line.name}`
+    : `Incidents on ${line.name}, a custom line shared by ${line.sharedBy}`;
+  const matched = `${which}, matched by its stations and operators as they are now.`;
+  return line.hasNoOperators
+    ? `${matched} It has no operators, so incidents that don't say where they are may be missing.`
+    : matched;
+}
+
+/** What a failed search shows. "unknown line" for a custom line is one
+ * deleted, or no longer shared, since the page loaded; the api's other 400s
+ * say something else. */
+async function failedSearch(response: Response, byCustomLine: boolean): Promise<'no-line' | 'busy' | 'error'> {
+  if (response.status === 503) return 'busy';
+  if (response.status !== 400 || !byCustomLine) return 'error';
+  return (await response.text()).trim() === 'unknown line' ? 'no-line' : 'error';
+}
+
+/** What the page's live region says in place of the count. It says "Searching"
+ * in between, so a retry that comes to the same end is heard again. */
+function announcement(shown: IncidentResultsState, pending: boolean): string | undefined {
+  if (pending) return shown === 'no-lines' ? 'Loading your custom lines' : 'Searching';
+  if (shown === 'busy') return "Couldn't search incidents just now. Try again in a moment.";
+  if (shown === 'no-lines') return "Couldn't load your custom lines. Try again.";
+  return undefined;
+}
+
 /** `/incidents`' one interactive component: "Find an incident" and a
  * "Filters" panel (`ListFilterBar`, docs/style-guide.md "List search and
  * filters") over a cursor-paginated, "Load more" results list from
@@ -91,10 +152,14 @@ function ChipRow<T extends string>({
  * filters and the search, and the page's server render (which fetches the
  * line and operator lists) never re-runs on a filter change.
  *
- * `lines`/`tocs` are fetched once, server-side, by `app/incidents/page.tsx`.
- * `lines` is filtered to catalogue lines only (`source === 'catalogue'`)
- * before it is offered as a filter option, matching the backend's own
- * scoping: there is no way to filter by a private custom line here.
+ * `lines`/`tocs` are fetched server-side by `app/incidents/page.tsx`, again
+ * at each `AutoRefresh`. A list of lines that fails to load leaves the last
+ * one in use; with none yet, a link to a custom line says it couldn't be
+ * loaded, not that it couldn't be found.
+ * The Line filter offers the catalogue lines among `lines`, and apart from
+ * them the custom lines the visitor may use (`savedLines`): their own and
+ * those shared with them. A link to any other custom line gets one answer,
+ * whether it exists or not (`isUnavailableLine`).
  *
  * Defaults to the last 30 days: an unfiltered "every incident ever
  * ingested" first view would be the list-spamminess failure mode this
@@ -105,7 +170,8 @@ function ChipRow<T extends string>({
  * page 1 of the same search only. `nextCursor` is server-issued paging
  * state with no place in the URL. */
 export function IncidentSearchForm({
-  lines,
+  lines: loadedLines,
+  savedLines: loadedSavedLines = NO_SAVED_LINES,
   tocs,
   initialQuery: initialQueryProp,
   initialOperator: initialOperatorProp,
@@ -120,7 +186,9 @@ export function IncidentSearchForm({
   initialPriorityMin: initialPriorityMinProp,
   initialPriorityMax: initialPriorityMaxProp,
 }: {
-  lines: LineSummary[];
+  /** `null` when they couldn't be loaded. */
+  lines: LineSummary[] | null;
+  savedLines?: SavedLinesLoad;
   tocs: Suggestion[];
   /** `?q=`, "Find an incident". */
   initialQuery?: string | undefined;
@@ -158,6 +226,11 @@ export function IncidentSearchForm({
   const initialCause = seed('cause', initialCauseProp);
   const initialPriorityMin = seed('priority_min', initialPriorityMinProp);
   const initialPriorityMax = seed('priority_max', initialPriorityMaxProp);
+  const lines = useLastLoaded(loadedLines) ?? NO_LINES;
+  const ownLines = useLastLoaded(loadedSavedLines.own);
+  const sharedLines = useLastLoaded(loadedSavedLines.shared);
+  const loggedIn = useLastLoaded(loadedSavedLines.loggedIn);
+  const savedLines = [...(ownLines ?? []), ...(sharedLines ?? [])];
   const catalogueLines = useMemo(() => lines.filter((line) => line.source === 'catalogue'), [lines]);
   /** Line id -> display name, so a result row's `affectedLines` renders as
    * "Elizabeth line" rather than "elizabeth-line". An id with no entry (a
@@ -169,11 +242,14 @@ export function IncidentSearchForm({
   const [initialDates] = useState(() =>
     initialIncidentPeriod(initialPeriod, initialFrom, initialTo, londonCalendarDay),
   );
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = useState(initialQuery.slice(0, MAX_INCIDENT_QUERY_LENGTH));
   const [operators, setOperators] = useState<string[]>(
     initialOperator ? initialOperator.split(',').filter(Boolean) : [],
   );
-  const [lineId, setLineId] = useState<string | null>(initialLine || null);
+  // As the link has it until it is matched to a line, on every render: the
+  // lines may only arrive later.
+  const [line, setLine] = useState<string | null>(initialLine || null);
+  const lineId = line === null ? null : lineFromParam(line, savedLines);
   const [fromDate, setFromDate] = useState<string | null>(initialDates.fromDate);
   const [toDate, setToDate] = useState<string | null>(initialDates.toDate);
   const [preset, setPreset] = useState<DatePreset | null>(initialDates.preset);
@@ -187,6 +263,12 @@ export function IncidentSearchForm({
   const [results, setResults] = useState<IncidentResultsState>(null);
   const [loadingMore, setLoadingMore] = useState(false);
 
+  const router = useRouter();
+  const [loadingLines, startLoadingLines] = useTransition();
+  const savedLine = savedLines.find((line) => line.id === lineId) ?? null;
+  const lineUnavailable = isUnavailableLine(lineId, savedLines);
+  // Not found in the lists we have, but one of them is still to load.
+  const linesFailed = lineUnavailable && (ownLines === null || sharedLines === null);
   const priorityValid = priorityMin === '' || priorityMax === '' || priorityMin <= priorityMax;
 
   const filters: IncidentFilters = {
@@ -202,16 +284,20 @@ export function IncidentSearchForm({
     priorityMin,
     priorityMax,
   };
-  const apiQuery = priorityValid ? incidentSearchParams(filters, londonDayStartIso, londonDayEndIso).toString() : null;
+  const apiQuery =
+    priorityValid && !lineUnavailable
+      ? incidentSearchParams(filters, londonDayStartIso, londonDayEndIso).toString()
+      : null;
 
-  const { pending } = useLiveSearch(apiQuery, async (searched, signal) => {
+  const { pending, retry } = useLiveSearch(apiQuery, async (searched, signal) => {
     // A function, not `signal.aborted` inline: it changes across the awaits.
     const superseded = () => signal.aborted;
     try {
       const response = await fetch(`/api/incidents?${searched}`, { signal });
       if (superseded()) return;
       if (!response.ok) {
-        setResults('error');
+        const failure = await failedSearch(response, savedLine !== null);
+        if (!superseded()) setResults(failure);
         return;
       }
       const body = (await response.json()) as IncidentSearchResponse;
@@ -223,11 +309,35 @@ export function IncidentSearchForm({
         loadMoreFailed: false,
         total: typeof body.total === 'number' ? body.total : null,
         withoutCause: body.withoutCause ?? null,
+        totalAtLeast: body.totalAtLeast ?? null,
+        lastPageEmpty: body.results.length === 0,
+        loadedMore: null,
       });
     } catch {
       if (!superseded()) setResults('error');
     }
   });
+
+  const shown: IncidentResultsState = linesFailed ? 'no-lines' : lineUnavailable ? 'no-line' : results;
+
+  // A "Try again" that works takes its button away, and so does a "Load more"
+  // that finds the custom line gone: the focus goes to what came instead,
+  // unless the visitor has moved it.
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const pressedRef = useRef(false);
+  const canRetry = shown === 'busy' || shown === 'no-lines';
+  useEffect(() => {
+    if (canRetry) return;
+    if (pressedRef.current && document.activeElement === document.body) {
+      resultsRef.current?.focus({ preventScroll: true });
+    }
+    pressedRef.current = false;
+  }, [shown, canRetry]);
+  function handleRetry() {
+    pressedRef.current = true;
+    if (linesFailed) startLoadingLines(() => router.refresh());
+    else retry();
+  }
 
   useUrlFilterSync(filters, (current, state) => {
     const url = new URL(current);
@@ -239,7 +349,9 @@ export function IncidentSearchForm({
     return `${url.pathname}${search ? `?${search}` : ''}${url.hash}`;
   });
 
-  useFilteredDocumentTitle(incidentsTitle(filters, lineNamesById, tocNamesByCode));
+  useFilteredDocumentTitle(
+    incidentsTitle(filters, lineNamesById, tocNamesByCode, savedLine !== null || lineUnavailable),
+  );
 
   function handlePeriodChange(next: DatePreset | 'custom') {
     if (next === 'custom') {
@@ -255,7 +367,7 @@ export function IncidentSearchForm({
 
   function clearPanelFilters() {
     setOperators([]);
-    setLineId(null);
+    setLine(null);
     handlePeriodChange('30d');
     setPlannedFilter('all');
     setStateFilter('all');
@@ -268,7 +380,7 @@ export function IncidentSearchForm({
   const searchActive = query.trim() !== '';
 
   async function handleLoadMore() {
-    if (results === null || results === 'error') return;
+    if (results === null || typeof results === 'string') return;
     if (results.nextCursor === null || loadingMore) return;
     // The exact result-set object this page is a continuation of. A new
     // search can resolve first and replace it; the live search always
@@ -276,6 +388,7 @@ export function IncidentSearchForm({
     // spot that. Without this check the stale page would append its rows to
     // (and stamp its cursor, or its failure, onto) somebody else's search.
     const pagedFrom = results;
+    pressedRef.current = true;
     setLoadingMore(true);
     try {
       // Rebuilt from the search that produced these rows (`results.query`),
@@ -287,8 +400,13 @@ export function IncidentSearchForm({
       if (!response.ok) {
         // The cursor is kept, not nulled: this page just failed to load, and
         // the reader gets a named error plus a working retry rather than a
-        // list that quietly stops one page short of the end.
-        setResults((current) => (current === pagedFrom ? { ...current, loadMoreFailed: true } : current));
+        // list that quietly stops one page short of the end. Unless the
+        // custom line itself has gone, when no retry can work.
+        const gone = (await failedSearch(response, savedLine !== null)) === 'no-line';
+        setResults((current) => {
+          if (current !== pagedFrom) return current;
+          return gone ? 'no-line' : { ...pagedFrom, loadMoreFailed: true };
+        });
         return;
       }
       const body = (await response.json()) as IncidentSearchResponse;
@@ -297,6 +415,12 @@ export function IncidentSearchForm({
           ? {
               ...current,
               rows: [...current.rows, ...body.results],
+              totalAtLeast:
+                current.totalAtLeast === null
+                  ? null
+                  : Math.max(current.totalAtLeast, current.rows.length + body.results.length),
+              lastPageEmpty: body.results.length === 0,
+              loadedMore: body.results.length,
               nextCursor: body.nextCursor,
               loadMoreFailed: false,
             }
@@ -309,15 +433,29 @@ export function IncidentSearchForm({
     }
   }
 
-  const total = results !== null && results !== 'error' ? results.total : null;
+  const loaded = typeof results === 'string' ? null : results;
+  const totalAtLeast = loaded?.totalAtLeast ?? null;
+  // A search that stopped early and has now been paged to its end has been
+  // counted after all.
+  const counted = totalAtLeast !== null && loaded?.nextCursor === null ? loaded.rows.length : null;
+  const total = loaded?.total ?? counted;
   const matches =
     total === null
-      ? ''
+      ? totalAtLeast
+        ? `At least ${countLabel(totalAtLeast, INCIDENT_NOUN)} ${totalAtLeast === 1 ? 'matches' : 'match'}.`
+        : totalAtLeast === 0
+          ? 'No matches so far.'
+          : ''
       : total === 0
         ? 'No incidents match.'
         : `${countLabel(total, INCIDENT_NOUN)} ${total === 1 ? 'matches' : 'match'}.`;
-  const withoutCause = results !== null && results !== 'error' ? results.withoutCause : null;
-  const summary = [matches, withoutCauseNote(causes, withoutCause)].filter(Boolean).join(' ');
+  // A search by a custom line that stopped early hasn't counted those with no
+  // known cause.
+  const causeNote =
+    totalAtLeast !== null && causes.length > 0 && !causes.includes(NO_CAUSE)
+      ? 'Others may have no known cause.'
+      : withoutCauseNote(causes, loaded?.withoutCause ?? null);
+  const summary = [matches, causeNote].filter(Boolean).join(' ');
   // Every `clearable` field below carries an explicit `clearButtonProps`
   // aria-label (Mantine's own clear button has no accessible name, which
   // axe's `button-name` flags).
@@ -347,9 +485,9 @@ export function IncidentSearchForm({
         label="Line"
         placeholder="Any line"
         description="Matched the same way as the line's status page."
-        data={catalogueLines.map((line) => ({ value: line.id, label: line.name }))}
-        value={lineId}
-        onChange={setLineId}
+        data={lineOptions(catalogueLines, savedLines)}
+        value={lineUnavailable ? null : lineId}
+        onChange={setLine}
         searchable
         clearable
         nothingFoundMessage={noOptionsFound('No matching lines')}
@@ -459,6 +597,7 @@ export function IncidentSearchForm({
         searchLabel="Find an incident"
         query={query}
         onQueryChange={setQuery}
+        maxQueryLength={MAX_INCIDENT_QUERY_LENGTH}
         noun={INCIDENT_NOUN}
         matchCount={pending ? null : total}
         pending={pending}
@@ -470,7 +609,7 @@ export function IncidentSearchForm({
         {panelFields}
       </ListFilterBar>
       <ListResultSummary
-        visible={(searchActive || activeCount > 0) && !pending && total !== null}
+        visible={(searchActive || activeCount > 0) && !pending && !lineUnavailable && summary !== ''}
         summary={summary}
         // Back to the default view, which is itself a filter (30 days), so
         // not "Show all incidents".
@@ -479,15 +618,22 @@ export function IncidentSearchForm({
           clearPanelFilters();
           setQuery('');
         }}
-        announcement={pending ? 'Searching' : undefined}
+        announcement={announcement(shown, pending || loadingLines)}
       />
-      <Stack gap="xs" mih={72}>
+      {savedLine !== null && shown !== 'no-line' && (
+        <Text size="sm" c="dimmed">
+          {savedLineNote(savedLine)}
+        </Text>
+      )}
+      <Stack gap="xs" mih={72} ref={resultsRef} tabIndex={-1} role="group" aria-label="Results">
         <IncidentResults
-          results={results}
-          searching={pending && results === null}
-          pending={pending}
+          results={shown}
+          searching={pending && shown === null}
+          pending={pending || loadingLines}
           loadingMore={loadingMore}
           onLoadMore={() => void handleLoadMore()}
+          onRetry={handleRetry}
+          loggedIn={loggedIn}
           tocNamesByCode={tocNamesByCode}
           lineNamesById={lineNamesById}
         />

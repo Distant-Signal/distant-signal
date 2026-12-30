@@ -20,12 +20,13 @@ export const LIVE_SEARCH_DELAY_MS = 350;
  *
  * `pending` is true from the moment the filters change until the matching
  * response is in, for a small indicator; the rows on screen stay until
- * then. The same query twice in a row is not refetched. */
+ * then. The same query twice in a row is not refetched, except by `retry`,
+ * for a search that failed, or after a `null`. */
 export function useLiveSearch(
   query: string | null,
   run: (query: string, signal: AbortSignal) => Promise<void>,
   { delayMs = LIVE_SEARCH_DELAY_MS }: { delayMs?: number } = {},
-): { pending: boolean } {
+): { pending: boolean; retry: () => void } {
   const [pending, setPending] = useState(query !== null);
   const runRef = useRef(run);
   useEffect(() => {
@@ -34,8 +35,10 @@ export function useLiveSearch(
   const lastQueryRef = useRef<string | null>(null);
   const inFlightRef = useRef<AbortController | null>(null);
   const startedRef = useRef(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (query === null) lastQueryRef.current = null;
     if (query === null || query === lastQueryRef.current) {
       // Nothing new to fetch; still pending only if a request is out.
       setPending(inFlightRef.current !== null);
@@ -56,9 +59,14 @@ export function useLiveSearch(
       });
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [query, delayMs]);
+  }, [query, delayMs, attempt]);
 
   useEffect(() => () => inFlightRef.current?.abort(), []);
 
-  return { pending };
+  function retry() {
+    lastQueryRef.current = null;
+    setAttempt((current) => current + 1);
+  }
+
+  return { pending, retry };
 }

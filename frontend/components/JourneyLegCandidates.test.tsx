@@ -533,6 +533,7 @@ describe('JourneyLegCandidates', () => {
     fireEvent.click(button);
     finishMore(page([second!], null));
     await waitFor(() => expect(screen.getAllByRole('button', { name: /^Track this train/ })).toHaveLength(2));
+    expect(screen.getByText('1 more train loaded.')).toBeInTheDocument();
     finishPick(new Response("Train C11052 doesn't make those stops at those times.", { status: 422 }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('so this list is now up to date.');

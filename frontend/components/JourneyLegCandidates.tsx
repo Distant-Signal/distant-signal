@@ -6,7 +6,7 @@ import { fetchCandidates } from '@/lib/candidatesEarlier';
 import { ownValue } from '@/lib/ownValue';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Button, Stack, Text, VisuallyHidden } from '@mantine/core';
-import { LoadMoreControl } from './LoadMoreControl';
+import { LoadMoreControl, rowsLoaded } from './LoadMoreControl';
 import { ServiceRow, ServiceRowList } from './ServiceRow';
 import { TextLink } from './TextLink';
 import { useNeedsLogin } from './useNeedsLogin';
@@ -66,6 +66,8 @@ interface Loaded {
   earlier: CandidateRow[];
   nextCursor: string | null;
   loadMoreFailed: boolean;
+  /** How many rows the last "Load more" brought, or `null` before one. */
+  loadedMore: number | null;
 }
 type Results = Loaded | 'loading' | 'error' | null;
 
@@ -215,6 +217,7 @@ export function JourneyLegCandidates({
             earlier: body.earlier ?? [],
             nextCursor: body.nextCursor,
             loadMoreFailed: false,
+            loadedMore: null,
           });
         }
       })
@@ -274,7 +277,13 @@ export function JourneyLegCandidates({
       const body = (await response.json()) as CandidatesResponse;
       setResults((current) =>
         current === pagedFrom
-          ? { ...current, rows: [...current.rows, ...body.results], nextCursor: body.nextCursor, loadMoreFailed: false }
+          ? {
+              ...current,
+              rows: [...current.rows, ...body.results],
+              nextCursor: body.nextCursor,
+              loadMoreFailed: false,
+              loadedMore: body.results.length,
+            }
           : current,
       );
     } catch {
@@ -300,6 +309,7 @@ export function JourneyLegCandidates({
           earlier: body.earlier ?? [],
           nextCursor: body.nextCursor,
           loadMoreFailed: false,
+          loadedMore: null,
         });
       }
       return true;
@@ -489,6 +499,7 @@ export function JourneyLegCandidates({
               loading={loadingMore}
               failed={results.loadMoreFailed}
               onLoadMore={handleLoadMore}
+              loadedMessage={rowsLoaded(results.loadedMore, { one: 'train', other: 'trains' })}
               endMessage="You've reached the end. No more candidate trains match this window."
             />
           </>

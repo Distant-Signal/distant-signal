@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { logInAs } from './missFixtures';
 import { brokenWords, cutText, setTextSize } from './narrow';
 
 // The compact search and filters bar (components/ListFilterBar.tsx) beyond
@@ -10,6 +11,7 @@ import { brokenWords, cutText, setTextSize } from './narrow';
 
 const REAL_LINE_ID = process.env.E2E_REAL_LINE_ID ?? 'lner-ecml';
 const REAL_STATION_CRS = process.env.E2E_REAL_STATION_CRS ?? 'KGX';
+const SESSION_COOKIE = process.env.E2E_SESSION_COOKIE;
 const PHONE = { width: 390, height: 844 };
 
 test.describe('/incidents', () => {
@@ -107,6 +109,47 @@ test.describe('/incidents', () => {
     await expect(page.getByRole('link', { name: /Buses replace trains between Middlesbrough/ })).toBeVisible();
     await expect(signalling).toHaveCount(0);
     await expect(page.getByText(/^Cause: /)).toHaveCount(0);
+  });
+
+  // The seed's fixture-owner has one custom line, My Fixture Commute (King's
+  // Cross and Euston, LNER).
+  test('filters by a custom line, which only its owner can use from the link', async ({ page, context }) => {
+    test.skip(!SESSION_COOKIE, 'set E2E_SESSION_COOKIE to a raw distant_signal_session value');
+    await logInAs(context, SESSION_COOKIE ?? '');
+    await page.goto('/incidents?period=all');
+    await page.getByRole('button', { name: 'Filters' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Filters' });
+    await dialog.getByRole('combobox', { name: /^Line/ }).click();
+    await expect(dialog.getByText('Your custom lines')).toBeVisible();
+    await dialog.getByRole('option', { name: 'My Fixture Commute' }).click();
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByText(/^Incidents on your custom line My Fixture Commute, matched by/)).toBeVisible();
+    await expect(page.getByRole('link', { name: /Signalling problems between London Kings Cross/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Buses replace trains between Middlesbrough/ })).toHaveCount(0);
+    await expect(page).toHaveURL(/[?&]line=saved-[0-9a-f]{16}(&|$)/);
+    expect(page.url()).not.toMatch(/commute/i);
+    await expect(page).toHaveTitle(/^Incidents: a custom line/);
+    await page.reload();
+    await expect(page.getByRole('link', { name: /Signalling problems between London Kings Cross/ })).toBeVisible();
+
+    // With a cause too: what it leaves out is counted on the line alone.
+    const shared = page.url();
+    await page.goto(`${shared}&cause=signal_failure`);
+    await expect(page.getByRole('link', { name: /Signalling problems between London Kings Cross/ })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: '1 incident matches.' })).toHaveCount(1);
+    await expect(page.getByText(/no known cause/)).toHaveCount(0);
+    await page.goto('/incidents?period=all&cause=signal_failure');
+    await expect(page.getByRole('status').filter({ hasText: /no known cause\.$/ })).toHaveCount(1);
+    await page.goto(shared);
+
+    // Somebody else, and a line that was never there: the same page.
+    await context.clearCookies();
+    for (const line of [new URL(page.url()).searchParams.get('line'), 'custom-fixture-commute', 'custom-nobody']) {
+      await page.goto(`/incidents?period=all&line=${line}`);
+      await expect(page.getByText("Couldn't find that custom line")).toBeVisible();
+      await expect(page.getByText(/My Fixture Commute/)).toHaveCount(0);
+    }
   });
 
   test('on a phone the filters are a bottom sheet', async ({ page }) => {

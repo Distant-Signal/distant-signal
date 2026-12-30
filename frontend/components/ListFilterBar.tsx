@@ -113,6 +113,7 @@ export function ListFilterBar({
   searchLabel,
   query = '',
   onQueryChange,
+  maxQueryLength,
   search,
   noun,
   matchCount,
@@ -129,6 +130,8 @@ export function ListFilterBar({
   searchLabel?: string | undefined;
   query?: string | undefined;
   onQueryChange?: ((next: string) => void) | undefined;
+  /** The longest search the api takes, in characters. */
+  maxQueryLength?: number | undefined;
   /** A control for the main slot instead of the built-in search box. */
   search?: ReactNode;
   noun: ListNoun;
@@ -260,6 +263,7 @@ export function ListFilterBar({
         aria-label={searchLabel}
         placeholder={searchLabel}
         value={query}
+        maxLength={maxQueryLength}
         onChange={(event) => onQueryChange?.(event.currentTarget.value)}
         onKeyDown={(event) => {
           // Lets "Search" on a phone keyboard put the keyboard away so

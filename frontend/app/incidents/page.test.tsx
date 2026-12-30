@@ -16,7 +16,12 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
-  return { ...actual, getAllLines: vi.fn(), getAllTocs: vi.fn() };
+  return {
+    ...actual,
+    getAllLines: vi.fn(),
+    getAllTocs: vi.fn(),
+    getSharedGroupCustomLines: vi.fn().mockResolvedValue(null),
+  };
 });
 
 // `IncidentSearchForm` runs its own search on mount, so
@@ -89,6 +94,30 @@ describe('IncidentsPage', () => {
     expect(screen.getByText('SW · South Western Railway', { selector: '.mantine-Pill-label' })).toBeInTheDocument();
     await screen.findByText('No incidents match these filters.');
     expect(new URL(String(fetchMock.mock.calls[0]![0]), 'http://localhost').searchParams.get('q')).toBe('signal');
+  });
+});
+
+describe('a link to a custom line', () => {
+  const render = async () =>
+    renderWithMantine(await IncidentsPage({ searchParams: Promise.resolve({ line: 'saved-0123456789abcdef' }) }));
+
+  it("says the lines couldn't be loaded when either list fails, and that it couldn't be found when both load", async () => {
+    vi.mocked(api.getAllTocs).mockResolvedValue(TEST_TOCS);
+    vi.mocked(api.getAllLines).mockRejectedValue(new Error('network error'));
+    vi.mocked(api.getSharedGroupCustomLines).mockResolvedValue([]);
+    const first = await render();
+    expect(screen.getByText("Couldn't load your custom lines")).toBeInTheDocument();
+    first.unmount();
+
+    vi.mocked(api.getAllLines).mockResolvedValue(TEST_LINES);
+    vi.mocked(api.getSharedGroupCustomLines).mockRejectedValue(new Error('network error'));
+    const second = await render();
+    expect(screen.getByText("Couldn't load your custom lines")).toBeInTheDocument();
+    second.unmount();
+
+    vi.mocked(api.getSharedGroupCustomLines).mockResolvedValue(null);
+    await render();
+    expect(screen.getByText("Couldn't find that custom line")).toBeInTheDocument();
   });
 });
 
