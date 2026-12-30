@@ -93,7 +93,7 @@ function dataCategories(retention: RetentionPolicy): readonly DataCategory[] {
       basis: CONTRACT,
       retention:
         retention.inactiveAccountDays > 0
-          ? `Until you delete your account. If you do not log in for ${describeRetentionDays(retention.inactiveAccountDays)} (and have no active session), we delete your account and everything in it automatically. We do not hold your email address, so we cannot warn you first.`
+          ? `Until you delete your account. If you do not log in for ${describeRetentionDays(retention.inactiveAccountDays)} (and have no active session), we delete your account and everything in it automatically. Your account does not hold your email address, so we cannot warn you first.`
           : 'Until you delete your account.',
     },
     {
@@ -142,7 +142,7 @@ function dataCategories(retention: RetentionPolicy): readonly DataCategory[] {
     },
     {
       title: 'Groups',
-      what: 'Groups you create or join, your role in them, and the trains, journeys and custom lines you share. Other members see your display name and what you share. We do not hold your email address, so no one can see it here.',
+      what: 'Groups you create or join, your role in them, and the trains, journeys and custom lines you share. Other members see your display name and what you share. Your account does not hold your email address, so no one can see it here.',
       why: 'To let you share travel plans with people you invite.',
       basis: CONTRACT,
       retention: 'For as long as you are a member, or until the group or your account is deleted.',
@@ -187,6 +187,17 @@ function dataCategories(retention: RetentionPolicy): readonly DataCategory[] {
       why: 'To find stations near you.',
       basis: CONTRACT,
       retention: 'Not stored. It can appear briefly in our server logs (see below).',
+    },
+    {
+      title: 'Emails you send us',
+      what: 'Your email address, the name your email app sends with it, your message and anything you attach. This covers feedback, questions, accessibility problems, content reports, privacy requests and complaints. Emails go to our inbox, not into Distant Signal, and we do not add your address to your account. If we note your feedback in our list of work to do, we leave out your name and email address. You do not have to tell us about a disability or health condition to get help with accessibility. If you do tell us, we use it only to help you, with your consent, and you can ask us to delete it.',
+      why: 'To read your message, reply to you, deal with what you raise, and fix or improve what you tell us about.',
+      basis:
+        'Legitimate interests (UK GDPR Art. 6(1)(f)): answering people who write to us, and improving the service. For privacy requests, complaints about your data and reports of illegal content: legal obligation (UK GDPR Art. 6(1)(c)), because the law requires us to deal with them.',
+      // The inbox is cleared by hand once a year, so an email can be nearly two
+      // years old by the time it goes.
+      retention:
+        "Usually up to two years after the last email between us. Once a year we delete emails where the last one between us is more than 12 months old. If we are still dealing with what you raised at that point, we keep them until a later clear-out, once we have finished. That can be longer than two years. You can ask us to delete your emails sooner, but we may need to keep a request, complaint or report until it is finished. Once we delete an email, it can stay in our deleted emails for up to 30 days, and then in Zoho's encrypted backups for up to three months.",
     },
     {
       title: 'Technical logs and IP addresses',
@@ -253,16 +264,20 @@ export default function PrivacyPage() {
             If you log in, we keep your account, the journeys and settings you add, and technical logs, to run Distant
             Signal. We do not sell your data or use it for advertising.
           </ListItem>
-          <ListItem>You can download or delete your data yourself, and you can complain to us or to the ICO.</ListItem>
+          <ListItem>If you email us, we keep your address and your message so we can answer you.</ListItem>
+          <ListItem>
+            You can download or delete the data in your account yourself. That does not cover emails you have sent us,
+            so ask us for those. You can complain to us or to the ICO.
+          </ListItem>
           <ListItem>The details are below.</ListItem>
         </List>
       </LegalSection>
 
       <LegalSection title="What we collect, why, and for how long">
         <Text>
-          You can look at live rail information without an account. We only hold personal data about you if you log in,
-          or in the technical logs every website produces. If you turn on usage counts, we keep only anonymous daily
-          totals.
+          You can look at live rail information without an account. We only hold personal data about you if you log in
+          or email us, or in the technical logs every website produces. If you turn on usage counts, we keep only
+          anonymous daily totals.
         </Text>
         <Text>
           You do not have to give us anything. Without an account you can still see live rail information. With one, our
@@ -476,6 +491,7 @@ export default function PrivacyPage() {
             </ListItem>
           ) : null}
           <ListItem>Hetzner (backup storage, Germany), which stores our encrypted backups on our behalf.</ListItem>
+          <ListItem>Zoho (email, EU), which runs our email on our behalf, if you email us.</ListItem>
           <ListItem>
             Discord, Google or Microsoft, if you log in with that provider. Each is a separate controller and its own
             privacy policy applies.
@@ -505,9 +521,15 @@ export default function PrivacyPage() {
       <LegalSection title="International transfers">
         <Text>
           Our servers are in the European Union, currently in Vienna, Austria, and our backups are stored in Germany,
-          which is also in the EU. So your personal data is stored in the EU. The UK recognises the European Economic
-          Area, which includes Austria, as providing adequate protection for personal data (UK adequacy regulations), so
-          we need no further safeguards for that.
+          which is also in the EU. Zoho stores emails you send us, and our replies, in its data centres in the EU. So
+          your personal data is stored in the EU. The UK recognises the European Economic Area, which includes the whole
+          of the EU, as providing adequate protection for personal data (UK adequacy regulations), so we need no further
+          safeguards for that.
+        </Text>
+        <Text>
+          On rare occasions, Zoho&apos;s staff in India may see emails you send us, and our replies, to give us
+          technical support. Zoho covers this with standard contractual clauses between its companies in the Netherlands
+          and India.
         </Text>
         <Text>
           Cloudflare handles every visit, including your IP address, in whichever of its data centres is nearest to you,
@@ -535,7 +557,8 @@ export default function PrivacyPage() {
             <TextLink href={ACCOUNT_ROUTE} underline="always" inline>
               account page
             </TextLink>
-            .
+            . It does not include emails you have sent us, and deleting your account does not delete them. Email us for
+            those.
           </ListItem>
           <ListItem>
             To delete your account and its data, use <strong>{ACCOUNT_DELETE_LABEL}</strong> on the same page. Deleting
@@ -555,9 +578,9 @@ export default function PrivacyPage() {
 
       <LegalSection title="Your right to object">
         <Text>
-          Where we rely on legitimate interests (for example technical logs, feature counts and our file-transfer
-          server&apos;s logs), you can object at any time by emailing <ContactEmail />. We will stop unless we have
-          compelling grounds to continue, which we would explain to you.
+          Where we rely on legitimate interests (for example most emails you send us, technical logs, feature counts and
+          our file-transfer server&apos;s logs), you can object at any time by emailing <ContactEmail />. We will stop
+          unless we have compelling grounds to continue, which we would explain to you.
         </Text>
       </LegalSection>
 
