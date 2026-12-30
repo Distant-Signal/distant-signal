@@ -1,7 +1,7 @@
 'use client';
 
-import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
-import { TextInput } from '@mantine/core';
+import { lazy, Suspense, useState, type ComponentType, type KeyboardEvent, type ReactNode } from 'react';
+import { TextInput, useProps } from '@mantine/core';
 import type { DateInputProps, DatePickerInputProps, DatePickerType, DateTimePickerProps } from '@mantine/dates';
 
 // `@mantine/dates`' calendar fields (and the calendar, popover and dayjs
@@ -61,26 +61,86 @@ function FieldPlaceholder({ label, description, placeholder, required, withAster
   );
 }
 
+/** Focus stays in this field while its calendar is open, and a dialog closes
+ * on any Escape whose target isn't marked as handling it itself. Mantine
+ * marks its option lists and the pickers' calendars, not this field, so
+ * Escape on an open calendar closed the whole dialog. */
 export function DateInput(props: DateInputProps) {
+  // With the theme's own settings (`lib/listTheme.ts`), which a
+  // `popoverProps` passed on its own would replace.
+  const { popoverProps } = useProps('DateInput', null, props);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   return (
     <Suspense fallback={<FieldPlaceholder {...props} />}>
-      <LazyDateInput {...(props as AnyProps)} />
+      <LazyDateInput
+        {...(props as AnyProps)}
+        data-mantine-stop-propagation={calendarOpen || undefined}
+        popoverProps={{
+          ...popoverProps,
+          onOpen: () => {
+            setCalendarOpen(true);
+            popoverProps?.onOpen?.();
+          },
+          onClose: () => {
+            setCalendarOpen(false);
+            popoverProps?.onClose?.();
+          },
+        }}
+      />
     </Suspense>
   );
 }
 
+/** A picker is a button, and its calendar takes the focus just after it opens.
+ * An Escape before then goes to the button, where it closed the dialog around
+ * it and not the calendar. */
+function usePickerEscape({
+  popoverProps,
+  onDropdownClose,
+  onKeyDown,
+}: Pick<DateTimePickerProps, 'popoverProps' | 'onDropdownClose' | 'onKeyDown'>) {
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  return {
+    popoverProps: {
+      ...popoverProps,
+      onOpen: () => {
+        setCalendarOpen(true);
+        popoverProps?.onOpen?.();
+      },
+    },
+    // Not the popover's `onClose`: the pickers use that themselves, to bring a
+    // date and time back within `minDate` and `maxDate`.
+    onDropdownClose: () => {
+      setCalendarOpen(false);
+      onDropdownClose?.();
+    },
+    'data-mantine-stop-propagation': calendarOpen || undefined,
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+      onKeyDown?.(event);
+      if (event.key !== 'Escape' || !calendarOpen) return;
+      const button = event.currentTarget;
+      // A picker has no other way to be closed from outside: its button toggles.
+      button.click();
+      // After the closing calendar's own move of the focus.
+      window.setTimeout(() => button.focus({ preventScroll: true }), 0);
+    },
+  };
+}
+
 export function DatePickerInput<Type extends DatePickerType = 'default'>(props: DatePickerInputProps<Type>) {
+  const escape = usePickerEscape(useProps('DatePickerInput', null, props));
   return (
     <Suspense fallback={<FieldPlaceholder {...props} />}>
-      <LazyDatePickerInput {...(props as AnyProps)} />
+      <LazyDatePickerInput {...(props as AnyProps)} {...escape} />
     </Suspense>
   );
 }
 
 export function DateTimePicker(props: DateTimePickerProps) {
+  const escape = usePickerEscape(useProps('DateTimePicker', null, props));
   return (
     <Suspense fallback={<FieldPlaceholder {...props} />}>
-      <LazyDateTimePicker {...(props as AnyProps)} />
+      <LazyDateTimePicker {...(props as AnyProps)} {...escape} />
     </Suspense>
   );
 }

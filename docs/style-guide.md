@@ -750,11 +750,14 @@ used, rather than as a literal in a component.
   mount; live train data and station boards are exempt for an age under 90
   minutes across the 02:00 to 03:00 UTC lull. When the freshness fetch fails
   the panel is one line, "Couldn't load data freshness. Try again."
-- **Open option lists and calendars** follow `lib/listTheme.ts`, set once for
+- **Open option lists, menus and calendars** follow `lib/listTheme.ts`, set once for
   each place, so a field passes no `withinPortal` or `hideDetached`. On a page
   the list stays open and scrolls with its field; in a dialog or drawer it
   hides once its field is out of sight, or it would hang outside; in the
-  filters panel it opens inside the panel.
+  filters panel it opens inside the panel. The one exception is the stop
+  finder, whose list passes `withinPortal={false}` to stay inside its search
+  landmark. The first Escape closes only the open list or calendar, never
+  the dialog around it.
 - **List search and filters** (`components/ListFilterBar.tsx`): one
   row, search on the left and a default-variant "Filters" button on the
   right with a count badge of active filters. Search is never hidden

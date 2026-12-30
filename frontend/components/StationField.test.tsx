@@ -73,6 +73,22 @@ describe('StationField', () => {
     expect(search).toHaveBeenCalledWith('eust', expect.anything());
   });
 
+  it('counts its list as open only when it has rows', async () => {
+    renderWithMantine(<Harness search={async () => [EUSTON]} />);
+    fireEvent.focus(field());
+    fireEvent.click(field());
+    expect(field()).toHaveAttribute('aria-expanded', 'false');
+    // What a dialog's Escape looks at.
+    expect(field()).not.toHaveAttribute('data-mantine-stop-propagation');
+
+    fireEvent.change(field(), { target: { value: 'eust' } });
+    await screen.findByRole('option', { name: 'EUS · London Euston' });
+    expect(field()).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.change(field(), { target: { value: '' } });
+    await waitFor(() => expect(field()).toHaveAttribute('aria-expanded', 'false'));
+  });
+
   it('badges a suggestion with a mode and leaves National Rail ones bare', async () => {
     const search = vi.fn(async () => [
       EUSTON,
@@ -329,8 +345,12 @@ describe('StationField', () => {
     renderWithMantine(<Harness search={async () => []} />);
     fireEvent.change(field(), { target: { value: 'zzz' } });
     const row = await screen.findByRole('option', { name: 'No matching stations' });
+    expect(screen.getByRole('status')).toHaveTextContent('No matching stations');
     fireEvent.click(row);
     expect(held()).toBe('zzz');
+
+    fireEvent.change(field(), { target: { value: '' } });
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 });
 

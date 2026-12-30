@@ -123,7 +123,7 @@ export async function waitUntilHydrated(element: Locator) {
  * axe reads colours half way between the light and dark values while they
  * run, failing color-contrast with shades neither scheme uses. Only
  * transitions: an infinite animation (a loader) would never finish. */
-async function settleTransitions(page: Page) {
+export async function settleTransitions(page: Page) {
   await page.evaluate(() =>
     Promise.all(
       document

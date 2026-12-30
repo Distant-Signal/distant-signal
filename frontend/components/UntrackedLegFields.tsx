@@ -1,10 +1,11 @@
 'use client';
 
-import { Autocomplete, Select, Stack, Text, TextInput } from '@mantine/core';
+import { Select, Stack, Text, TextInput } from '@mantine/core';
 import { DateInput } from '@/components/LazyDateFields';
 import dayjs from 'dayjs';
 import { useCallback } from 'react';
 import { FieldPair } from './FieldPair';
+import { SuggestionAutocomplete } from './SuggestionAutocomplete';
 import { TimeFilterInput } from './TimeFilterInput';
 import { PICKER_DATE_FORMAT } from '@/lib/dateFormat';
 import { addCalendarDays, LONDON_TZ } from '@/lib/londonWallClock';
@@ -170,7 +171,7 @@ function StopPlaceField({
   );
   const { suggestions, loading } = useSuggestions(value, search);
   return (
-    <Autocomplete
+    <SuggestionAutocomplete
       label={label}
       placeholder={placeholder}
       value={value}

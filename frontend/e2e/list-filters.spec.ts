@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openFilters, stopsMoving } from './filters';
 import { logInAs } from './missFixtures';
 import { brokenWords, cutText, setTextSize } from './narrow';
 
@@ -38,7 +39,7 @@ test.describe('/incidents', () => {
     expect(searches.filter((entry) => entry === 'RSC')).toHaveLength(0);
     expect(searches.filter((entry) => entry.includes('q=')).length).toBeLessThanOrEqual(2);
 
-    await page.getByRole('button', { name: 'Filters' }).click();
+    await openFilters(page);
     const dialog = page.getByRole('dialog', { name: 'Filters' });
     await dialog.getByText('Cleared', { exact: true }).click();
     await expect(dialog.getByRole('button', { name: 'Close' })).toBeVisible();
@@ -93,7 +94,7 @@ test.describe('/incidents', () => {
     const signalling = page.getByRole('link', { name: /Signalling problems between London Kings Cross/ });
     await page.goto('/incidents?period=all');
     await expect(signalling).toBeVisible();
-    await page.getByRole('button', { name: 'Filters' }).click();
+    await openFilters(page);
     const dialog = page.getByRole('dialog', { name: 'Filters' });
     await dialog.getByRole('combobox', { name: 'Cause' }).click();
     await page.getByRole('option', { name: 'Signal or communications fault' }).click();
@@ -117,7 +118,7 @@ test.describe('/incidents', () => {
     test.skip(!SESSION_COOKIE, 'set E2E_SESSION_COOKIE to a raw distant_signal_session value');
     await logInAs(context, SESSION_COOKIE ?? '');
     await page.goto('/incidents?period=all');
-    await page.getByRole('button', { name: 'Filters' }).click();
+    await openFilters(page);
     const dialog = page.getByRole('dialog', { name: 'Filters' });
     await dialog.getByRole('combobox', { name: /^Line/ }).click();
     await expect(dialog.getByText('Your custom lines')).toBeVisible();
@@ -155,7 +156,7 @@ test.describe('/incidents', () => {
   test('on a phone the filters are a bottom sheet', async ({ page }) => {
     await page.setViewportSize(PHONE);
     await page.goto('/incidents');
-    await page.getByRole('button', { name: 'Filters' }).click();
+    await openFilters(page);
     const dialog = page.getByRole('dialog', { name: 'Filters' });
     await expect(dialog).toBeVisible();
     const box = await dialog.boundingBox();
@@ -177,7 +178,7 @@ for (const [name, path, viewport] of [
   test(`${name}: the filters' button is on screen and covers no field`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto(path);
-    await page.getByRole('button', { name: 'Filters' }).click();
+    await openFilters(page);
     const dialog = page.getByRole('dialog', { name: 'Filters' });
     const show = dialog.getByRole('button', { name: /^(Show|Close)/ }).last();
     await expect(show).toBeInViewport({ ratio: 1 });
@@ -210,7 +211,7 @@ for (const path of ['/lines', '/incidents']) {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto(path);
     await setTextSize(page, 200);
-    await page.getByRole('button', { name: 'Filters' }).click();
+    await openFilters(page);
     const dialog = page.getByRole('dialog', { name: 'Filters' });
     await expect(dialog.getByRole('button', { name: /^(Show|Close)/ }).last()).toBeVisible();
     expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
@@ -220,7 +221,7 @@ for (const path of ['/lines', '/incidents']) {
 
 test('a chosen cause is as wide as its label and cross', async ({ page }) => {
   await page.goto('/incidents?period=all&cause=points_failure');
-  await page.getByRole('button', { name: 'Filters' }).click();
+  await openFilters(page);
   const pill = page.getByRole('dialog', { name: 'Filters' }).locator('.mantine-Pill-root');
   await expect(pill).toBeVisible();
   const spare = await pill.evaluate(
@@ -245,11 +246,12 @@ for (const { path, field, screen, viewport, text } of [
     await page.setViewportSize(viewport);
     await page.goto(path === '/trains' ? `/trains?station=${REAL_STATION_CRS}` : path);
     await setTextSize(page, text);
-    await page.getByRole('button', { name: 'Filters' }).click();
+    await openFilters(page);
     const dialog = page.getByRole('dialog', { name: 'Filters' });
     if (path === '/trains') {
       await dialog.getByRole('button', { name: /Advanced options/ }).click();
       await expect(dialog.getByRole('combobox', { name: 'Starts at' })).toBeVisible();
+      await stopsMoving(page);
     }
     const combobox = dialog.getByRole('combobox', { name: field, exact: true });
     await combobox.click();
@@ -280,12 +282,13 @@ for (const { path, field, screen, viewport, text } of [
     await page.setViewportSize(viewport);
     await page.goto(path);
     await setTextSize(page, text);
-    await page.getByRole('button', { name: 'Filters' }).click();
+    await openFilters(page);
     const panel = page.getByRole('dialog', { name: 'Filters' });
     if (path.startsWith('/trains')) {
       // Enough fields for the laptop's panel to scroll.
       await panel.getByRole('button', { name: /Advanced options/ }).click();
       await expect(panel.getByRole('combobox', { name: 'Starts at' })).toBeVisible();
+      await stopsMoving(page);
     }
     const date = panel.getByRole('button', { name: field, exact: true });
     await date.click();
@@ -339,11 +342,15 @@ for (const [layout, viewport] of [
         await page.setViewportSize(viewport);
         await page.goto(path);
         const trigger = page.getByRole('button', { name: 'Filters' });
-        await trigger.click();
+        await openFilters(page);
         const panel = page.getByRole('dialog', { name: 'Filters' });
         const advanced = panel.getByRole('button', { name: /Advanced options/ });
         const field = panel.getByRole(isCalendar ? 'button' : 'combobox', { name, exact: true });
-        if (path.startsWith('/trains')) await advanced.click();
+        if (path.startsWith('/trains')) {
+          await advanced.click();
+          // The sheet grows upwards, and its fields move with it.
+          await stopsMoving(page);
+        }
         await field.click();
         // A station's list opens once something is typed.
         if ((await field.getAttribute('placeholder'))?.match(/station|Paddington/)) await field.fill('lon');
@@ -364,10 +371,38 @@ for (const [layout, viewport] of [
   }
 }
 
+for (const [layout, viewport] of [
+  ['on a phone', PHONE],
+  ['on a wide screen', { width: 1366, height: 768 }],
+] as const) {
+  test(`${layout}, Escape before a calendar has the focus closes the calendar, not the panel`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/incidents?period=custom');
+    await openFilters(page);
+    const panel = page.getByRole('dialog', { name: 'Filters' });
+    const field = panel.getByRole('button', { name: 'To', exact: true });
+    await expect(field).toBeVisible();
+    // From inside the page: the calendar takes the focus sooner than a test can press a key.
+    await field.evaluate((button) => {
+      new MutationObserver((_, observer) => {
+        if (!document.querySelector('[data-dates-dropdown]')) return;
+        observer.disconnect();
+        button.dataset.pressed = String(document.activeElement === button);
+        button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await field.click();
+    await expect(field).toHaveAttribute('data-pressed', 'true');
+    await expect(panel.locator('[data-dates-dropdown]')).toHaveCount(0);
+    await expect(field).toBeFocused();
+    await expect(panel).toBeVisible();
+  });
+}
+
 test('Escape on a button inside a field closes the panel', async ({ page }) => {
   await page.goto(`/trains?station=${REAL_STATION_CRS}&time=09:00`);
   const trigger = page.getByRole('button', { name: 'Filters' });
-  await trigger.click();
+  await openFilters(page);
   const panel = page.getByRole('dialog', { name: 'Filters' });
   await panel
     .getByRole('button', { name: /clear.*earliest departure/i })
@@ -382,7 +417,7 @@ test('with 200% text on a small phone, several causes and their open list are al
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/incidents?period=all&cause=signal_failure,track_fault,emergency_services_incident,none');
   await setTextSize(page, 200);
-  await page.getByRole('button', { name: 'Filters' }).click();
+  await openFilters(page);
   const dialog = page.getByRole('dialog', { name: 'Filters' });
   await expect(dialog.locator('.mantine-Pill-root')).toHaveCount(4);
   await dialog.getByRole('combobox', { name: 'Cause' }).click();
@@ -411,7 +446,7 @@ test('with 200% text on a small phone, a chip that matches nothing stays in sigh
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/lines?q=zzzz');
   await setTextSize(page, 200);
-  await page.getByRole('button', { name: 'Filters' }).click();
+  await openFilters(page);
   const dialog = page.getByRole('dialog', { name: 'Filters' });
   const chip = dialog.getByRole('radio').last();
   await chip.focus();
@@ -452,7 +487,7 @@ test.describe('/trains', () => {
       const headers = request.headers();
       if (url.pathname === '/trains' && headers.rsc && !headers['next-router-prefetch']) searches.push('RSC');
     });
-    await page.getByRole('button', { name: 'Filters' }).click();
+    await openFilters(page);
     const dialog = page.getByRole('dialog', { name: 'Filters' });
     await dialog.getByLabel('Earliest departure (optional)').fill('09:00');
     await expect(page).toHaveURL(/[?&]time=09%3A00(&|$)/);
@@ -461,7 +496,8 @@ test.describe('/trains', () => {
     await expect(page.getByTestId('list-filter-count')).toHaveText('1');
 
     await page.reload();
-    await expect(page.getByRole('combobox', { name: 'Station' })).toHaveValue(REAL_STATION_CRS);
+    // Its name and code: the bare code shows only until the name has loaded.
+    await expect(page.getByRole('combobox', { name: 'Station' })).toHaveValue(new RegExp(`\\(${REAL_STATION_CRS}\\)$`));
     await expect(page.getByTestId('list-filter-count')).toHaveText('1');
   });
 
@@ -475,7 +511,7 @@ test.describe('/trains', () => {
     await expect(afterMidnight.getByRole('link', { name: /^00:30 \(next day\) to / })).toBeVisible();
     await expect(page.getByRole('link', { name: /^23:00 to / })).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Filters' }).click();
+    await openFilters(page);
     const dialog = page.getByRole('dialog', { name: 'Filters' });
     // The picked operator's pill (its option in the closed list is hidden).
     await expect(dialog.getByText('CC · c2c').first()).toBeVisible();

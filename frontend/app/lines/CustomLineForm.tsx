@@ -3,24 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
-import {
-  Alert,
-  TextInput,
-  TagsInput,
-  Button,
-  Stack,
-  Group,
-  Badge,
-  CloseButton,
-  Text,
-  Collapse,
-  Pill,
-} from '@mantine/core';
+import { Alert, TextInput, Button, Stack, Group, Badge, CloseButton, Text, Collapse, Pill } from '@mantine/core';
 import { searchStations, searchTocs } from '@/lib/suggestions';
 import { useSuggestions } from '@/lib/useSuggestions';
 import { operatorLabels, stationLabels, useCodeLabels } from '@/lib/codeLabels';
 import type { Suggestion } from '@/lib/types';
 import { StationField } from '@/components/StationField';
+import { SuggestionTagsInput } from '@/components/SuggestionTagsInput';
 import { useFocusFirstInvalid } from '@/components/useFocusFirstInvalid';
 import { useNeedsLogin } from '@/components/useNeedsLogin';
 import { LoginPromptModal } from '@/components/LoginPromptModal';
@@ -205,13 +194,13 @@ export function CustomLineForm({
         onChange={(event) => setName(event.currentTarget.value)}
         error={refused && nameError}
       />
-      <TagsInput
+      <SuggestionTagsInput
         label="Operators"
         placeholder="e.g. SW"
         value={operators}
         onChange={setOperators}
         onSearchChange={setOperatorsQuery}
-        data={operatorSuggestions.map((s) => ({ value: s.code, label: `${s.code} · ${s.name}` }))}
+        suggestions={operatorSuggestions}
         renderPill={({ option, onRemove }) => (
           <Pill withRemoveButton {...(onRemove && { onRemove })}>
             {operatorLabel(String(option.value))}
@@ -318,13 +307,13 @@ export function CustomLineForm({
       </Button>
       <Collapse expanded={advancedOpen}>
         <Stack gap="sm">
-          <TagsInput
+          <SuggestionTagsInput
             label="Only trains to these stations"
             placeholder="e.g. AON"
             value={destinationCrsFilter}
             onChange={setDestinationCrsFilter}
             onSearchChange={setDestinationQuery}
-            data={destinationSuggestions.map((s) => ({ value: s.code, label: `${s.code} · ${s.name}` }))}
+            suggestions={destinationSuggestions}
             renderPill={({ option, onRemove }) => (
               <Pill withRemoveButton {...(onRemove && { onRemove })}>
                 {stationLabel(String(option.value))}
