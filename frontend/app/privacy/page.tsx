@@ -355,9 +355,9 @@ export default function PrivacyPage() {
           handles them under your own account and its own terms.
         </Text>
         <Text>
-          To disconnect, use Disconnect in Connected apps. It takes effect straight away. The connection also ends after
-          90 days without use, and when you log out of our login service. Logging out of Distant Signal alone does not
-          end it.
+          To disconnect, use Disconnect in Connected apps. It takes effect straight away. The connection also ends when
+          the login you made it with runs out, at most 30 days after you logged in, and when you use Log out everywhere
+          on your account page. The ordinary Log out does not end it.
         </Text>
         <Text>
           We log each request your assistant makes (your account, the time, what it asked for and whether it worked),

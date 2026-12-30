@@ -51,6 +51,7 @@ describe('AccountMenu', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('names its target button after the visitor, so the display name survives leaving the bar', () => {
@@ -135,10 +136,11 @@ describe('AccountMenu', () => {
     });
   });
 
-  it('still refreshes when the logout request fails', async () => {
-    // `/auth/logout` is idempotent and the cookie is gone either way, so
-    // a failed request must not leave the nav showing a stale signed-in
-    // state -- `useLogout`'s `finally` is what guarantees that.
+  it('still refreshes when there is no connection to log out with', async () => {
+    // The refresh asks the server whether the session survived, so the nav
+    // doesn't go stale. (With a connection, `/logged-out` says what happened:
+    // useLogout.test.ts.)
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockRejectedValue(new Error('offline'));
 
@@ -179,6 +181,7 @@ describe('AccountMenu', () => {
 
   it('logging out clears them even when the logout request fails', async () => {
     seedBrowserAccountData();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     vi.mocked(fetch).mockRejectedValue(new Error('offline'));
     renderWithMantine(<AccountMenu label="Ada" destinations={destinations} />);
     openMenu();

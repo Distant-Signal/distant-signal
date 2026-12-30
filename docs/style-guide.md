@@ -314,6 +314,8 @@ used, rather than as a literal in a component.
   last button pressed appears once scripts run, in room kept for it, so that
   no button moves (`classes.advice`). A failed
   or cancelled login comes back there and says so (`LoginFailedNotice`).
+  Logging out ends on `/logged-out`, which says what is over in this browser
+  and warns when our login service may still remember it.
   `LoginPromptModal`'s `loses` says what will have to be entered again.
   `variant="link"` (default) for "Log in to …" under a failed action or in
   the nav, where `/account` marks it as the current page;
