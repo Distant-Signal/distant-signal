@@ -128,6 +128,7 @@ export default async function RegularJourneyPage({ params }: { params: Promise<{
                   date={template.nextDate}
                   dates={dueDates(template.upcomingDates)}
                   paired={paired}
+                  keepUndo
                 />
               )}
               {template.active && (

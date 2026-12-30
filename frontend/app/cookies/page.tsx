@@ -4,6 +4,7 @@ import { LegalPage, LegalSection, requireLegalPages } from '@/components/LegalPa
 import { AnalyticsOptIn } from '@/components/AnalyticsOptIn';
 import { TextLink } from '@/components/TextLink';
 import { legalPageMetadata } from '@/lib/legal';
+import { KEPT_SKIP_KEY } from '@/lib/keptSkip';
 import { ANALYTICS_OPT_IN_STORAGE_KEY, OFFLINE_PENDING_STORAGE_KEY } from '@/lib/usageAnalytics';
 import { LAST_LOGIN_OPTION_KEY, PRESSED_LOGIN_OPTION_KEY } from '@/lib/lastLoginOption';
 import { withAbsoluteTitle } from '@/lib/pageMetadata';
@@ -23,7 +24,7 @@ import { STORED_DELETES_KEY } from '@/lib/storedDeletes';
 // Keep the list in sync with the code: cookie names in crates/api/src/auth.rs,
 // storage keys in components/PrideMode.tsx, components/ServiceWorkerRegister.tsx,
 // lib/anthropicKey.ts, lib/mcpOAuthProvider.ts, lib/usageAnalytics.ts,
-// lib/storedDeletes.ts, lib/lastLoginOption.ts and
+// lib/storedDeletes.ts, lib/lastLoginOption.ts, lib/keptSkip.ts and
 // public/offline.html.
 // ============================================================================
 
@@ -100,6 +101,13 @@ const LOCAL_STORAGE: readonly StorageItem[] = [
       'Only when you delete a journey or stop tracking a train: notes which one, your account and the time, so that it can be finished if you leave the page before we answer.',
     lasts:
       'Until the delete is finished or fails, you log out, or you close the tab. If a later page finished it, the note stays, marked as finished, until you log out or close the tab. It is not used after 5 minutes.',
+  },
+  {
+    name: KEPT_SKIP_KEY,
+    purpose:
+      'Only when you skip a date of a regular journey: notes which journey and dates and the time, so that you can still undo it if your connection drops and the page has to load again.',
+    lasts:
+      'Usually a moment, until the page has updated. Otherwise until you open that regular journey again, log out or close the tab. It is not used after 5 minutes.',
   },
   {
     name: ANALYTICS_OPT_IN_STORAGE_KEY,
