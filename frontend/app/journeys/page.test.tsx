@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { renderWithMantine } from '@/test/render';
 import { expectShrinkGuarded, expectNoUnguardedNowrapBadges } from '@/test/shrinkGuard';
 import JourneysPage from './page';
@@ -14,6 +14,7 @@ import type {
 import { journeyDetail, journeyListItem } from '@/test/journeyFixtures';
 import { ID_SHAPES } from '@/test/zeroNumericIds';
 import { cardOf } from '@/test/clickableCard';
+import { resetPendingDeletes, scheduleDelete } from '@/lib/pendingDeletes';
 import { byVisibleText, visibleText } from '@/test/routeText';
 import {
   DELAY_REPAY_ESTIMATE_DEFAULTS,
@@ -29,6 +30,8 @@ import {
 } from '@/test/apiDefaults';
 
 vi.mock('@/lib/api');
+// An async Server Component: outside one, React can't update the page after it.
+vi.mock('@/components/RecentlyDeletedLink', () => ({ RecentlyDeletedLink: () => null }));
 // The not-logged-in branch's LoginControl calls useLoginHref()
 // (usePathname()/useSearchParams() under the hood) -- same stub
 // AuthStatus.test.tsx uses for the same reason; the row menus call
@@ -121,6 +124,7 @@ describe('JourneysPage', () => {
   });
 
   afterEach(() => {
+    resetPendingDeletes();
     vi.useRealTimers();
   });
 
@@ -945,6 +949,23 @@ describe('JourneysPage', () => {
       };
     }
 
+    it('leaves no heading over a list whose rows are all deleted', async () => {
+      const past = { id: 170, serviceDate: '2026-08-01', travelled: true, status: 'completed' } as const;
+      vi.mocked(api.getMyTrackedTrains).mockResolvedValue([]);
+      vi.mocked(api.getMyJourneys).mockResolvedValue([journey(), journey(past)]);
+
+      renderWithMantine(await JourneysPage());
+      expect(screen.getByRole('list', { name: 'Upcoming journeys' })).toBeInTheDocument();
+      expect(screen.getByRole('list', { name: 'Past journeys' })).toBeInTheDocument();
+
+      act(() => {
+        for (const id of [169, 170]) scheduleDelete({ kind: 'journey', id: testPublicId(id), message: '' });
+      });
+      expect(screen.queryByRole('list', { name: /journeys$/ })).not.toBeInTheDocument();
+      expect(screen.getByText('No upcoming journeys.')).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Past' })).not.toBeInTheDocument();
+    });
+
     it('lists an unmatched window-search journey, linking to its own page', async () => {
       vi.mocked(api.getMyTrackedTrains).mockResolvedValue([]);
       vi.mocked(api.getMyJourneys).mockResolvedValue([journey()]);
@@ -1542,12 +1563,18 @@ describe('JourneysPage', () => {
     });
 
     it('lists a train whose journey is not on the page as a standalone row, rather than hiding it', async () => {
-      vi.mocked(api.getMyTrackedTrains).mockResolvedValue([train({ id: 296, journeyIds: [12] })]);
+      vi.mocked(api.getMyTrackedTrains).mockResolvedValue([
+        train({ id: 296, journeyIds: [12], singleLegJourneyIds: [] }),
+      ]);
       vi.mocked(api.getMyJourneys).mockResolvedValue([journey()]);
 
       renderWithMantine(await JourneysPage());
 
       expect(screen.getByText(byVisibleText(/WAT to WOK/))).toBeInTheDocument();
+      // Its menu knows that the journey keeps it.
+      fireEvent.click(screen.getByRole('button', { name: /^More actions for/ }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Stop tracking', hidden: true }));
+      expect(await screen.findByText(/part of a journey, so it stays tracked there/)).toBeInTheDocument();
     });
 
     it('still lists tracked trains that belong to no journey', async () => {

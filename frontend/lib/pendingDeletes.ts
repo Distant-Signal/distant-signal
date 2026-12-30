@@ -68,15 +68,19 @@ interface Delivery {
   key: string;
   kind: DeleteKind;
   id: string;
-  /** Every key whose row goes with it: its own, and a train's journeys'. */
+  /** A train's own journeys (`ScheduleDeleteInput.journeys`). */
+  journeys: readonly string[];
+  /** Every key whose row goes with it: its own, and `journeys`'. */
   hides: readonly string[];
-  onDeleted: (() => void) | undefined;
+  /** `ScheduleDeleteInput.keepsId`. */
+  keepsId: boolean;
+  /** Sent again for an earlier page, which may be waiting for the answer. */
+  forEarlierPage: boolean;
+  onDeleted: ((alreadyGone: boolean) => void) | undefined;
   onRestored: (() => void) | undefined;
 }
 
 interface Entry extends PendingDelete, Delivery {
-  journeys: readonly string[];
-  keepsId: boolean;
   timer: ReturnType<typeof setTimeout> | null;
   remaining: number;
   startedAt: number;
@@ -111,6 +115,8 @@ const resent = new Set<string>();
 const latest = new Map<string, object>();
 /** Every request on its way, for logging out to wait for. */
 const inFlight = new Set<Promise<void>>();
+/** The delete controls on the page, by key ({@link offerDelete}). */
+const offered: string[] = [];
 const listeners = new Set<() => void>();
 let snapshot: PendingDeleteSnapshot = { pending: [], hidden: new Set(), failures: [] };
 
@@ -151,15 +157,21 @@ const keysOf = (kind: DeleteKind, id: string, journeys: readonly string[] = []) 
 ];
 
 /** Hides the row and sends the `DELETE` after the undo window. A second
- * delete of something already pending or deleted is ignored. */
+ * delete of something pending or on its way is ignored. One of something
+ * already deleted means the page is out of date, so it runs `onDeleted`. */
 export function scheduleDelete(input: ScheduleDeleteInput): void {
   const key = deleteKey(input.kind, input.id);
-  if (entries.has(key) || deleted.has(key)) return;
+  if (entries.has(key)) return;
+  if (deleted.has(key)) {
+    if (!latest.has(key)) input.onDeleted?.();
+    return;
+  }
   const journeys = input.journeys ?? [];
   const entry: Entry = {
     key,
     journeys,
     keepsId: input.keepsId ?? false,
+    forEarlierPage: false,
     hides: keysOf(input.kind, input.id, journeys),
     kind: input.kind,
     id: input.id,
@@ -184,6 +196,16 @@ export function undoDelete(key: string): void {
   entries.delete(key);
   publish();
   entry.onRestored?.();
+}
+
+/** Says that the page has a control that deletes `key`. A hidden row takes its
+ * control along, so one that is still there after the delete is on a page that
+ * is out of date. Returns the way to take it back. */
+export function offerDelete(key: string): () => void {
+  offered.push(key);
+  return () => {
+    offered.splice(offered.indexOf(key), 1);
+  };
 }
 
 let paused = false;
@@ -244,9 +266,11 @@ async function attempt(item: Delivery, keepalive: boolean, storedAt: number | nu
   const turn = {};
   latest.set(key, turn);
   let message: string | null = null;
+  let alreadyGone = false;
   try {
     const response = await fetch(url(id), { method: 'DELETE', keepalive });
-    if (!response.ok && response.status !== 404) {
+    alreadyGone = response.status === 404;
+    if (!response.ok && !alreadyGone) {
       message = await failureFromResponse(failure[0], failure[1], response);
     }
   } catch {
@@ -260,20 +284,71 @@ async function attempt(item: Delivery, keepalive: boolean, storedAt: number | nu
   }
   if (message !== null && latest.get(key) !== turn) return;
   latest.delete(key);
-  if (storedAt !== null) forgetStoredDelete(key, message === null);
+  if (storedAt !== null) forgetStoredDelete(key, message === null && item.forEarlierPage);
   if (message === null) {
-    item.onDeleted?.();
+    // A newer request for it may have failed, and said so, before this answer.
+    if (failures.some((f) => f.key === key)) {
+      failures = failures.filter((f) => f.key !== key);
+      for (const hidden of item.hides) deleted.add(hidden);
+      publish();
+    }
+    // Still listed under its journey, and it can be tracked and stopped again.
+    if (item.keepsId) showAgain([key]);
+    const kept = await showKept(item);
+    item.onDeleted?.(alreadyGone && !kept);
     return;
   }
-  const wasResent = resent.has(key);
-  for (const hidden of item.hides) {
-    deleted.delete(hidden);
-    resent.delete(hidden);
-  }
-  if (wasResent) hideDeletedRows([...resent]);
   failures = [...failures.filter((f) => f.key !== key), { key, message }];
-  publish();
+  showAgain(item.hides);
   item.onRestored?.();
+}
+
+function showAgain(keys: readonly string[]): void {
+  for (const key of keys) {
+    deleted.delete(key);
+    resent.delete(key);
+  }
+  hideDeletedRows([...resent]);
+  publish();
+}
+
+/** How long the refresh and logging out wait to hear whether a train's own
+ * journeys are gone, and how long before asking again. */
+const STILL_THERE_WAIT_MS = 2_000;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Shows again those of a train's own journeys that the api kept when it
+ * stopped tracking the train, and the train: one that was given another leg
+ * since the page was made is no longer the train's own, and keeps the train
+ * too. True if there was one. When it takes too long to tell, false for now,
+ * and `onDeleted` runs once more if one turns up later. */
+async function showKept({ key, journeys, onDeleted }: Delivery): Promise<boolean> {
+  if (journeys.length === 0) return false;
+  const kept = Promise.all(
+    journeys.map(async (id) => {
+      const there = await stillThere(id);
+      if (there) showAgain([key, deleteKey('journey', id)]);
+      return there;
+    }),
+  ).then((all) => all.includes(true));
+  const inTime = await Promise.race([kept, wait(STILL_THERE_WAIT_MS)]);
+  if (inTime === undefined) void kept.then((late) => late && onDeleted?.(false));
+  return inTime ?? false;
+}
+
+/** Asks twice if it has to. With no answer then either it counts as there:
+ * the refresh takes away one that is gone, but can't show one that is hidden. */
+async function stillThere(id: string, retry = true): Promise<boolean> {
+  const status = await fetch(DELETES.journey.url(id)).then(
+    (response) => response.status,
+    () => 0,
+  );
+  // A 401 is a visitor who has logged out.
+  if (status === 404 || status === 401) return false;
+  if (status === 200 || !retry) return true;
+  await wait(STILL_THERE_WAIT_MS);
+  return stillThere(id, false);
 }
 
 const isStored = (key: string) => storedDeletes().some((entry) => deleteKey(entry.kind, entry.id) === key);
@@ -296,8 +371,14 @@ export function setDeletesAccount(id: string | null | undefined): void {
 }
 
 /** Sends again what an earlier page in this tab sent and got no answer to,
- * and keeps its rows hidden. `onSettled` runs after each answer. */
-export function resendStoredDeletes(onSettled: () => void): void {
+ * and keeps its rows hidden. `onChanged` runs after each answer, but not after
+ * a 404 on a new page: the page before did get it through, so this page is up
+ * to date but for a row it hides. That is the usual case, and a refresh that
+ * is still loading makes Firefox undo the visitor's next full navigation
+ * (Next.js falls back to loading the current page when the refresh is cut
+ * off). It does run after one when the page still offers the delete
+ * ({@link offerDelete}), or is `kept`: the browser kept it from before. */
+export function resendStoredDeletes(onChanged: () => void, kept = false): void {
   const unanswered = account === null ? [] : keepStoredDeletesOf(account);
   const items = unanswered.map(({ kind, id, journeys, at }) => ({
     at,
@@ -305,9 +386,16 @@ export function resendStoredDeletes(onSettled: () => void): void {
       key: deleteKey(kind, id),
       kind,
       id,
+      journeys: journeys ?? [],
       hides: keysOf(kind, id, journeys),
-      onDeleted: onSettled,
-      onRestored: onSettled,
+      // One that does is never stored.
+      keepsId: false,
+      forEarlierPage: true,
+      onDeleted: (alreadyGone: boolean) => {
+        const outOfDate = kept || keysOf(kind, id, journeys).some((key) => offered.includes(key));
+        if (!alreadyGone || outOfDate) onChanged();
+      },
+      onRestored: onChanged,
     },
   }));
   for (const { item } of items) for (const key of item.hides) resent.add(key);
@@ -346,6 +434,7 @@ export function resetPendingDeletes(): void {
   resent.clear();
   latest.clear();
   inFlight.clear();
+  offered.length = 0;
   hideDeletedRows([]);
   publish();
 }

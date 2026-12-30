@@ -59,8 +59,10 @@ async function confirmDelete(page: import('@playwright/test').Page, id: string) 
   await chooseJourneyAction(page, 'Delete journey');
   await expect(page.getByRole('dialog')).toContainText('You can undo for a few seconds');
   await page.getByRole('button', { name: 'Confirm delete journey' }).click();
-  await expect(page).toHaveURL(/\/journeys$/);
+  // Shown at once, on this page, for ten seconds: looked for first, as
+  // /journeys can take longer than that to load on a busy runner.
   await expect(page.getByRole('status', { name: 'Notifications' })).toContainText('Journey deleted');
+  await expect(page).toHaveURL(/\/journeys$/);
 }
 
 test.describe('undoing a journey delete (logged in)', () => {
@@ -104,7 +106,9 @@ test.describe('undoing a journey delete (logged in)', () => {
     await confirmDelete(page, journeyId);
     // A full navigation fires pagehide, well inside the 10 seconds.
     await page.goto('/privacy');
-    await expect.poll(() => status(request, journeyId as string), { timeout: 5_000 }).toBe(404);
+    // Chromium drops some of these: then this page sends it again once its
+    // scripts have run, which on a busy runner can take over five seconds.
+    await expect.poll(() => status(request, journeyId as string), { timeout: 15_000 }).toBe(404);
   });
 
   test.describe('when the browser drops the DELETE', () => {
@@ -137,7 +141,9 @@ test.describe('undoing a journey delete (logged in)', () => {
       await expect(row).toBeHidden();
       await expect.poll(() => status(request, journeyId as string), { timeout: 5_000 }).toBe(404);
       await expect(page.getByRole('alert').filter({ hasText: "Couldn't" })).toHaveCount(0);
-      await expect.poll(() => page.evaluate(() => sessionStorage.getItem('ds-unfinished-deletes'))).toBe('[]');
+      await expect
+        .poll(() => page.evaluate(() => sessionStorage.getItem('ds-unfinished-deletes')))
+        .toMatch(/^\[\{[^}]*"done":true\}\]$/);
     });
   });
 });
