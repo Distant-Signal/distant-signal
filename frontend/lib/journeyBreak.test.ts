@@ -175,6 +175,26 @@ describe('suggestion rows', () => {
     expect(suggestionSummary(onward)).toBe('10:04 York to Edinburgh, 1 change');
   });
 
+  it('names an end that is a platform walk by the station alone', () => {
+    const walk = {
+      kind: 'untracked' as const,
+      transitMode: 'walk' as const,
+      originName: 'London St Pancras International (SPL)',
+      destinationName: 'London St Pancras International (STP)',
+      lineName: null,
+      originStopId: null,
+      destinationStopId: null,
+      plannedDeparture: '2026-09-17T11:31:00Z',
+      plannedArrival: '2026-09-17T11:36:00Z',
+    };
+    expect(suggestionSummary(replanSuggestion({ legs: [trainSuggestionLeg(), walk] }))).toBe(
+      '10:04 York to London St Pancras International, 0 changes',
+    );
+    expect(suggestionSummary(replanSuggestion({ legs: [walk, trainSuggestionLeg()] }))).toBe(
+      '10:04 London St Pancras International to Edinburgh, 0 changes',
+    );
+  });
+
   it('words an untracked leg', () => {
     const walk = replanSuggestion({
       legs: [

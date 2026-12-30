@@ -19,7 +19,7 @@ import type {
   ReplanSuggestionLeg,
   SuggestionSet,
 } from './types';
-import { isUntrackedLeg, platformWalkText, transitModeLabel } from './untrackedLeg';
+import { isUntrackedLeg, platformChangeStation, platformWalkText, transitModeLabel } from './untrackedLeg';
 
 /** A badge's meaning, a subset of `StateBadge`'s `StateTone` (the same
  * names, so a value passes straight through). */
@@ -146,17 +146,23 @@ function legDestinationName(leg: ReplanSuggestionLeg): string | null {
   return leg.kind === 'train' ? (leg.destinationName ?? leg.destinationCrs) : leg.destinationName;
 }
 
+function platformStation(leg: ReplanSuggestionLeg): string | null {
+  return leg.kind === 'untracked' ? platformChangeStation(leg) : null;
+}
+
 /** A suggestion in one line: "10:04 York to Edinburgh, direct", "10:15
  * York to Edinburgh, 1 change". The ends are the first leg's origin and
- * the last leg's destination, else the set's own. */
+ * the last leg's destination, else the set's own. A walk between two platforms
+ * is named by its station alone, as in a journey's name. */
 export function suggestionSummary(
   suggestion: ReplanSuggestion,
   set?: Pick<SuggestionSet, 'originName' | 'destinationName'>,
 ): string {
   const first = suggestion.legs[0];
   const last = suggestion.legs.at(-1);
-  const origin = (first ? legOriginName(first) : null) ?? set?.originName ?? null;
-  const destination = (last ? legDestinationName(last) : null) ?? set?.destinationName ?? null;
+  const origin = (first ? (platformStation(first) ?? legOriginName(first)) : null) ?? set?.originName ?? null;
+  const destination =
+    (last ? (platformStation(last) ?? legDestinationName(last)) : null) ?? set?.destinationName ?? null;
   const route =
     origin && destination ? `${origin} to ${destination}` : destination ? `to ${destination}` : (origin ?? 'train');
   return `${formatTime(suggestion.departure)} ${route}, ${directOrChanges(countLegChanges(suggestion.legs))}`;

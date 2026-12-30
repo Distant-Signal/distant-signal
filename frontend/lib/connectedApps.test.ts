@@ -57,6 +57,28 @@ describe('connected apps helpers', () => {
     ).toBe('EUS to BHM, 20 Oct 2026');
   });
 
+  it('names a journey with a platform walk at its end by the station alone', () => {
+    const { title } = deletionSummary({
+      id: 4,
+      client: 'ds-mcp',
+      publicId: testDeletionId(9),
+      deletedAt: '2026-10-20T10:00:00Z',
+      summary: {
+        legs: [
+          {
+            kind: 'untracked',
+            serviceDate: '2026-10-21',
+            transitMode: 'walk',
+            originName: 'London St Pancras International (SPL)',
+            destinationName: 'London St Pancras International (STP)',
+          },
+          { serviceDate: '2026-10-21', originCrs: 'STP', destinationCrs: 'LUT', trainUid: null },
+        ],
+      },
+    });
+    expect(title).toBe('London St Pancras International to LUT, 21 Oct 2026');
+  });
+
   it('names an untracked leg by its mode, line and places', () => {
     expect(
       deletionSummary({

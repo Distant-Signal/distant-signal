@@ -1,6 +1,7 @@
 import { formatDate } from './dateFormat';
 import { routeLabel, stationLabel } from './stationLabel';
-import type { GroupJourney, JourneyListItem } from './types';
+import type { GroupJourney, JourneyListItem, TransitMode } from './types';
+import { platformChangeStation } from './untrackedLeg';
 
 /** The one rule for naming a journey, wherever it is listed, headed or
  * previewed (docs/style-guide.md, "Journey names"):
@@ -62,6 +63,8 @@ export interface JourneyNameLeg {
   /** Absent on a template's legs: a template has no day of its own, so
    * its name is the route alone. */
   serviceDate?: string | null;
+  /** An untracked leg's mode, which tells a walk between two platforms. */
+  transitMode?: TransitMode | null;
   /** The leg's train, when the surface knows it. */
   trainUid?: string | null;
 }
@@ -72,8 +75,14 @@ export const NO_LEGS_JOURNEY_NAME = 'Journey with no legs yet';
  * its date: "Journey on 17 Sep 2026". */
 export const UNNAMED_JOURNEY_LABEL = 'Journey';
 
+function platformStation(leg: JourneyNameLeg | undefined): string | null {
+  return leg ? platformChangeStation({ ...leg, transitMode: leg.transitMode ?? null }) : null;
+}
+
 /** Adapts an ordered leg list (journey detail, share page) to a name
- * input. Legs are assumed in `leg_order`, as every endpoint returns them. */
+ * input. Legs are assumed in `leg_order`, as every endpoint returns them.
+ * A walk between two platforms of one station names its end by the station
+ * alone, as the api's lists do. */
 export function journeyNameInputFromLegs(
   customName: string | null | undefined,
   legs: readonly JourneyNameLeg[],
@@ -82,8 +91,8 @@ export function journeyNameInputFromLegs(
   const last = legs.at(-1);
   return {
     customName,
-    origin: { crs: first?.originCrs, name: first?.originName },
-    destination: { crs: last?.destinationCrs, name: last?.destinationName },
+    origin: { crs: first?.originCrs, name: platformStation(first) ?? first?.originName },
+    destination: { crs: last?.destinationCrs, name: platformStation(last) ?? last?.destinationName },
     serviceDate: first?.serviceDate ?? null,
     legCount: legs.length,
     trainUid: first?.trainUid ?? null,

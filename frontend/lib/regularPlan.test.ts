@@ -110,4 +110,22 @@ describe('planOptionDetail', () => {
     expect(detail('tube')).toBe('Arrives 09:00, 1 change');
     expect(detail('walk')).toBe('Arrives 09:00');
   });
+
+  it('names a way that starts or ends with a platform walk by the station alone', () => {
+    const at = '2026-11-10T09:00:00Z';
+    const walk = {
+      kind: 'untracked' as const,
+      transitMode: 'walk' as const,
+      originName: 'London St Pancras International (SPL)',
+      destinationName: 'London St Pancras International (STP)',
+      lineName: null,
+      originStopId: null,
+      destinationStopId: null,
+      plannedDeparture: at,
+      plannedArrival: at,
+    };
+    const summary = summarisePlanOption({ departure: at, arrival: at, changeCount: 0, legs: [walk] });
+    expect(summary.from).toBe('London St Pancras International');
+    expect(summary.to).toBe('London St Pancras International');
+  });
 });

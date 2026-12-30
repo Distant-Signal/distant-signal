@@ -59,6 +59,7 @@ export function deletionSummary(deletion: ConnectedAppDeletion): { title: string
               destinationCrs: leg.destinationCrs ?? null,
               destinationName: leg.destinationName ?? null,
               serviceDate: leg.serviceDate ?? null,
+              transitMode: leg.transitMode ?? null,
             })),
           ),
         )
